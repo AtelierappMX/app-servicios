@@ -319,6 +319,8 @@ function pintarBarra(perfil) {
     ...(['supervisora', 'lector'].includes(perfil.rol) ? [['#/notificaciones', 'notificaciones', 'Notificaciones']] : []),
     ...(['admin', 'lector'].includes(perfil.rol) ? [['#/cobros', 'cobros', 'Por cobrar'], ['#/entregadas', 'entregadas', 'Entregadas'], ['#/compras', 'compras', 'Compras']] : []),
     ...(perfil.rol === 'admin' ? [['#/config', 'config', 'Configuración'], ['#/admin', 'admin', 'Administración']] : []),
+    // Demostración del CRM (datos inventados, carpeta aparte: ../crm/): por ahora solo la ve el administrador.
+    ...(perfil.rol === 'admin' ? [['../crm/index.html', 'crm', 'CRM (demo)']] : []),
     ['#/perfil', 'perfil', 'Mi perfil'],
   ].map(([h, r, t]) => `<a href="${h}" data-ruta="${r}">${t}</a>`).join('') : '';
   pintarTabs(perfil, [...menu.querySelectorAll('a')].map((a) => [a.getAttribute('href'), a.dataset.ruta, a.textContent]));
@@ -348,6 +350,7 @@ const ICONOS = {
   mas_activo: '<rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/>',
   nueva: '<path d="M12 5v14M5 12h14"/>',
   salir: '<path d="M14 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4M10 8l-4 4 4 4M6 12h9"/>',
+  crm: '<path d="M4 5h16v11H9l-5 4z"/>',
   notificaciones: '<path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>',
   perfil: '<circle cx="12" cy="8.5" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/>',
   buscar: '<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/>',

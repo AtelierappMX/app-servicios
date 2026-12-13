@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#7a1f2b">
+  <!-- Comparte dirección con la app real: solo ejecuta sus propios archivos y no habla con ningún servidor. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; frame-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'">
+  <title>Atelier CRM · demostración</title>
+  <link rel="icon" href="icono.svg">
+  <link rel="stylesheet" href="estilos.css">
+  <link rel="stylesheet" href="nube.css">
+  <link rel="stylesheet" href="diseno.css">
+  <link rel="stylesheet" href="demo.css">
+</head>
+<body>
+  <header class="barra">
+    <a href="#/" class="marca"><img src="icono.svg" alt=""><span id="negocio">Atelier</span></a>
+    <nav id="menu"></nav>
+    <span class="espacio"></span>
+    <a href="../nube/index.html" class="boton chico volver-app">← App</a>
+    <span class="demo-sello">Demostración · datos inventados</span>
+  </header>
+  <main id="app" tabindex="-1"></main>
+  <nav id="tabs" class="tabs" aria-label="Menú"></nav>
+  <dialog id="modal"></dialog>
+  <script src="demo.js"></script>
+</body>
+</html>

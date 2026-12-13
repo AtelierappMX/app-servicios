@@ -1,0 +1,35 @@
+/* Lo que la app actual no tiene: la conversación y algunos detalles. Usa sus mismos colores. */
+.demo-sello { font-size: .72rem; letter-spacing: .08em; text-transform: uppercase; border: 1px solid rgba(255,255,255,.4); border-radius: 999px; padding: .2rem .6rem; color: #fff; }
+.chats { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 1rem; align-items: start; }
+.lista-chats { display: grid; gap: .5rem; }
+.lista-chats a { display: block; background: #fff; border-radius: 16px; padding: .7rem .9rem; color: inherit; text-decoration: none; border: 1.5px solid transparent; }
+.lista-chats a.activo { border-color: var(--marca); }
+.lista-chats .ultimo { font-size: .85rem; color: #6b6257; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.canal { font-size: .7rem; letter-spacing: .06em; text-transform: uppercase; color: var(--marca); font-weight: 600; }
+.charla { display: flex; flex-direction: column; gap: .5rem; min-height: 260px; max-height: 52vh; overflow-y: auto; padding: .3rem; }
+.msg { max-width: 82%; padding: .55rem .85rem; border-radius: 16px; background: #f3eee5; line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; }
+.msg.ia, .msg.persona { align-self: flex-end; background: var(--marca); color: #fff; }
+.msg.persona { background: #1a1614; }
+.msg.nota { align-self: center; background: transparent; border: 1px dashed #cdbb98; font-size: .8rem; color: #6b6257; text-align: center; }
+.msg small { display: block; font-size: .68rem; opacity: .7; margin-bottom: .1rem; }
+.escribir { display: flex; gap: .5rem; margin-top: .7rem; }
+.escribir input { flex: 1; min-width: 0; }
+.sugerencias { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .6rem; }
+.rejilla-kpi { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1rem; margin-top: 1rem; }
+.rejilla-kpi > .panel { margin: 0; }
+.linea-tiempo li.falta { opacity: .45; }
+.linea-tiempo li.hecho::before { background: var(--marca); border-color: var(--marca); }
+#menu[hidden], #tabs[hidden] { display: none !important; }
+.tarjeta-lead {display: block; width: 100%; text-align: left; background: #fff; border: 0; border-radius: 16px; padding: .7rem .8rem; margin-bottom: .55rem; cursor: pointer; font: inherit; color: inherit; box-shadow: 0 1px 4px rgba(60,40,20,.1); }
+.colores { display: flex; gap: .5rem; flex-wrap: wrap; }
+.colores button { width: 2.4rem; height: 2.4rem; border-radius: 50%; border: 3px solid #fff; box-shadow: 0 0 0 1px #cdbb98; cursor: pointer; }
+.colores button.activo { box-shadow: 0 0 0 3px #1a1614; }
+.opcion { display: flex; justify-content: space-between; gap: .8rem; padding: .35rem 0; border-bottom: 1px solid #efe7da; }
+@media (max-width: 800px) {
+  .chats { grid-template-columns: 1fr; }
+  .chats.abierto .lista-chats { display: none; }
+  .chats:not(.abierto) .panel-charla { display: none; }
+  .demo-sello { font-size: 0; }
+  .demo-sello::after { content: 'Demo'; font-size: .65rem; }
+}
+.sugerencias .chip { font: inherit; }
