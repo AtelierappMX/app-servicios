@@ -33,7 +33,7 @@ const avisar = (t) => {
   document.body.append(d);
   setTimeout(() => d.remove(), 3200);
 };
-const resultado = (como, ok) => avisar(como === 'libre' ? ok : como === 'plantilla' ? `${ok} Fuera de 24 horas: salió como plantilla aprobada.` : como === 'tarea' ? 'No salió solo: quedó como tarea para Jose.' : 'No se puede enviar por las reglas. Mira «Reloj y envíos».');
+const resultado = (como, ok) => avisar(como === 'libre' ? ok : como === 'plantilla' ? `${ok} Fuera de 24 horas: salió como plantilla aprobada.` : como === 'tarea' ? 'No salió solo: quedó como tarea para el equipo.' : 'No se puede enviar por las reglas. Mira «Reloj y envíos».');
 
 // ---------- conversación ----------
 function mensajeCliente(id, texto) {
@@ -64,16 +64,16 @@ function bandeja(id) {
   const con = D.clientes.filter((c) => ultimoMsg(c) || c.id === id).sort((a, b) => (ultimoMsg(b)?.en || ahora()) - (ultimoMsg(a)?.en || ahora()));
   const elegido = M.cliente(D, id);
   const c = elegido || (window.innerWidth > 800 ? con[0] : null);
-  const quien = { cliente: c?.nombre, ia: 'IA (simulada)', persona: 'Jose' };
+  const quien = { cliente: c?.nombre, ia: 'IA (simulada)', persona: 'Equipo' };
   return `<div class="entre"><h1>Bandeja</h1><button type="button" class="boton chico primario" data-simular>Simular cliente nuevo</button></div>
     <div class="chats separa ${elegido ? 'abierto' : ''}">
-      <div class="lista-chats">${con.map((x) => `<a href="#/bandeja/${x.id}" class="${x.id === c?.id ? 'activo' : ''}"><div class="entre"><b>${esc(x.nombre)}</b><span class="canal">${x.canal}</span></div><div class="ultimo">${esc(ultimoMsg(x)?.texto || '')}</div>${x.persona ? '<span class="pastilla pend">Atiende Jose</span>' : ''}</a>`).join('')}</div>
+      <div class="lista-chats">${con.map((x) => `<a href="#/bandeja/${x.id}" class="${x.id === c?.id ? 'activo' : ''}"><div class="entre"><b>${esc(x.nombre)}</b><span class="canal">${x.canal}</span></div><div class="ultimo">${esc(ultimoMsg(x)?.texto || '')}</div>${x.persona ? '<span class="pastilla pend">Atiende una persona</span>' : ''}</a>`).join('')}</div>
       <section class="panel panel-charla">${c ? `
         <div class="entre"><div><a href="#/bandeja" class="tenue chica">← Conversaciones</a><h2>${esc(c.nombre)}</h2></div><a class="boton chico" href="#/cliente/${c.id}">Ver ficha</a></div>
         <div class="charla">${M.chat(D, c.id).map((m) => `<div class="msg ${m.de}">${m.de === 'nota' ? '' : `<small>${esc(quien[m.de])}${m.como === 'plantilla' ? ' · plantilla' : ''} · ${T.hace(m.en, ahora())}</small>`}${esc(m.texto)}</div>`).join('') || '<p class="tenue">Esperando el primer mensaje…</p>'}</div>
         <p class="tenue chica">${esc(ventanaTexto(c))}${c.baja ? ' <b>Pidió la baja.</b>' : ''}</p>
-        <p class="tenue chica">${c.persona ? '<b>Atiende Jose.</b> La IA no responde.' : 'La IA responde sola. Si tomas la conversación, la IA deja de responder.'} <button type="button" class="boton chico" data-control="${c.id}">${c.persona ? 'Devolver a la IA' : 'Tomar conversación'}</button></p>
-        ${c.persona ? `<form class="escribir" data-responder="${c.id}"><input name="t" placeholder="Responder como Jose" autocomplete="off"><button class="boton primario">Enviar</button></form>` : ''}
+        <p class="tenue chica">${c.persona ? '<b>Atiende una persona.</b> La IA no responde.' : 'La IA responde sola. Si tomas la conversación, la IA deja de responder.'} <button type="button" class="boton chico" data-control="${c.id}">${c.persona ? 'Devolver a la IA' : 'Tomar conversación'}</button></p>
+        ${c.persona ? `<form class="escribir" data-responder="${c.id}"><input name="t" placeholder="Responder como el equipo" autocomplete="off"><button class="boton primario">Enviar</button></form>` : ''}
         <form class="escribir" data-cliente="${c.id}"><input name="t" placeholder="Probar: escribir como el cliente" autocomplete="off"><button class="boton">Enviar</button></form>
         <div class="sugerencias">${[...(piezaDe(c) ? ['¿Cómo va mi bolsa?'] : []), ...(M.vigente(D, M.cotizacionDe(D, c.id)) ? ['Acepto'] : []), 'Se le gastaron las asas', '📷 Foto', 'Sí', 'Todavía no', '55 1234 5678', 'El sábado a las 11', '¿Cuánto cuesta?', '¿Eres un bot?', '¿Arreglan el forro?', 'Estoy muy molesta', '¿Es original?', 'BAJA'].map((s) => `<button type="button" class="chip" data-sug="${esc(s)}" data-id="${c.id}">${esc(s)}</button>`).join('')}</div>` : '<p class="tenue">Elige una conversación.</p>'}
       </section></div>`;
@@ -91,12 +91,12 @@ function cotizacion(id) {
   const o = op(id), q = M.cotizacionDe(D, id), vig = M.vigente(D, q);
   const estado = !q ? '' : q.estado === 'vencida' ? `<p class="alerta">La cotización de ${dinero(q.total)} venció el ${fecha(q.vence_en)}.</p>`
     : q.estado === 'enviada' ? `<p>Enviada: <b>${dinero(q.total)}</b>, vigente hasta el <b>${fecha(q.vence_en)}</b>.</p>` : '';
-  return `<section class="panel"><h2>Cotización (la pasa Jose)</h2>${estado}
+  return `<section class="panel"><h2>Cotización (la envía una persona)</h2>${estado}
     ${D.catalogo.map((s) => `<label class="opcion"><span><input type="checkbox" data-serv="${esc(s.nombre)}" ${o.servicios.includes(s.nombre) ? 'checked' : ''}> ${esc(s.nombre)}</span><b>desde ${dinero(s.desde)}</b></label>`).join('')}
     <label class="separa">Precio real<input inputmode="numeric" data-total value="${o.total || ''}" placeholder="0"></label>
     <label>Tiempo estimado (días)<input type="number" min="1" id="c-dias" value="${q?.dias_trabajo || ''}"></label>
     <label>Vigencia (días)<input type="number" min="1" id="c-vigencia" value="${D.ajustes.vigencia_dias}"></label>
-    <p>Anticipo: <b>${textoAnticipo(o.total)}</b></p>
+    <p>Anticipo: <b id="c-anticipo">${textoAnticipo(o.total)}</b></p>
     <div class="fila"><button type="button" class="boton primario" data-accion="cotizar">${q ? 'Enviar de nuevo' : 'Enviar cotización'}</button>
     ${vig ? '<button type="button" class="boton verde" data-accion="aceptar">El cliente acepta (simulado)</button>' : ''}
     ${q && ['enviada', 'vencida'].includes(q.estado) ? '<button type="button" class="boton" data-accion="extender">Extender vigencia</button>' : ''}</div>
@@ -148,7 +148,7 @@ function hacerConPieza(accion, unidadId) {
             : M.decidirGarantia(D, unidadId, accion === 'cubre', v('nota'));
   if (!r.ok) return avisar(r.error);
   listo();
-  avisar({ recibir: 'Pieza recibida.', liquidar: 'Saldo liquidado.', entregar: 'Entrega registrada.', garantia: 'Garantía registrada.', asignar: 'Garantía asignada.', cubre: 'Garantía cubierta.', nocubre: 'Regresó a Entregada. Jose lo explica.' }[accion]);
+  avisar({ recibir: 'Pieza recibida.', liquidar: 'Saldo liquidado.', entregar: 'Entrega registrada.', garantia: 'Garantía registrada.', asignar: 'Garantía asignada.', cubre: 'Garantía cubierta.', nocubre: 'Regresó a Entregada. Alguien del equipo lo explica.' }[accion]);
 }
 function ficha(id) {
   const c = M.cliente(D, id);
@@ -169,20 +169,20 @@ function ficha(id) {
         <div><dt>Teléfono</dt><dd>${esc(c.tel || 'Por preguntar')}</dd></div><div><dt>Permiso para plantillas</dt><dd>${c.baja ? 'Pidió la baja' : c.consentimiento ? 'Sí (ejemplo)' : 'No'}</dd></div><div><dt>Pieza</dt><dd>${esc(o.pieza || 'Por preguntar')}</dd></div>
         <div><dt>Qué necesita</dt><dd>${esc(o.dano || 'Por preguntar')}</dd></div>${u ? `<div><dt>Folio del taller</dt><dd class="mono">${u.folio}</dd></div>` : ''}
         ${o.total && puedo('dinero') ? `<div><dt>Venta</dt><dd>${dinero(o.total)}</dd></div>` : ''}${o.envio ? '<div><dt>Entrega</dt><dd>Por paquetería</dd></div>' : ''}</dl></section>
-      ${o.paquete && puedo('cotizar') ? `<section class="panel"><h2>Paquete para Jose</h2><p>${esc(o.paquete)}</p></section>` : ''}
+      ${o.paquete && puedo('cotizar') ? `<section class="panel"><h2>Paquete para cotizar</h2><p>${esc(o.paquete)}</p></section>` : ''}
       ${paso}${extrasCliente(c)}</div>
       <div><section class="panel"><h2>Historia del cliente</h2><ol class="linea-tiempo">${eventos.map((e) => `<li><div class="que">${esc(e.que)}</div><div class="cuando">${T.hace(e.en, ahora())}</div></li>`).join('')}</ol></section></div></div>`;
 }
 function meta() {
   const q = R.calidad(D.envios, ahora());
   const planes = vivos().map((c) => [c, M.planDe(D, c)]).filter(([, p]) => p.accion !== 'nada' && p.cuando);
-  const nombres = { recordatorio: 'Recordatorio', plantilla: 'Plantilla', tarea: 'Tarea para Jose' };
+  const nombres = { recordatorio: 'Recordatorio', plantilla: 'Plantilla', tarea: 'Tarea para el equipo' };
   return `<h1>Reloj y envíos</h1><p class="tenue">Simulación: adelanta el reloj para probar la ventana de 24 horas sin esperar días.</p>
     <section class="panel separa"><h2>${T.texto(ahora())}</h2>
       <div class="fila">${[[1, '+1 hora'], [12, '+12 horas'], [24, '+1 día'], [72, '+3 días']].map(([h, t]) => `<button type="button" class="boton" data-reloj="${h}">${t}</button>`).join('')}</div>
       <p class="separa">Calificación de calidad (simulada): <b style="color:${q.color}">${q.nivel}</b> <span class="tenue chica">· ${q.bajas} bajas en 7 días</span></p></section>
     <section class="panel separa"><h2>Próximos seguimientos</h2>${planes.map(([c, p]) => fila(c, `${nombres[p.accion]} · ${T.texto(p.cuando)}`)).join('') || '<p class="tenue">Nadie pendiente de seguimiento.</p>'}</section>
-    <section class="panel separa"><h2>Tareas de Jose</h2>${listaTareas(O.tareasDe(D, 'Jose'))}</section>
+    <section class="panel separa"><h2>Tareas del equipo</h2>${listaTareas(O.tareasDe(D, 'Administrador'))}</section>
     <section class="panel separa"><h2>Registro de envíos</h2>${D.envios.slice(-40).reverse().map((e) => `<div class="opcion"><span><b>${esc(M.cliente(D, e.cliente_id)?.nombre)}</b> <span class="canal">${e.canal}</span><br><span class="chica">${esc(e.texto)}</span><br><span class="tenue chica">${esc(e.motivo)} · ${T.texto(e.en)}</span></span><span class="pastilla ${['libre', 'plantilla'].includes(e.clase) ? 'si' : 'pend'}">${esc(e.clase)}</span></div>`).join('') || '<p class="tenue">Todavía no se ha enviado nada.</p>'}</section>`;
 }
 // ---------- clientes y taller (la parte del ERP: el mismo cliente, sin capturar dos veces) ----------
@@ -250,7 +250,7 @@ function pintar() {
   const publico = ruta === 'seguimiento';
   $('#menu').hidden = publico;
   $('#tabs').hidden = publico;
-  app.innerHTML = !O.puedeVer(rolActual(), ruta) ? '<div class="panel vacio">Tu rol no puede ver esta pantalla. <a href="#/taller">Ir al taller</a></div>'
+  app.innerHTML = !O.puedeVer(rolActual(), ruta) ? (O.base(rolActual()) === 'Artesana' ? '<div class="panel vacio">La artesana trabaja en el taller y no entra al CRM. <a href="../nube/index.html">Ir al taller</a></div>' : '<div class="panel vacio">Tu rol no puede ver esta pantalla. <a href="#/">Ir al inicio</a></div>')
     : { bandeja: () => bandeja(id), embudo, clientes, taller, meta, reportes, avisos, buscar: () => buscarVista(decodeURIComponent(id || '')), auto: () => CRM.editor.vista(), cliente: () => ficha(id), seguimiento: () => seguimiento(id), ajustes }[ruta]?.() ?? inicio();
   for (const charla of $$('.charla')) charla.scrollTop = charla.scrollHeight;
   if (escribiendo) { const i = $(`form[data-${escribiendo.forma}] input`); if (i) { i.value = escribiendo.valor; i.focus(); } }
@@ -276,7 +276,7 @@ document.addEventListener('click', (e) => {
     return est && avisar(`Estatus: ${est.nombre}. ${env && ['libre', 'plantilla'].includes(env.clase) ? 'Se avisó al cliente (simulado).' : 'El aviso no salió solo: mira «Reloj y envíos».'}`);
   }
   if (t.dataset.sug) return mensajeCliente(t.dataset.id, t.dataset.sug);
-  if (t.dataset.control) { const c = M.cliente(D, t.dataset.control); c.persona = !c.persona; M.anota(D, c.id, c.persona ? 'Jose tomó la conversación' : 'La conversación regresó a la IA'); return listo(); }
+  if (t.dataset.control) { const c = M.cliente(D, t.dataset.control); c.persona = !c.persona; M.anota(D, c.id, c.persona ? 'Una persona tomó la conversación' : 'La conversación regresó a la IA'); return listo(); }
   if (t.hasAttribute('data-reiniciar')) { D = Dt.inicial(Date.now()); AB = null; sucio = false; CRM.editor.reiniciar(); guardar(); location.hash = '#/'; return pintar(); }
   const accion = t.dataset.accion;
   if (!accion) return;
@@ -324,6 +324,10 @@ document.addEventListener('submit', (e) => {
   const como = M.enviar(D, f.dataset.responder, texto, { quien: 'persona' });
   listo();
   if (como !== 'libre') resultado(como, 'Enviado.');
+});
+// La vista previa del anticipo sigue al precio mientras se escribe, sin redibujar la pantalla.
+document.addEventListener('input', (e) => {
+  if (e.target.hasAttribute('data-total')) $('#c-anticipo').textContent = textoAnticipo(Number(e.target.value.replace(/[$,\s]/g, '')) || 0);
 });
 // «Tiempo real» de la demostración: si el taller avanza en otra ventana de este navegador, se actualiza sola.
 window.addEventListener('storage', (e) => { const x = e.key === 'demo-crm' && cargar(e.newValue); if (x) { D = x; pintar(); } });

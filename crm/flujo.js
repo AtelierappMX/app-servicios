@@ -6,8 +6,8 @@ globalThis.CRM = globalThis.CRM || {};
   const TIPOS = { mensaje: 'Mensaje de la IA', pregunta: 'Pregunta', condicion: 'Condición', accion: 'Acción', espera: 'Espera' };
   const DATOS = { servicio: 'Qué pieza y servicio', pieza: 'Marca y modelo', fotos: 'Fotos', horario: 'Horario preferido', telefono: 'Teléfono', calificacion: 'Calificación del 1 al 5', opcion: 'Escoger una opción' };
   const CONDICIONES = { cliente_conocido: '¿Ya es cliente?', en_catalogo: '¿El servicio está en el catálogo?', tiene_pieza: '¿Ya sabemos qué pieza es?', tiene_fotos: '¿Ya mandó fotos?', tiene_telefono: '¿Ya tenemos su teléfono?', fuera_de_horario: '¿Es fuera de horario?', buena_calificacion: '¿Calificó 4 o 5?' };
-  const ACCIONES = { crear_prospecto: 'Crear prospecto', calificar: 'Cambiar etapa a «Calificado»', avisar_cotizar: 'Pasar a Jose el paquete para cotizar', avisar_jose: 'Pasar la conversación a Jose', tarea_cita: 'Pedir a Jose que confirme el día (la IA sigue)', crear_pieza: 'Crear la pieza en el taller', recordatorio: 'Programar seguimiento' };
-  const VARIABLES = ['{nombre}', '{negocio}', '{pieza}', '{servicio}', '{precio_desde}', '{folio}'];
+  const ACCIONES = { crear_prospecto: 'Crear prospecto', calificar: 'Cambiar etapa a «Calificado»', avisar_cotizar: 'Entregar el paquete para cotizar', avisar_jose: 'Pasar la conversación a una persona', tarea_cita: 'Pedir que confirmen el día (la IA sigue)', crear_pieza: 'Crear la pieza en el taller', recordatorio: 'Programar seguimiento' };
+  const VARIABLES = ['{nombre}', '{negocio}', '{pieza}', '{servicio}', '{precio_desde}', '{folio}', '{especialista}'];
 
   function inicial() {
     const n = {};
@@ -17,21 +17,21 @@ globalThis.CRM = globalThis.CRM || {};
     const a = (id, que, sig = null) => { n[id] = { id, tipo: 'accion', que, sig }; };
     a('crear', 'crear_prospecto', 'conocido');
     c('conocido', 'cliente_conocido', 'saludo_vuelta', 'saludo');
-    m('saludo_vuelta', '¡Qué gusto saludarte de nuevo, {nombre}! Te escribe el equipo de {negocio}.', 'necesidad');
-    m('saludo', '¡Hola, {nombre}! Te escribe el equipo de {negocio}.', 'necesidad');
+    m('saludo_vuelta', '¡Qué gusto saludarte de nuevo, {nombre}! Te escribe el equipo de {negocio}, soy su asistente automático.', 'necesidad');
+    m('saludo', '¡Hola, {nombre}! Te escribe el equipo de {negocio}, soy su asistente automático.', 'necesidad');
     p('necesidad', 'servicio', '¿En qué podemos ayudarte? Cuéntanos qué pieza es y qué le pasó.', 'catalogo', { recordatorio: 'rec', plantilla: 'plant' });
     c('catalogo', 'en_catalogo', 'hay_pieza', 'fuera_msg');
-    m('fuera_msg', 'Déjame revisarlo con Jose para darte una respuesta correcta.', 'fuera');
+    m('fuera_msg', 'Déjame revisarlo con {especialista} para darte una respuesta correcta.', 'fuera');
     a('fuera', 'avisar_jose');
     c('hay_pieza', 'tiene_pieza', 'fotos', 'pieza');
     p('pieza', 'pieza', '¿Qué marca y modelo es?', 'fotos', { recordatorio: 'rec', plantilla: 'plant' });
     p('fotos', 'fotos', 'Para revisarla necesitamos fotos: frente, atrás, detalle del daño y herrajes o cierres.', 'precio', { recordatorio: 'rec_fotos', plantilla: 'plant' });
-    m('precio', 'Gracias, ya las tenemos. {servicio} desde {precio_desde}. El precio real lo confirma Jose al revisar tu pieza.', 'agendar');
+    m('precio', 'Gracias, ya las tenemos. {servicio} desde {precio_desde}. El precio real lo confirma {especialista} al revisar tu pieza.', 'agendar');
     p('agendar', 'opcion', '¿Quieres agendar?', null, { opciones: [{ t: 'Sí', claves: '^s[ií]|claro|quiero|agend|va\\b|ok|dale', sig: 'hay_tel' }, { t: 'Todavía no', claves: '^no\\b|todav|despu[eé]s|luego|pensar', sig: 'calificar' }] });
     c('hay_tel', 'tiene_telefono', 'horario', 'telefono');
     p('telefono', 'telefono', '¿A qué número de WhatsApp te podemos contactar?', 'horario');
-    p('horario', 'horario', '¿Qué día y horario te queda mejor? Jose te lo confirma.', 'listo');
-    m('listo', '¡Listo! Le paso tus fotos a Jose; él revisa tu pieza y te manda la cotización.', 'paquete');
+    p('horario', 'horario', '¿Qué día y horario te queda mejor? {especialista} te lo confirma.', 'listo');
+    m('listo', '¡Listo! Le paso tus fotos a {especialista}, que revisa tu pieza y te manda la cotización.', 'paquete');
     a('paquete', 'avisar_cotizar');
     a('calificar', 'calificar', 'seguimiento');
     a('seguimiento', 'recordatorio', 'despues');
@@ -42,13 +42,13 @@ globalThis.CRM = globalThis.CRM || {};
     m('al_crear_msg', '¡Gracias, {nombre}! Tu pieza quedó registrada con el folio {folio}.', 'entrega');
     a('al_crear', 'crear_pieza', 'al_crear_msg');
     p('entrega', 'opcion', '¿La traes al local o la envías por paquetería?', null, { opciones: [{ t: 'Al local', claves: 'local|traigo|llevo|voy', sig: 'al_local' }, { t: 'Paquetería', claves: 'paquet|env[ií]|mand', sig: 'por_envio' }] });
-    m('al_local', 'Perfecto, te esperamos. Jose te confirma el día.', 'avisa_entrega');
-    m('por_envio', 'Perfecto. Jose te comparte los datos para el envío.', 'avisa_entrega');
+    m('al_local', 'Perfecto, te esperamos. {especialista} te confirma el día.', 'avisa_entrega');
+    m('por_envio', 'Perfecto. {especialista} te comparte los datos para el envío.', 'avisa_entrega');
     a('avisa_entrega', 'tarea_cita');
-    p('encuesta', 'calificacion', 'Gracias por confiar en nosotros. Tu pieza {folio} quedó entregada. Del 1 al 5, ¿cómo quedaste?', 'califica');
-    c('califica', 'buena_calificacion', 'resena', 'reclamo_msg');
-    m('resena', '¡Qué gusto! Si puedes, déjanos tu reseña; nos ayuda mucho.');
-    m('reclamo_msg', 'Lamentamos que no quedaras a gusto. Te paso con Jose para revisarlo.', 'reclamo');
+    p('encuesta', 'calificacion', 'Gracias por confiar en nosotros. Tu pieza {folio} quedó entregada. Del 1 al 5, ¿cómo quedaste?', 'resena');
+    c('califica', 'buena_calificacion', null, 'reclamo_msg');
+    m('resena', '¡Gracias por tu respuesta! Si puedes, déjanos tu reseña; nos ayuda mucho.', 'califica');
+    m('reclamo_msg', 'Lamentamos que no quedaras a gusto. Te paso con {especialista} para revisarlo.', 'reclamo');
     a('reclamo', 'avisar_jose');
     return { entradas: { inicio: 'crear', aceptar: 'al_crear', entregar: 'encuesta' }, nodos: n };
   }
@@ -67,16 +67,20 @@ globalThis.CRM = globalThis.CRM || {};
     D.flujo.publicado = n;
     return { ok: true, n };
   }
-  // Regresar no borra nada: la versión anterior se vuelve a publicar con un número nuevo.
-  function regresar(D, ahora, quien) {
-    const v = versionPublicada(D), origen = v.restauro ?? v.n;
-    const base = D.flujo.versiones.filter((x) => !x.restauro && x.n < origen).at(-1);
-    if (!base) return { ok: false };
+  // Restaurar no borra nada: la versión elegida se vuelve a publicar con un número nuevo.
+  function restaurar(D, numero, ahora, quien) {
+    const base = D.flujo.versiones.find((v) => v.n === numero);
+    if (!base || numero === D.flujo.publicado) return { ok: false };
     const n = D.flujo.versiones.at(-1).n + 1;
-    D.flujo.versiones.push({ n, en: ahora, quien, restauro: base.n, flujo: copia(base.flujo) });
+    D.flujo.versiones.push({ n, en: ahora, quien, restauro: base.restauro ?? base.n, flujo: copia(base.flujo) });
     D.flujo.publicado = n;
     D.flujo.borrador = copia(base.flujo);
     return { ok: true, n, de: base.n };
+  }
+  function regresar(D, ahora, quien) {
+    const v = versionPublicada(D), origen = v.restauro ?? v.n, i = D.flujo.versiones.indexOf(v);
+    const base = D.flujo.versiones.filter((x) => !x.restauro && x.n < origen).at(-1) || D.flujo.versiones[i - 1];
+    return base ? restaurar(D, base.n, ahora, quien) : { ok: false };
   }
 
   // ---------- revisión antes de publicar ----------
@@ -124,10 +128,10 @@ globalThis.CRM = globalThis.CRM || {};
   // ---------- variables ----------
   function rellenar(D, c, texto) {
     const M = CRM.motor, o = M.oportunidad(D, c.id), s = D.catalogo.find((x) => x.nombre === o.dano), u = o.unidad_id && M.unidad(D, o.unidad_id);
-    const valores = { nombre: c.nombre.split(' ')[0] === 'Cliente' ? '' : c.nombre.split(' ')[0], negocio: D.negocio, pieza: o.pieza || 'pieza', servicio: s?.nombre || '', precio_desde: s ? CRM.reglas.pesos(s.desde) : '', folio: u?.folio || '' };
+    const valores = { nombre: c.nombre.split(' ')[0] === 'Cliente' ? '' : c.nombre.split(' ')[0], negocio: D.negocio, pieza: o.pieza || 'pieza', servicio: s?.nombre || '', precio_desde: s ? CRM.reglas.pesos(s.desde) : '', folio: u?.folio || '', especialista: '{especialista}' };
     const faltan = [];
     let t = String(texto);
-    if (!valores.nombre) t = t.replace(/, \{nombre\}/g, '').replace(/^\{nombre\}, ?(.)/, (_, l) => l.toUpperCase());
+    if (!valores.nombre) t = t.replace(/, \{nombre\}/g, '').replace(/^\{nombre\}, ?([¿¡]*)(.)/, (_, signo, l) => signo + l.toUpperCase());
     t = t.replace(/\{(\w+)\}/g, (_, k) => { if (!valores[k] && k !== 'nombre') faltan.push(k); return valores[k] ?? ''; });
     return { texto: t.replace(/\s+([,.!?])/g, '$1'), faltan };
   }
@@ -136,8 +140,8 @@ globalThis.CRM = globalThis.CRM || {};
   const estado = (c) => (c.flujo ||= { nodo: null, esperando: false, iniciado: false, visitados: [], intentos: 0, hasta: null });
   function decir(D, c, texto) {
     const r = rellenar(D, c, texto);
-    // Sin el dato real no se manda un texto a medias ni inventado: lo atiende Jose.
-    if (r.faltan.length) { CRM.motor.pasarAJose(D, c.id, `Falta un dato para contestar (${r.faltan.join(', ')})`); return false; }
+    // Sin el dato real no se manda un texto a medias ni inventado: lo atiende una persona.
+    if (r.faltan.length) { CRM.motor.pasarAPersona(D, c.id, `Falta un dato para contestar (${r.faltan.join(', ')})`); return false; }
     return ['libre', 'plantilla'].includes(CRM.motor.enviar(D, c.id, r.texto, { categoria: estado(c).categoria || 'respuesta' }));
   }
   const yaSabe = (D, c, x) => {
@@ -159,17 +163,17 @@ globalThis.CRM = globalThis.CRM || {};
     if (que === 'crear_prospecto') M.anota(D, c.id, `Prospecto nuevo por ${c.canal}`);
     else if (que === 'calificar') { if (o.etapa < E.calificado) { o.etapa = E.calificado; M.anota(D, c.id, 'Pasó a «Calificado»'); } }
     else if (que === 'avisar_cotizar') M.paquete(D, c.id);
-    else if (que === 'avisar_jose') M.pasarAJose(D, c.id, 'Lo pide el flujo');
+    else if (que === 'avisar_jose') M.pasarAPersona(D, c.id, 'Lo pide el flujo');
     else if (que === 'tarea_cita') M.tarea(D, c.id, 'cita', `Confirmar el día de recepción. ${c.entrega || ''}`.trim());
     else if (que === 'recordatorio') M.anota(D, c.id, 'Queda en seguimiento');
-    // Crear la pieza exige una cotización aceptada: el flujo no puede saltarse a Jose.
-    else if (que === 'crear_pieza') { if (D.cotizaciones.some((q) => q.cliente_id === c.id && q.estado === 'aceptada' && q.oportunidad_id === o.id)) M.crearPieza(D, c.id); else M.pasarAJose(D, c.id, 'No hay cotización aceptada'); }
+    // Crear la pieza exige una cotización aceptada: el flujo no puede saltarse a la persona que cotiza.
+    else if (que === 'crear_pieza') { if (D.cotizaciones.some((q) => q.cliente_id === c.id && q.estado === 'aceptada' && q.oportunidad_id === o.id)) M.crearPieza(D, c.id); else M.pasarAPersona(D, c.id, 'No hay cotización aceptada'); }
   }
   function correr(D, c) {
     const f = activo(D), e = estado(c);
     for (let i = 0; i < 40 && e.nodo && !e.esperando && !c.persona; i++) {
       const x = f.nodos[e.nodo];
-      if (!x) { e.nodo = null; CRM.motor.pasarAJose(D, c.id, 'El flujo cambió y no sé por dónde seguir'); return; }
+      if (!x) { e.nodo = null; CRM.motor.pasarAPersona(D, c.id, 'El flujo cambió y no sé por dónde seguir'); return; }
       e.visitados.push(x.id);
       if (x.tipo === 'mensaje') { if (!decir(D, c, x.texto)) return; e.nodo = x.sig; }
       else if (x.tipo === 'pregunta') {
@@ -193,7 +197,7 @@ globalThis.CRM = globalThis.CRM || {};
     const seguir = (sig) => { e.categoria = 'respuesta'; e.nodo = sig; e.esperando = false; e.hasta = null; correr(D, c); return true; };
     if (x.tipo === 'espera') return seguir(x.sig);
     const M = CRM.motor, o = M.oportunidad(D, c.id), repetir = (frase, motivo) => {
-      if (e.intentos++ >= 1) M.pasarAJose(D, c.id, motivo, 'Para ayudarte mejor, te paso con Jose.');
+      if (e.intentos++ >= 1) M.pasarAPersona(D, c.id, motivo, 'Para ayudarte mejor, te paso con {especialista}.');
       else M.enviar(D, c.id, frase);
       return true;
     };
@@ -230,5 +234,5 @@ globalThis.CRM = globalThis.CRM || {};
     return r;
   }
 
-  CRM.flujo = { TIPOS, DATOS, CONDICIONES, ACCIONES, VARIABLES, inicial, nuevoRegistro, versionPublicada, activo, hayCambios, publicar, regresar, revisar, salidas, titulo, rellenar, estado, correr, empezar, responder, medir };
+  CRM.flujo = { TIPOS, DATOS, CONDICIONES, ACCIONES, VARIABLES, inicial, nuevoRegistro, versionPublicada, activo, hayCambios, publicar, regresar, restaurar, revisar, salidas, titulo, rellenar, estado, correr, empezar, responder, medir };
 })();

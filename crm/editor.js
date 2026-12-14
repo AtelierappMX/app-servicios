@@ -9,10 +9,10 @@ globalThis.CRM = globalThis.CRM || {};
   const ENTRADAS = [['inicio', 'Cuando llega un mensaje'], ['aceptar', 'Cuando aceptan la cotización'], ['entregar', 'Cuando se entrega la pieza']];
   const ANCHO = 260, ALTO = 112, HUECO = 70, FILA = 196;
   let S = null, canal = 'WhatsApp', pestana = 'diagrama', errores = [];
-  let elegido = null, nuevoEn = null, vista3 = null, lugares = {}, gesto = null;
+  let flujoVisto = 'inicio', elegido = null, nuevoEn = null, vista3 = null, lugares = {}, gesto = null;
   const dedos = new Map();
   const F = () => CRM.flujo;
-  const puedeEditar = () => CRM.operacion.puede(D.rol || 'Jose', 'automatizar');
+  const puedeEditar = () => CRM.operacion.puede(D.rol || 'Administrador', 'automatizar');
   const borrador = () => D.flujo.borrador;
   const q = (s) => document.querySelector(s);
 
@@ -42,7 +42,7 @@ globalThis.CRM = globalThis.CRM || {};
   const sueltos = (f) => new Set(Object.values(f.nodos).flatMap((x) => [x.recordatorio, x.plantilla]).filter(Boolean));
 
   // ---------- acomodo automático: un árbol por cada recorrido, uno al lado del otro ----------
-  function acomodo(f) {
+  function acomodo(f, cual = 'inicio') {
     const r = {}, vistos = new Set(), aparte = sueltos(f);
     let inicioX = 0;
     const arbol = (raiz) => {
@@ -79,14 +79,20 @@ globalThis.CRM = globalThis.CRM || {};
       for (const [id, p] of Object.entries(local)) r[id] = { x: p.x - min + inicioX, y: p.y };
       inicioX += Math.max(...xs) - min + ANCHO + HUECO * 2;
     };
-    for (const [k] of ENTRADAS) arbol(f.entradas[k]);
-    let y = 0;
-    for (const id of Object.keys(f.nodos)) if (!vistos.has(id) && !aparte.has(id)) { r[id] = { x: inicioX, y }; y += FILA; }
+    // Se dibuja un recorrido a la vez. Las cajitas sueltas (sin flecha que llegue) salen en el primero.
+    arbol(f.entradas[cual]);
+    if (cual === 'inicio') {
+      const alcanzadas = new Set();
+      const marca = (id) => { const x = f.nodos[id]; if (!x || alcanzadas.has(id)) return; alcanzadas.add(id); for (const [k] of salidasDe(x)) marca(destino(x, k)); };
+      for (const [k] of ENTRADAS) marca(f.entradas[k]);
+      let y = 0;
+      for (const id of Object.keys(f.nodos)) if (!alcanzadas.has(id) && !aparte.has(id)) { r[id] = { x: inicioX, y }; y += FILA; }
+    }
     return r;
   }
   const guardados = () => (D.flujo.posiciones ||= {});
   function colocar() {
-    const auto = acomodo(borrador());
+    const auto = acomodo(borrador(), flujoVisto);
     lugares = Object.fromEntries(Object.entries(auto).map(([id, p]) => [id, { ...(guardados()[id] || p) }]));
   }
 
@@ -95,7 +101,7 @@ globalThis.CRM = globalThis.CRM || {};
     const e = prueba().clientes[0].flujo;
     return { medida: F().medir(D), visitados: new Set(pestana === 'probar' ? e?.visitados || [] : []), actual: pestana === 'probar' && e?.esperando ? e.nodo : null };
   }
-  const textoDe = (x) => (x.tipo === 'condicion' ? F().CONDICIONES[x.que] : x.tipo === 'accion' ? F().ACCIONES[x.que] : x.tipo === 'espera' ? `Esperar ${x.horas} h` : x.texto);
+  const textoDe = (x) => (x.tipo === 'condicion' ? F().CONDICIONES[x.que] : x.tipo === 'accion' ? F().ACCIONES[x.que] : x.tipo === 'espera' ? `Esperar ${x.horas} h` : CRM.reglas.conEspecialista(x.texto, D.ajustes.especialista));
   function cajas() {
     const f = borrador(), m = marcas();
     return Object.entries(lugares).map(([id, p]) => {
@@ -106,7 +112,7 @@ globalThis.CRM = globalThis.CRM || {};
         ${entrada ? `<b class="disparador">${entrada[1]}</b>` : ''}
         <small>${ICONO[x.tipo]} ${F().TIPOS[x.tipo]}${x.tipo === 'pregunta' ? ' · ' + F().DATOS[x.dato] : ''}</small>
         <span>${esc(textoDe(x))}</span>
-        ${med ? `<em>${med.llegaron} llegaron${med.parados ? ` · ${med.parados} aquí` : ''}</em>` : x.tipo === 'pregunta' && x.recordatorio ? '<em>Con recordatorio si no contesta</em>' : ''}</div>`;
+        ${med ? `<em>${med.llegaron} ${med.llegaron === 1 ? 'llegó' : 'llegaron'}${med.parados ? ` · ${med.parados} aquí` : ''}</em>` : x.tipo === 'pregunta' && x.recordatorio ? '<em>Con recordatorio si no contesta</em>' : ''}</div>`;
     }).join('');
   }
   // Flechas, puntos de salida y botones «+». Se rehacen al mover, con la altura real de cada cajita.
@@ -143,23 +149,26 @@ globalThis.CRM = globalThis.CRM || {};
     q('.zoom-n').textContent = Math.round(vista3.z * 100) + '%';
   }
   const acotar = (z) => Math.min(1.6, Math.max(0.2, z));
+  const medidas = () => { const p = Object.values(lugares); const x0 = Math.min(...p.map((n) => n.x)), y0 = Math.min(...p.map((n) => n.y)); return { x0, y0, w: Math.max(...p.map((n) => n.x)) - x0 + ANCHO, h: Math.max(...p.map((n) => n.y)) - y0 + ALTO + 40 }; };
   function acercar(factor, cx, cy) {
     const caja = q('.lienzo').getBoundingClientRect(), x = cx ?? caja.width / 2, y = cy ?? caja.height / 2, z = acotar(vista3.z * factor), k = z / vista3.z;
     vista3 = { z, x: x - (x - vista3.x) * k, y: y - (y - vista3.y) * k };
     mover();
   }
+  // «Ver todo» nunca baja de un tamaño legible: si no cabe, se centra arriba y se recorre.
   function verTodo() {
-    const caja = q('.lienzo'), p = Object.values(lugares);
-    if (!p.length) return;
-    const x0 = Math.min(...p.map((n) => n.x)), y0 = Math.min(...p.map((n) => n.y)), w = Math.max(...p.map((n) => n.x)) - x0 + ANCHO, h = Math.max(...p.map((n) => n.y)) - y0 + ALTO + 40;
-    const z = acotar(Math.min((caja.clientWidth - 40) / w, (caja.clientHeight - 40) / h, 1));
-    vista3 = { z, x: (caja.clientWidth - w * z) / 2 - x0 * z, y: 30 - y0 * z };
+    const caja = q('.lienzo');
+    if (!Object.keys(lugares).length) return;
+    const { x0, y0, w, h } = medidas(), z = Math.min(1, Math.max(0.5, Math.min((caja.clientWidth - 40) / w, (caja.clientHeight - 60) / h)));
+    vista3 = { z, x: (caja.clientWidth - w * z) / 2 - x0 * z, y: 44 - y0 * z };
     mover();
   }
-  // Al abrir: a tamaño legible, con el primer paso arriba al centro.
+  // Al abrir: el recorrido a lo ancho (sin cortarlo si cabe) y el primer paso arriba.
   function centrar() {
-    const caja = q('.lienzo'), p = lugares[borrador().entradas.inicio] || { x: 0, y: 0 }, z = caja.clientWidth < 700 ? 0.65 : 0.85;
-    vista3 = { z, x: caja.clientWidth / 2 - (p.x + ANCHO / 2) * z, y: 40 - p.y * z };
+    const caja = q('.lienzo'), { x0, y0, w } = medidas(), z = Math.min(0.9, Math.max(caja.clientWidth < 700 ? 0.6 : 0.65, (caja.clientWidth - 40) / w));
+    const primero = lugares[borrador().entradas[flujoVisto]] || { x: x0 };
+    const cabe = w * z <= caja.clientWidth - 24;
+    vista3 = { z, x: cabe ? (caja.clientWidth - w * z) / 2 - x0 * z : caja.clientWidth / 2 - (primero.x + ANCHO / 2) * z, y: 44 - y0 * z };
     mover();
   }
   // Si al abrir el panel la cajita elegida quedó tapada, el lienzo se recorre para mostrarla.
@@ -200,26 +209,26 @@ globalThis.CRM = globalThis.CRM || {};
   const PASOS = [['mensaje', 'La IA dice algo'], ['pregunta', 'La IA pregunta y espera respuesta'], ['condicion', 'Toma un camino u otro'], ['accion', 'Crear, avisar o cambiar etapa'], ['espera', 'Esperar unas horas']];
   const panelNuevo = () => `${cabeza('Agregar un paso')}<div class="cuerpo">${PASOS.map(([t, d]) => `<button type="button" class="paso-nuevo nodo-${t}" data-f="insertar" data-v="${t}"><b>${ICONO[t]} ${F().TIPOS[t]}</b><span>${d}</span></button>`).join('')}</div>`;
   function panelProbar() {
-    const x = prueba(), c = x.clientes[0], quien = { cliente: 'Tú (cliente)', ia: 'IA (simulada)', persona: 'Jose' };
+    const x = prueba(), c = x.clientes[0], quien = { cliente: 'Tú (cliente)', ia: 'IA (simulada)', persona: 'Equipo' };
     return `${cabeza('Probar el borrador')}<div class="cuerpo">
       <p class="tenue chica">Escribe como si fueras el cliente. No toca a los clientes; en el lienzo se marca por dónde va.</p>
       <div class="fila"><select data-canal>${['WhatsApp', 'Instagram', 'Facebook'].map((n) => `<option ${n === canal ? 'selected' : ''}>${n}</option>`).join('')}</select><button type="button" class="boton chico" data-f="reiniciar">Empezar de nuevo</button></div>
-      <div class="charla charla-sim">${x.mensajes.map((m) => `<div class="msg ${m.de}">${m.de === 'nota' ? '' : `<small>${quien[m.de]}</small>`}${esc(m.texto)}</div>`).join('') || '<p class="tenue">Escribe el primer mensaje.</p>'}</div>
+      <div class="charla charla-sim">${x.mensajes.map((m) => `<div class="msg ${m.de}">${m.de === 'nota' ? '' : `<small>${quien[m.de]}${m.como === 'plantilla' ? ' · plantilla' : ''}</small>`}${esc(m.texto)}</div>`).join('') || '<p class="tenue">Escribe el primer mensaje.</p>'}</div>
       <form class="escribir" data-sim><input name="t" placeholder="Escribir como el cliente" autocomplete="off"><button class="boton primario">Enviar</button></form>
       <div class="sugerencias">${SUGERENCIAS.map((s) => `<button type="button" class="chip" data-f="decir" data-v="${esc(s)}">${esc(s)}</button>`).join('')}</div>
       <div class="fila separa">${[[13, '+13 h'], [24, '+1 día'], [72, '+3 días']].map(([h, t]) => `<button type="button" class="boton chico" data-f="reloj" data-v="${h}">${t}</button>`).join('')}<span class="tenue chica">${CRM.reloj.texto(CRM.reloj.ahora(x))}</span></div>
       ${c.flujo?.visitados.length ? `<p class="tenue chica">Pasa por: ${c.flujo.visitados.map((id) => esc(F().titulo(borrador().nodos[id]))).join(' → ')}</p>` : ''}
-      ${x.tareas.filter((t) => !t.hecha).map((t) => `<p class="alerta chica">Tarea para Jose: ${esc(t.texto)}</p>`).join('')}</div>`;
+      ${x.tareas.filter((t) => !t.hecha).map((t) => `<p class="alerta chica">Tarea para el equipo: ${esc(t.texto)}</p>`).join('')}</div>`;
   }
   function panelVersiones() {
-    const v = F().versionPublicada(D), hayAnterior = D.flujo.versiones.some((k) => !k.restauro && k.n < (v.restauro ?? v.n));
+    const v = F().versionPublicada(D), hayAnterior = D.flujo.versiones.length > 1;
     return `${cabeza('Versiones')}<div class="cuerpo"><p><button type="button" class="boton" data-f="regresar" ${hayAnterior ? '' : 'disabled'}>Regresar a la versión anterior</button></p>
-      ${D.flujo.versiones.slice().reverse().map((k) => `<div class="opcion"><span><b>Versión ${k.n}</b>${k.restauro ? ` <span class="tenue chica">copia de la ${k.restauro}</span>` : ''}<br><span class="tenue chica">${esc(k.quien)} · ${CRM.reloj.texto(k.en)}</span></span>${k.n === D.flujo.publicado ? '<span class="pastilla si">Publicada</span>' : ''}</div>`).join('')}</div>`;
+      ${D.flujo.versiones.slice().reverse().map((k) => `<div class="opcion"><span><b>Versión ${k.n}</b>${k.restauro ? ` <span class="tenue chica">copia de la ${k.restauro}</span>` : ''}<br><span class="tenue chica">${esc(k.quien)} · ${CRM.reloj.texto(k.en)}</span></span>${k.n === D.flujo.publicado ? '<span class="pastilla si">Publicada</span>' : `<button type="button" class="boton chico" data-f="restaurar" data-v="${k.n}">Restaurar</button>`}</div>`).join('')}</div>`;
   }
   const panel = () => (pestana === 'probar' ? panelProbar() : pestana === 'versiones' ? panelVersiones() : nuevoEn ? panelNuevo() : elegido && borrador().nodos[elegido] ? panelCaja(elegido) : '');
 
   function vista() {
-    if (!puedeEditar()) return '<h1>Automatización</h1><div class="panel vacio">Solo Jose y el administrador pueden ver y editar el flujo.</div>';
+    if (!puedeEditar()) return '<h1>Automatización</h1><div class="panel vacio">Solo el administrador puede ver y editar el flujo.</div>';
     const cambios = F().hayCambios(D), lado = panel();
     colocar();
     queueMicrotask(montar);
@@ -236,6 +245,7 @@ globalThis.CRM = globalThis.CRM || {};
       <div class="estudio-cuerpo ${lado ? 'con-panel' : ''}">
         <div class="lienzo" aria-label="Diagrama. Arrastra para moverte, usa la rueda para acercar.">
           <div class="mundo"><svg class="lineas" width="1" height="1"></svg>${cajas()}<div class="puntos"></div></div>
+          <div class="cual-flujo">${ENTRADAS.map(([k, t]) => `<button type="button" class="${flujoVisto === k ? 'activo' : ''}" data-f="flujo" data-v="${k}">${t}</button>`).join('')}</div>
           <div class="controles">
             <button type="button" data-f="menos" aria-label="Alejar">−</button><span class="zoom-n">100%</span><button type="button" data-f="acercar" aria-label="Acercar">+</button>
             <button type="button" data-f="todo">Ver todo</button><button type="button" data-f="ordenar" title="Vuelve a acomodar las cajitas solas">Ordenar</button>
@@ -367,6 +377,7 @@ globalThis.CRM = globalThis.CRM || {};
     const t = ev.target.closest('[data-f]');
     if (!t || !puedeEditar()) return;
     const que = t.dataset.f, v = t.dataset.v, caja = q('[data-editando]');
+    if (que === 'flujo') { flujoVisto = v; elegido = null; nuevoEn = null; vista3 = null; return pintar(); }
     if (que === 'menos') return acercar(1 / 1.2);
     if (que === 'acercar') return acercar(1.2);
     if (que === 'todo') return verTodo();
@@ -382,9 +393,10 @@ globalThis.CRM = globalThis.CRM || {};
     if (que === 'opcion') { guardarCaja(caja); borrador().nodos[caja.dataset.editando].opciones.push({ t: 'Otra', claves: 'otra', sig: null }); return listo(); }
     if (que === 'guardar') { guardarCaja(caja); errores = []; listo(); return avisar('Guardado en el borrador. Falta publicar.'); }
     if (que === 'eliminar') return eliminar(caja.dataset.editando);
-    if (que === 'publicar') { const r = F().publicar(D, CRM.reloj.ahora(D), D.rol || 'Jose'); errores = r.errores || []; listo(); return avisar(r.ok ? `Publicada la versión ${r.n}.` : 'Hay algo que corregir antes de publicar.'); }
+    if (que === 'publicar') { const r = F().publicar(D, CRM.reloj.ahora(D), D.rol || 'Administrador'); errores = r.errores || []; listo(); return avisar(r.ok ? `Publicada la versión ${r.n}.` : 'Hay algo que corregir antes de publicar.'); }
     if (que === 'descartar') { D.flujo.borrador = structuredClone(F().versionPublicada(D).flujo); errores = []; S = null; elegido = null; return listo(); }
-    if (que === 'regresar') { const r = F().regresar(D, CRM.reloj.ahora(D), D.rol || 'Jose'); S = null; errores = []; elegido = null; listo(); return avisar(r.ok ? `Regresó a la versión ${r.de} (ahora es la ${r.n}).` : 'No hay una versión anterior.'); }
+    if (que === 'restaurar') { const r = F().restaurar(D, Number(v), CRM.reloj.ahora(D), D.rol || 'Administrador'); S = null; errores = []; elegido = null; listo(); return avisar(r.ok ? `Se restauró la versión ${r.de} (ahora es la ${r.n}).` : 'Esa versión ya es la publicada.'); }
+    if (que === 'regresar') { const r = F().regresar(D, CRM.reloj.ahora(D), D.rol || 'Administrador'); S = null; errores = []; elegido = null; listo(); return avisar(r.ok ? `Regresó a la versión ${r.de} (ahora es la ${r.n}).` : 'No hay una versión anterior.'); }
   });
   document.addEventListener('change', (ev) => {
     if (ev.target.hasAttribute('data-canal')) { canal = ev.target.value; S = null; pintar(); }
@@ -396,5 +408,5 @@ globalThis.CRM = globalThis.CRM || {};
     if (texto) { ev.target.t.value = ''; decir(texto); }
   });
 
-  CRM.editor = { vista, acomodo, reiniciar: () => { S = null; errores = []; elegido = null; nuevoEn = null; vista3 = null; pestana = 'diagrama'; } };
+  CRM.editor = { vista, acomodo, reiniciar: () => { S = null; errores = []; elegido = null; nuevoEn = null; vista3 = null; pestana = 'diagrama'; flujoVisto = 'inicio'; } };
 })();

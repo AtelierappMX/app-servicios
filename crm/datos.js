@@ -4,7 +4,7 @@
 globalThis.CRM = globalThis.CRM || {};
 (() => {
   const { HORA, DIA } = CRM.reloj;
-  const VERSION = 5;
+  const VERSION = 6;
   const ETAPAS = ['Nuevo', 'Calificado', 'Por cotizar (humano)', 'Cotizado', 'Aceptado', 'En taller', 'Entregado', 'Postventa'];
   const COLOR_ETAPA = ['#c9b896', '#b5a17d', '#b7791f', '#a08b67', '#8a7655', '#5d4f39', '#2b2620', '#7a1f2b'];
   const E = { nuevo: 0, calificado: 1, porCotizar: 2, cotizado: 3, aceptado: 4, taller: 5, entregado: 6, postventa: 7 };
@@ -19,16 +19,22 @@ globalThis.CRM = globalThis.CRM || {};
     recordatorio_horas: 16, plantilla_dias: 3, vigencia_dias: 7, reactivacion_dias: [30, 90],
     artesanas: ['Lucía', 'Carmen'],
     plantillas: {
-      cot_recordatorio: '{nombre}, ¿pudiste revisar tu cotización? Si tienes dudas, Jose te ayuda.',
+      cot_recordatorio: '{nombre}, ¿pudiste revisar tu cotización? Si tienes dudas, {especialista} te ayuda.',
       cot_plantilla: 'Hola {nombre}, tu cotización sigue pendiente. ¿Quieres que continuemos? Responde BAJA para no recibir más.',
       reactivacion: 'Hola {nombre}, hace {dias} días te entregamos tu {pieza}. ¿Le damos una hidratación? Responde BAJA para no recibir más.',
     },
-    aviso_ia: false, // presentarse de entrada como sistema automático (si la ley del lugar lo pide)
+    especialista: 'nuestra especialista',
     marcas_alto_valor: ['Hermès', 'Hermes', 'Birkin', 'Kelly'],
     fuera_de_catalogo: ['forro', 'zapato', 'chamarra', 'ropa', 'cinturón', 'grabado', 'iniciales', 'cambiar de color'],
   };
-  const CATALOGO = [['Limpieza profunda', 850, 'limpi|manch|suci'], ['Restauración de color', 1800, 'color|tinte|pint|decolor'], ['Cambio de asas', 2200, '\\basas?\\b|correa'], ['Costura y refuerzo', 900, 'costura|descos|roto|hilo'], ['Cambio de cierre', 700, 'cierre|z[ií]per'], ['Hidratación de piel', 550, 'resec|hidrat|raspon|raspón|rayon|rayón']]
-    .map(([nombre, desde, claves], i) => ({ id: 's' + i, nombre, desde, claves }));
+  const CATALOGO = [
+    ['Limpieza profunda', 850, ['limpieza', 'limpiar', 'mancha', 'manchada', 'manchado', 'sucia', 'sucio']],
+    ['Restauración de color', 1800, ['color', 'tinte', 'teñir', 'pintura', 'pintar', 'decolorada', 'decolorado']],
+    ['Cambio de asas', 2200, ['asa', 'correa']],
+    ['Costura y refuerzo', 900, ['costura', 'descosido', 'descosida', 'descosió', 'roto', 'rota', 'hilo']],
+    ['Cambio de cierre', 700, ['cierre', 'zíper', 'zipper']],
+    ['Hidratación de piel', 550, ['reseca', 'reseco', 'resequedad', 'hidratar', 'hidratación', 'rayón', 'rayones', 'raspón', 'raspones']],
+  ].map(([nombre, desde, sinonimos], i) => ({ id: 's' + i, nombre, desde, sinonimos, claves: CRM.reglas.clavesDe(sinonimos) }));
 
   function inicial(ahora) {
     const D = {
@@ -60,7 +66,7 @@ globalThis.CRM = globalThis.CRM || {};
     alta('c8', 'Sofía Vargas', '81 7070 1212', 'WhatsApp', E.aceptado, 'Fendi Baguette', 'Asas', 30, [['cliente', 'Acepto, la llevo el lunes'], ['ia', '¡Gracias! Te esperamos.']]);
     alta('c4', 'Andrea Salas', '55 9988 7766', 'WhatsApp', E.entregado, 'Prada Galleria', 'Limpieza', 96, [['cliente', 'Ya la recogí, quedó muy bien']]);
     alta('c5', 'Ximena Torres', '55 6677 8800', 'Instagram', E.nuevo, '', '', 1,
-      [['cliente', 'Compré una bolsa usada, ¿me dicen si es original?'], ['ia', 'No certificamos autenticidad por mensaje. Te paso con Jose.'], ['nota', 'La IA dejó de responder: Duda de autenticidad']], { cliente: { persona: true } });
+      [['cliente', 'Compré una bolsa usada, ¿me dicen si es original?'], ['ia', 'No certificamos autenticidad por mensaje. Te paso con nuestra especialista.'], ['nota', 'La IA dejó de responder: Duda de autenticidad']], { cliente: { persona: true } });
     alta('c6', 'Lucía Herrera', '81 3344 1122', 'WhatsApp', E.postventa, 'Dior Saddle', 'Asas y costura', 200, [['cliente', 'Todo excelente, gracias']]);
     pieza('oc3', '0212', 'proceso', 'Cambio de cierre', 'Lucía', 700);
     pieza('oc7', '0213', 'inicio', 'Limpieza profunda', null, 850);

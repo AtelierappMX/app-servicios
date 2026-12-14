@@ -7,14 +7,14 @@ globalThis.CRM = globalThis.CRM || {};
   const VENTANA = 24 * HORA, HUMANO_REDES = 7 * DIA, MAX_RECORDATORIOS = 2;
   const pesos = (n) => '$' + Number(n || 0).toLocaleString('es-MX', { maximumFractionDigits: 0 });
 
-  // ---------- semáforo: cuándo la IA se detiene y pasa a Jose ----------
+  // ---------- semáforo: cuándo la IA se detiene y pasa a una persona ----------
   const ROJO = [
     [/queja|molest|reclam|enoj|furios|p[eé]sim|mal trabajo|mal hecho|fraude|estafa|demand|profeco/i, 'Cliente molesto o reclamo'],
     [/autentic|es original|son originales|falsa|pirata|clon\b/i, 'Duda de autenticidad'],
     [/muy caro|car[ií]simo|me l[oa] dejas?|menos precio|mejor precio|otro lado.*barat|negoci/i, 'Negociación de precio'],
   ];
   const AMARILLO = [
-    [/hablar con|una persona|asesor|humano|con jose/i, 'Pide hablar con una persona'],
+    [/hablar con|una persona|asesor|humano|con (la |el |una |un )?(especialista|encargad)/i, 'Pide hablar con una persona'],
     [/descuento|rebaja|promoci[oó]n/i, 'Pide descuento'],
     [/garant[ií]a/i, 'Garantía'],
     [/reembols|devolu|regres(a|en) mi dinero/i, 'Reembolso o devolución'],
@@ -50,11 +50,15 @@ globalThis.CRM = globalThis.CRM || {};
     if (/\bsoy (una )?(persona|human[oa]|real)\b|no soy (un )?(bot|robot|m[aá]quina)/i.test(t)) motivos.push('Afirma ser una persona');
     return { ok: !motivos.length, motivos };
   }
-  const frasePrecio = (s) => `${s.nombre} desde ${pesos(s.desde)}. El precio real lo confirma Jose al revisar tu pieza.`;
+  // {especialista}: cómo se le llama al cliente a quien atiende (se cambia en Ajustes). Con mayúscula si abre la frase.
+  const conEspecialista = (texto, nombre) => String(texto).replace(/(^|[.!?¡¿]\s*)?\{especialista\}/g, (_, inicio) => (inicio === undefined ? nombre : inicio + nombre.charAt(0).toUpperCase() + nombre.slice(1)));
+  // Palabras de «También se dice» → la forma de buscarlas: al inicio de palabra, en singular o plural.
+  const clavesDe = (palabras) => '(?<![a-záéíóúñ])(' + palabras.map((w) => w.trim().toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).filter(Boolean).join('|') + ')(s|es)?(?![a-záéíóúñ])';
+  const frasePrecio = (s) => `${s.nombre} desde ${pesos(s.desde)}. El precio real lo confirma {especialista} al revisar tu pieza.`;
 
   // ---------- reglas de Meta: qué se puede mandar y cómo ----------
   // categoria: 'respuesta' | 'utilidad' (aviso de algo en curso) | 'recordatorio' | 'mercadotecnia'
-  // como: 'libre' (mensaje normal) | 'plantilla' | 'tarea' (lo atiende Jose) | 'no'
+  // como: 'libre' (mensaje normal) | 'plantilla' | 'tarea' (lo atiende una persona) | 'no'
   function politica({ canal, ultimoClienteEn, ahora, quien = 'ia', categoria = 'respuesta', consentimiento = false, baja = false }) {
     const r = (como, motivo) => ({ como, motivo });
     if (!ultimoClienteEn) return r('no', 'Solo se escribe a quien escribió primero');
@@ -67,7 +71,7 @@ globalThis.CRM = globalThis.CRM || {};
     }
     const aTiempo = pasado < HUMANO_REDES && categoria !== 'mercadotecnia';
     if (quien === 'persona') return aTiempo ? r('libre', `${canal}: respuesta de una persona (hasta 7 días, sin promociones)`) : r('no', `${canal}: ya no se puede escribir`);
-    if (aTiempo || categoria === 'utilidad') return r('tarea', `${canal} fuera de 24 horas: nada automático, lo ve Jose`);
+    if (aTiempo || categoria === 'utilidad') return r('tarea', `${canal} fuera de 24 horas: nada automático, lo ve una persona`);
     return r('no', `${canal} fuera de 24 horas: nada automático`);
   }
 
@@ -91,7 +95,7 @@ globalThis.CRM = globalThis.CRM || {};
     if (!enviados.length && t1 && ahora < ultimoClienteEn + VENTANA) return { accion: 'recordatorio', cuando: t1, motivo: 'Recordatorio dentro de 24 horas' };
     const t2 = siguienteHabil(ultimoClienteEn + ajustes.plantilla_dias * DIA, ajustes.horario);
     if (ahora > ultimoClienteEn + HUMANO_REDES) return nada('Pasaron más de 7 días');
-    if (canal !== 'WhatsApp') return tareaHecha ? nada('Ya quedó la tarea para Jose') : { accion: 'tarea', cuando: t2, motivo: `${canal}: solo Jose puede escribirle` };
+    if (canal !== 'WhatsApp') return tareaHecha ? nada('Ya quedó la tarea para el equipo') : { accion: 'tarea', cuando: t2, motivo: `${canal}: solo una persona puede escribirle` };
     if (!consentimiento) return nada('Sin permiso para plantillas');
     return { accion: 'plantilla', cuando: t2, categoria: cotizado ? 'utilidad' : 'mercadotecnia', motivo: 'Plantilla aprobada a los 3 días' };
   }
@@ -108,5 +112,5 @@ globalThis.CRM = globalThis.CRM || {};
     return Math.round(conf.tipo === 'porcentaje' ? total * Math.min(v, 100) / 100 : Math.min(v, total));
   }
 
-  CRM.reglas = { VENTANA, MAX_RECORDATORIOS, pesos, semaforo, esBaja, preguntaSiEsBot, revisarMensajeIA, frasePrecio, politica, momentoRecordatorio, siguienteSeguimiento, calidad, anticipoDe };
+  CRM.reglas = { VENTANA, MAX_RECORDATORIOS, pesos, semaforo, esBaja, preguntaSiEsBot, revisarMensajeIA, conEspecialista, clavesDe, frasePrecio, politica, momentoRecordatorio, siguienteSeguimiento, calidad, anticipoDe };
 })();

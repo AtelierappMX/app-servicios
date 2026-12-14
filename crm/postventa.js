@@ -96,7 +96,7 @@ globalThis.CRM = globalThis.CRM || {};
     const t = reloj(D);
     for (const u of D.unidades) {
       const tipo = estatusDe(u).tipo;
-      // Entrega próxima o vencida: tarea para Jose, una sola vez cada una.
+      // Entrega próxima o vencida: tarea para el equipo, una sola vez cada una.
       if (u.fecha_promesa && ['inicio', 'proceso', 'bunker'].includes(tipo)) {
         if (t > u.fecha_promesa && !u.aviso_vencida) { u.aviso_vencida = true; M.tarea(D, u.cliente_id, 'atrasada', `Entrega vencida: folio ${u.folio}`); }
         else if (t > u.fecha_promesa - 2 * DIA && t <= u.fecha_promesa && !u.aviso_proxima) { u.aviso_proxima = true; M.tarea(D, u.cliente_id, 'proxima', `Entrega próxima: folio ${u.folio}`); }
@@ -108,7 +108,7 @@ globalThis.CRM = globalThis.CRM || {};
         const toca = siguienteHabil(u.fecha_entrega + dias * DIA, D.ajustes.horario);
         if (u.reactivaciones.includes(dias) || t < toca) continue;
         u.reactivaciones.push(dias);
-        // Es promoción: solo WhatsApp con permiso. No si pidió la baja, la atiende Jose o ya volvió a comprar.
+        // Es promoción: solo WhatsApp con permiso. No si pidió la baja, la atiende una persona o ya volvió a comprar.
         if (c.canal !== 'WhatsApp' || !c.consentimiento || c.baja || c.persona || o.unidad_id !== u.id) continue;
         const valores = { nombre: c.nombre.split(' ')[0], dias, pieza: u.marca_modelo };
         M.enviar(D, c.id, D.ajustes.plantillas.reactivacion.replace(/\{(\w+)\}/g, (_, k) => valores[k] ?? ''), { categoria: 'mercadotecnia' });

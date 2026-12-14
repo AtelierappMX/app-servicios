@@ -20,7 +20,7 @@ globalThis.CRM = globalThis.CRM || {};
   function tarea(D, id, tipo, texto) {
     const ya = D.tareas.find((t) => !t.hecha && t.cliente_id === id && t.tipo === tipo);
     if (ya) return ya;
-    // Lo delicado va primero en la lista de Jose.
+    // Lo delicado va primero en la lista del equipo.
     const alta = tipo === 'garantia' || /molesto|reclam|autenticidad|negociaci|alto valor/i.test(texto.split('.')[0]);
     const t = { id: 't' + (D.tareas.length + 1), cliente_id: id, tipo, texto, en: reloj(D), hecha: false, prioridad: alta ? 'alta' : 'normal' };
     D.tareas.push(t);
@@ -31,9 +31,12 @@ globalThis.CRM = globalThis.CRM || {};
   // Única puerta de salida. Devuelve 'libre', 'plantilla', 'tarea' o 'no'.
   function enviar(D, id, texto, { quien = 'ia', categoria = 'respuesta', importes = [], fechaDelSistema = false } = {}) {
     const c = cliente(D, id);
+    texto = R.conEspecialista(texto, D.ajustes.especialista);
     if (quien === 'ia') {
+      // Candado: el primer mensaje siempre dice que es un asistente automático, aunque alguien edite el saludo.
+      if (!chat(D, id).some((m) => m.de === 'ia') && !/asistente autom[aá]tico/i.test(texto)) texto = `Soy el asistente automático de ${D.negocio}. ${texto}`;
       const v = R.revisarMensajeIA(texto, { desde: D.catalogo.map((s) => s.desde), importes, fechaDelSistema });
-      if (!v.ok) { registrar(D, id, 'bloqueado', texto, v.motivos.join('; ')); pasarAJose(D, id, 'Mensaje bloqueado por las reglas'); return 'no'; }
+      if (!v.ok) { registrar(D, id, 'bloqueado', texto, v.motivos.join('; ')); pasarAPersona(D, id, 'Mensaje bloqueado por las reglas'); return 'no'; }
     }
     const p = R.politica({ canal: c.canal, ultimoClienteEn: ultimoDelCliente(D, id), ahora: reloj(D), quien, categoria, consentimiento: c.consentimiento, baja: c.baja });
     if (p.como === 'libre' || p.como === 'plantilla') {
@@ -47,35 +50,35 @@ globalThis.CRM = globalThis.CRM || {};
     return p.como;
   }
 
-  function pasarAJose(D, id, motivo, frase) {
+  function pasarAPersona(D, id, motivo, frase) {
     const c = cliente(D, id);
-    if (frase) enviar(D, id, frase + (habil(reloj(D), D.ajustes.horario) ? '' : ' Jose te confirma en horario laboral.'));
+    if (frase) enviar(D, id, frase + (habil(reloj(D), D.ajustes.horario) ? '' : ' {especialista} te confirma en horario laboral.'));
     if (c.persona) return;
     c.persona = true;
     nota(D, id, 'La IA dejó de responder: ' + motivo);
-    anota(D, id, 'Pasó a Jose: ' + motivo);
+    anota(D, id, 'Pasó a una persona: ' + motivo);
     tarea(D, id, 'responder', `Responder: ${motivo}. ${resumen(D, id)}`);
   }
 
-  // Lo que Jose necesita saber sin leer toda la conversación.
+  // Lo que necesita saber quien atiende, sin leer toda la conversación.
   function resumen(D, id) {
     const c = cliente(D, id), o = oportunidad(D, id), s = D.catalogo.find((x) => x.nombre === o.dano);
     const piezas = D.unidades.filter((u) => u.cliente_id === id).map((u) => `${u.folio} ${u.marca_modelo} (${estatusDe(u).nombre})`);
     return [`Pieza: ${o.pieza || 'sin saber'}`, `Servicio: ${o.dano || 'sin saber'}`, s && `Precio «desde» del catálogo: ${R.pesos(s.desde)}`,
       `Fotos: ${c.fotos || 0}`, c.horario && `Prefiere: ${c.horario}`, `Contacto: ${c.tel || 'sin teléfono'} (${c.canal})`, piezas.length && `Historial: ${piezas.join(', ')}`].filter(Boolean).join(' · ');
   }
-  // Paquete para cotizar: la IA sigue contestando lo sencillo mientras Jose revisa.
+  // Paquete para cotizar: la IA sigue contestando lo sencillo mientras alguien lo revisa.
   function paquete(D, id) {
     const o = oportunidad(D, id);
     o.etapa = E.porCotizar;
     o.paquete = resumen(D, id);
     cerrarTareas(D, id, 'cotizar');
     tarea(D, id, 'cotizar', `Cotizar. ${o.paquete}`);
-    anota(D, id, 'Paquete entregado a Jose para cotizar');
-    nota(D, id, 'Paquete para Jose: ' + o.paquete);
+    anota(D, id, 'Paquete entregado para cotizar');
+    nota(D, id, 'Paquete para cotizar: ' + o.paquete);
   }
 
-  // ---------- cotización: la pasa Jose ----------
+  // ---------- cotización: la envía una persona ----------
   function cotizar(D, id, { total, servicios, dias_trabajo, vigencia_dias }) {
     const o = oportunidad(D, id), dias = Number(vigencia_dias) || D.ajustes.vigencia_dias;
     const anticipo = R.anticipoDe(total, D.ajustes.anticipo), vence = reloj(D) + dias * DIA;
@@ -95,7 +98,7 @@ globalThis.CRM = globalThis.CRM || {};
     q.vence_en = Math.max(q.vence_en, reloj(D)) + dias * DIA;
     q.estado = 'enviada';
     cerrarTareas(D, id, 'vencida');
-    anota(D, id, `Jose extendió la cotización ${dias} días`);
+    anota(D, id, `Cotización extendida ${dias} días`);
     return true;
   }
   function aceptar(D, id) {
@@ -129,19 +132,19 @@ globalThis.CRM = globalThis.CRM || {};
       if (c.persona) return tarea(D, id, 'responder', 'Pidió la BAJA');
       return decir('Listo, ya no te mandaremos recordatorios ni promociones. Si tienes una pieza con nosotros, solo te avisaremos de su avance.');
     }
-    // Con la conversación en manos de Jose, la IA no contesta nada más.
+    // Con la conversación en manos de una persona, la IA no contesta nada más.
     if (c.persona) return tarea(D, id, 'responder', 'Sigue esperando respuesta');
-    if (R.preguntaSiEsBot(texto)) return decir(`Te responde el asistente automático del equipo de ${D.negocio}. Si prefieres, te atiende Jose.`);
+    if (R.preguntaSiEsBot(texto)) return decir(`Te responde el asistente automático del equipo de ${D.negocio}. Si prefieres, te atiende {especialista}.`);
     const s = R.semaforo(texto, D.ajustes);
     // Un día u hora como respuesta a «¿cuándo te queda?» no es una «fecha especial».
     const lista = o.unidad_id && estatusDe(unidad(D, o.unidad_id)).tipo === 'lista';
     if (s.pasar && !(s.motivo === 'Fecha especial' && (nodo?.dato === 'horario' || lista))) {
-      const frase = s.motivo.startsWith('Cliente molesto') ? 'Lamento el inconveniente. Te paso ahora mismo con Jose.' : s.motivo === 'Duda de autenticidad' ? 'No certificamos autenticidad por mensaje. Te paso con Jose.' : 'Para eso te paso con Jose.';
-      return pasarAJose(D, id, s.motivo, frase);
+      const frase = s.motivo.startsWith('Cliente molesto') ? 'Lamento el inconveniente. Te paso ahora mismo con {especialista}.' : s.motivo === 'Duda de autenticidad' ? 'No certificamos autenticidad por mensaje. Te paso con {especialista}.' : 'Para eso te paso con {especialista}.';
+      return pasarAPersona(D, id, s.motivo, frase);
     }
     const q = cotizacionDe(D, id);
     if (o.etapa === E.cotizado && q) {
-      if (/\bacepto\b|^s[ií],? (acepto|la quiero|adelante)|^adelante\b/i.test(texto)) return aceptar(D, id) || pasarAJose(D, id, 'Aceptó una cotización que ya venció', 'Déjame confirmarlo con Jose.');
+      if (/\bacepto\b|^s[ií],? (acepto|la quiero|adelante)|^adelante\b/i.test(texto)) return aceptar(D, id) || pasarAPersona(D, id, 'Aceptó una cotización que ya venció', 'Déjame confirmarlo con {especialista}.');
       if (/pensar|luego (te )?(aviso|digo)|lo veo/i.test(texto) && vigente(D, q)) {
         anota(D, id, 'Lo va a pensar');
         return decir(`Claro, sin problema. Tu cotización está vigente hasta el ${new Date(q.vence_en).toLocaleDateString('es-MX', { day: 'numeric', month: 'long' })}.`, { fechaDelSistema: true });
@@ -152,14 +155,14 @@ globalThis.CRM = globalThis.CRM || {};
       const saldo = CRM.motor.saldoDe(CRM.motor.cobroDe(D, u.id));
       return decir(saldo ? `Tu saldo pendiente del folio ${u.folio} es de ${R.pesos(saldo)}.` : `No tienes saldo pendiente en el folio ${u.folio}.`, { importes: [saldo] });
     }
-    // Pieza lista: lo que diga sobre cuándo pasa queda anotado para que Jose lo confirme.
+    // Pieza lista: lo que diga sobre cuándo pasa queda anotado para que alguien lo confirme.
     if (u && estatusDe(u).tipo === 'lista' && /lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo|mañana|\bhoy\b|a las|paso|voy|env[ií]/i.test(texto)) {
       c.entrega = texto.slice(0, 80);
       tarea(D, id, 'entrega', `Confirmar la entrega del folio ${u.folio}: «${c.entrega}»`);
-      return decir('Anotado. Jose te lo confirma.');
+      return decir('Anotado. {especialista} te lo confirma.');
     }
     if (/c[oó]mo va|estatus|avance|ya (est[aá]|qued)|mi (bolsa|pieza)\?/i.test(texto)) {
-      if (!u) return pasarAJose(D, id, 'Pregunta por una pieza que no está en el taller', 'Déjame confirmarlo con Jose.');
+      if (!u) return pasarAPersona(D, id, 'Pregunta por una pieza que no está en el taller', 'Déjame confirmarlo con {especialista}.');
       return decir(`Tu ${u.marca_modelo} (folio ${u.folio}) está en «${estatusDe(u).nombre}». Puedes verla en tu enlace de seguimiento.`);
     }
     const servicio = D.catalogo.find((x) => new RegExp(x.claves, 'i').test(texto));
@@ -179,18 +182,18 @@ globalThis.CRM = globalThis.CRM || {};
     if (c.persona) return;
     // Preguntas sueltas: se contestan y el flujo se queda donde estaba.
     const suelta = nodo?.dato === 'horario' ? null
-      : /precio|cu[aá]nto|costo|cotiz/i.test(texto) ? () => { const min = D.catalogo.reduce((a, b) => (b.desde < a.desde ? b : a)); return decir(servicio ? R.frasePrecio(servicio) : `Nuestros servicios van desde ${R.pesos(min.desde)}. El precio real lo confirma Jose al revisar tu pieza.`); }
+      : /precio|cu[aá]nto|costo|cotiz/i.test(texto) ? () => { const min = D.catalogo.reduce((a, b) => (b.desde < a.desde ? b : a)); return decir(servicio ? R.frasePrecio(servicio) : `Nuestros servicios van desde ${R.pesos(min.desde)}. El precio real lo confirma {especialista} al revisar tu pieza.`); }
         : /env[ií]an|hacen env|paqueter|domicilio|otra ciudad|recogen/i.test(texto) && nodo?.dato !== 'opcion' ? () => decir('Sí, recibimos por paquetería y también puedes traerla al local.')
           : /horario|a qu[eé] hora/i.test(texto) ? () => decir(`Atendemos de lunes a sábado, de ${D.ajustes.horario.desde}:00 a ${D.ajustes.horario.hasta}:00.`)
-            : /d[oó]nde (est[aá]n|quedan)|ubicaci|direcci/i.test(texto) ? () => pasarAJose(D, id, 'Pregunta la dirección (no está en el catálogo)', 'Jose te comparte la dirección.')
+            : /d[oó]nde (est[aá]n|quedan)|ubicaci|direcci/i.test(texto) ? () => pasarAPersona(D, id, 'Pregunta la dirección (no está en el catálogo)', '{especialista} te comparte la dirección.')
               : null;
     if (suelta) return suelta();
     if (arranca) return;
     if (motor.responder(D, c, texto)) return;
     if (/^(\s*)(ok|gracias|muchas gracias|perfecto|va|sale|listo)\b/i.test(texto)) return decir('¡A ti! Aquí estamos.');
-    if (/📷/.test(texto)) { tarea(D, id, 'responder', `Mandó una foto nueva. ${resumen(D, id)}`); return decir('Gracias, se la paso a Jose.'); }
-    if (/hola|buen[oa]s/i.test(texto)) return decir(`¡Hola! Te escribe el equipo de ${D.negocio}. ¿En qué te podemos ayudar?`);
-    return pasarAJose(D, id, 'Pregunta que la IA no sabe contestar', 'Déjame confirmarlo con Jose.');
+    if (/📷/.test(texto)) { tarea(D, id, 'responder', `Mandó una foto nueva. ${resumen(D, id)}`); return decir('Gracias, se la paso a {especialista}.'); }
+    if (/hola|buen[oa]s/i.test(texto)) return decir(`¡Hola! Te escribe el equipo de ${D.negocio}, soy su asistente automático. ¿En qué podemos ayudarte?`);
+    return pasarAPersona(D, id, 'Pregunta que la IA no sabe contestar', 'Déjame confirmarlo con {especialista}.');
   }
 
   // Llega un mensaje del cliente: reinicia la ventana de 24 horas.
@@ -204,7 +207,7 @@ globalThis.CRM = globalThis.CRM || {};
   // ---------- seguimiento de quien no contesta ----------
   function planDe(D, c) {
     const o = oportunidad(D, c.id), ultimo = chat(D, c.id).filter((m) => m.de !== 'nota').at(-1);
-    if (c.persona) return { accion: 'nada', motivo: 'La atiende Jose' };
+    if (c.persona) return { accion: 'nada', motivo: 'La atiende una persona' };
     if (o.perdido || o.etapa > E.cotizado || o.etapa === E.porCotizar) return { accion: 'nada', motivo: 'No está esperando respuesta' };
     if (!ultimo || ultimo.de === 'cliente') return { accion: 'nada', motivo: 'No está esperando respuesta' };
     return R.siguienteSeguimiento({ canal: c.canal, ultimoClienteEn: ultimoDelCliente(D, c.id), ahora: reloj(D), enviados: c.recordatorios, consentimiento: c.consentimiento, baja: c.baja, tareaHecha: c.tareaSeguimiento, cotizado: o.etapa === E.cotizado }, D.ajustes);
@@ -268,7 +271,7 @@ globalThis.CRM = globalThis.CRM || {};
     if (e.tipo === 'inicio') o.etapa = E.taller;
     if (e.tipo === 'entregada') { o.etapa = E.entregado; u.fecha_entrega = reloj(D); }
     const c = cliente(D, u.cliente_id), cb = D.cobros.find((x) => x.unidad_id === u.id), saldo = CRM.motor.saldoDe(cb);
-    // Al entregar, la encuesta y la reseña las lleva el flujo (si Jose tiene la conversación, solo el aviso).
+    // Al entregar, la encuesta y la reseña las lleva el flujo (si la conversación la tiene una persona, solo el aviso).
     if (e.tipo === 'entregada' && D.modulos.postventa && !c.persona) { F().empezar(D, c, 'entregar', 'utilidad'); return e; }
     if (e.tipo === 'lista') c.entrega = '';
     const frase = e.tipo === 'inicio' ? `Ya recibimos tu ${u.marca_modelo} con el folio ${u.folio}.${cb.anticipo ? ` Anticipo recibido: ${R.pesos(cb.anticipo)}. Saldo: ${R.pesos(saldo)}.` : ''}`
@@ -279,5 +282,5 @@ globalThis.CRM = globalThis.CRM || {};
     return e;
   }
 
-  CRM.motor = { cliente, oportunidad, unidad, chat, ultimoDelCliente, cotizacionDe, vigente, anota, tarea, cerrarTareas, enviar, pasarAJose, resumen, paquete, cotizar, extender, aceptar, rechazar, contestar, llega, planDe, procesarSeguimientos, avanzarReloj, crearPieza, siguienteEstatus, avanzarPieza, fechaTexto };
+  CRM.motor = { cliente, oportunidad, unidad, chat, ultimoDelCliente, cotizacionDe, vigente, anota, tarea, cerrarTareas, enviar, pasarAPersona, resumen, paquete, cotizar, extender, aceptar, rechazar, contestar, llega, planDe, procesarSeguimientos, avanzarReloj, crearPieza, siguienteEstatus, avanzarPieza, fechaTexto };
 })();

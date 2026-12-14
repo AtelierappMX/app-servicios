@@ -176,3 +176,14 @@ fieldset { min-width: 0; }
   .estudio-barra nav button { flex: 1; }
   .controles { left: .5rem; right: .5rem; bottom: .5rem; justify-content: center; }
 }
+
+/* Menú lateral legible y texto de las cajitas más grande. */
+.barra nav a { opacity: 1 !important; color: #fff; }
+.barra nav a.activo { font-weight: 700; }
+.nodo small { font-size: .76rem; }
+.nodo > span { font-size: 1rem; }
+.nodo em { font-size: .82rem; }
+.cual-flujo { position: absolute; top: .6rem; left: 50%; transform: translateX(-50%); z-index: 2; display: flex; gap: .2rem; max-width: calc(100% - 1rem); overflow-x: auto; background: #fff; border-radius: 999px; padding: .25rem; box-shadow: 0 4px 16px rgba(60,40,20,.14); cursor: default; }
+.cual-flujo button { border: 0; background: none; font: inherit; font-size: .85rem; font-weight: 600; white-space: nowrap; border-radius: 999px; padding: .35rem .8rem; cursor: pointer; color: #4f453a; }
+.cual-flujo button.activo { background: var(--marca); color: #fff; }
+.errores { top: 4rem; }

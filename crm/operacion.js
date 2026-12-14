@@ -8,20 +8,20 @@ globalThis.CRM = globalThis.CRM || {};
   const M = CRM.motor;
 
   // ---------- roles ----------
-  const ADMIN = ['Administrador', 'Jose'];
+  const ADMIN = ['Administrador'], VENTAS = 'Ventas / especialista';
   const base = (rol) => (String(rol).startsWith('Artesana') ? 'Artesana' : rol);
   const artesanaDe = (rol) => String(rol).split(' · ')[1] || '';
-  const roles = (D) => [...ADMIN, 'Recepción', 'Supervisora', ...D.ajustes.artesanas.map((a) => 'Artesana · ' + a)];
+  const roles = (D) => [...ADMIN, VENTAS, 'Recepción', 'Supervisora', ...D.ajustes.artesanas.map((a) => 'Artesana · ' + a)];
   const PERMISOS = {
-    dinero: [...ADMIN, 'Recepción'], cliente: [...ADMIN, 'Recepción', 'Supervisora'], conversar: [...ADMIN, 'Recepción'],
-    cotizar: ADMIN, recibir: [...ADMIN, 'Recepción'], cobrar: [...ADMIN, 'Recepción'], entregar: [...ADMIN, 'Recepción'],
+    dinero: [...ADMIN, VENTAS, 'Recepción'], cliente: [...ADMIN, VENTAS, 'Recepción', 'Supervisora'], conversar: [...ADMIN, VENTAS, 'Recepción'],
+    cotizar: [...ADMIN, VENTAS], recibir: [...ADMIN, 'Recepción'], cobrar: [...ADMIN, 'Recepción'], entregar: [...ADMIN, 'Recepción'],
     garantia: [...ADMIN, 'Recepción'], decidir: ADMIN, asignar: [...ADMIN, 'Supervisora'],
     automatizar: ADMIN, ajustes: ADMIN, reportes: ADMIN, exportar: ADMIN,
   };
   const puede = (rol, accion) => !!PERMISOS[accion]?.includes(base(rol));
-  const RUTAS = { inicio: [...ADMIN, 'Recepción', 'Supervisora'], bandeja: PERMISOS.conversar, embudo: [...ADMIN, 'Recepción'], clientes: PERMISOS.cliente, cliente: PERMISOS.cliente, reportes: ADMIN, auto: ADMIN, meta: ADMIN, ajustes: ADMIN };
-  // Las rutas que no están en la lista (taller, buscar, avisos, seguimiento) las puede abrir cualquiera.
-  const puedeVer = (rol, ruta) => !RUTAS[ruta || 'inicio'] || RUTAS[ruta || 'inicio'].includes(base(rol));
+  const RUTAS = { inicio: [...ADMIN, VENTAS, 'Recepción', 'Supervisora'], bandeja: PERMISOS.conversar, embudo: [...ADMIN, VENTAS, 'Recepción'], clientes: PERMISOS.cliente, cliente: PERMISOS.cliente, reportes: ADMIN, auto: ADMIN, meta: ADMIN, ajustes: ADMIN };
+  // La artesana trabaja en el taller y no entra al CRM. Las demás rutas sin lista las abre cualquiera del equipo.
+  const puedeVer = (rol, ruta) => ruta === 'seguimiento' || (base(rol) !== 'Artesana' && (!RUTAS[ruta || 'inicio'] || RUTAS[ruta || 'inicio'].includes(base(rol))));
   const misPiezas = (D, rol) => (base(rol) === 'Artesana' ? D.unidades.filter((u) => u.asignado_a === artesanaDe(rol)) : D.unidades);
   // La artesana avanza solo las suyas y hasta «terminada»; la supervisora aprueba la calidad; entregar es de la oficina.
   function puedeAvanzar(D, rol, u) {
@@ -33,7 +33,7 @@ globalThis.CRM = globalThis.CRM || {};
   }
 
   // ---------- tareas (la lista diaria) ----------
-  const TAREAS_DE = { 'Recepción': ['cita', 'entrega', 'proxima', 'atrasada'], Supervisora: ['proxima', 'atrasada'], Artesana: [] };
+  const TAREAS_DE = { 'Recepción': ['cita', 'entrega', 'proxima', 'atrasada'], Supervisora: ['proxima', 'atrasada'], Artesana: [], [VENTAS]: ['responder', 'cotizar', 'vencida', 'seguimiento', 'avisar', 'cita', 'entrega', 'proxima', 'atrasada'] };
   function tareasDe(D, rol) {
     const tipos = TAREAS_DE[base(rol)];
     return D.tareas.filter((t) => !t.hecha && (!tipos || tipos.includes(t.tipo))).sort((a, b) => (b.prioridad === 'alta') - (a.prioridad === 'alta') || a.en - b.en);
@@ -77,10 +77,10 @@ globalThis.CRM = globalThis.CRM || {};
     const cots = D.cotizaciones.filter((q) => q.creada_en >= desde && q.estado !== 'reemplazada');
     const vendidas = D.unidades.filter((u) => u.creado_en >= desde);
     const ventas = vendidas.reduce((s, u) => s + Number(M.cobroDe(D, u.id).precio || 0), 0);
-    const conHumano = (c) => M.chat(D, c.id).some((m) => m.de === 'persona') || D.eventos.some((e) => e.cliente_id === c.id && /^(Pasó a Jose|Jose tomó)/.test(e.que)) || c.persona;
+    const conHumano = (c) => M.chat(D, c.id).some((m) => m.de === 'persona') || D.eventos.some((e) => e.cliente_id === c.id && /^(Pasó a una persona|Una persona tomó)/.test(e.que)) || c.persona;
     const escalaciones = [...Array(7)].map((_, i) => {
       const dia = t - (6 - i) * DIA;
-      return { dia, n: D.eventos.filter((e) => e.que.startsWith('Pasó a Jose') && mismoDia(e.en, dia)).length };
+      return { dia, n: D.eventos.filter((e) => e.que.startsWith('Pasó a una persona') && mismoDia(e.en, dia)).length };
     });
     return {
       canales, primera_respuesta_min: esperas.length ? Math.round(esperas.reduce((a, b) => a + b, 0) / esperas.length) : null,

@@ -2,7 +2,7 @@
 // Usa lo que define demo.js (D, pintar, avisar…); las cuentas las hace operacion.js.
 'use strict';
 const O = CRM.operacion;
-const rolActual = () => D.rol || 'Jose';
+const rolActual = () => D.rol || 'Administrador';
 const puedo = (accion) => O.puede(rolActual(), accion);
 const PERIODOS = [[1, 'Hoy'], [7, '7 días'], [30, '30 días'], [0, 'Todo']];
 let periodo = 30, paginaCli = 0, filtroCli = '', pestanaAj = 'negocio', AB = null, sucio = false;
@@ -46,7 +46,7 @@ function listaClientes() {
   const l = D.clientes.filter((c) => !q || [c.nombre, c.tel, op(c.id).pieza, ...(c.etiquetas || []), ...D.unidades.filter((u) => u.cliente_id === c.id).map((u) => u.folio)].join(' ').toLowerCase().includes(q));
   const paginas = Math.max(1, Math.ceil(l.length / POR_PAGINA));
   paginaCli = Math.min(paginaCli, paginas - 1);
-  return `<p class="tenue">${l.length} de ${D.clientes.length} clientes · página ${paginaCli + 1} de ${paginas}</p>
+  return `<p class="tenue">${l.length ? `Mostrando ${paginaCli * POR_PAGINA + 1} a ${Math.min(l.length, (paginaCli + 1) * POR_PAGINA)} de ${l.length} clientes` : 'Sin clientes'}${filtroCli ? ' que coinciden' : ''}</p>
     <section class="panel">${l.slice(paginaCli * POR_PAGINA, (paginaCli + 1) * POR_PAGINA).map((c) => { const o = op(c.id), u = piezaDe(c); return `<a class="opcion" href="#/cliente/${c.id}"><span><b>${esc(c.nombre)}</b> <span class="canal">${c.canal}</span><br><span class="tenue chica">${esc(c.tel || 'Sin teléfono')} · ${esc(o.pieza || 'Sin pieza registrada')}${u ? ' · folio ' + u.folio : ''}${(c.etiquetas || []).length ? ' · ' + esc(c.etiquetas.join(', ')) : ''}</span></span>${etiqueta(o.etapa)}</a>`; }).join('') || '<p class="tenue">Sin resultados.</p>'}</section>
     <div class="fila fin separa"><button type="button" class="boton" data-p="pagina" data-v="-1" ${paginaCli ? '' : 'disabled'}>← Anterior</button><button type="button" class="boton" data-p="pagina" data-v="1" ${paginaCli < paginas - 1 ? '' : 'disabled'}>Siguiente →</button></div>`;
 }
@@ -59,7 +59,7 @@ function extrasCliente(c) {
   return `<section class="panel"><h2>Seguimiento interno</h2>
     ${dup.length ? `<p class="alerta">Este teléfono también es de: ${dup.map((x) => `<a href="#/cliente/${x.id}">${esc(x.nombre)}</a>`).join(', ')}.</p>` : ''}
     ${editar ? `<label>Teléfono<input inputmode="tel" data-cli="tel" value="${esc(c.tel || '')}"></label>
-    <label>Responsable<select data-cli="responsable">${['Jose', 'Administrador', 'Recepción'].map((r) => `<option ${r === (c.responsable || 'Jose') ? 'selected' : ''}>${r}</option>`).join('')}</select></label>
+    <label>Responsable<select data-cli="responsable">${['Administrador', 'Ventas / especialista', 'Recepción'].map((r) => `<option ${r === (c.responsable || 'Administrador') ? 'selected' : ''}>${r}</option>`).join('')}</select></label>
     <label>Prioridad<select data-cli="prioridad">${['Normal', 'Alta'].map((r) => `<option ${r === (o.prioridad || 'Normal') ? 'selected' : ''}>${r}</option>`).join('')}</select></label>
     <label>Etiquetas (separadas por coma)<input data-cli="etiquetas" value="${esc((c.etiquetas || []).join(', '))}"></label>
     <label class="check"><input type="checkbox" data-cli="consentimiento" ${c.consentimiento && !c.baja ? 'checked' : ''} ${c.baja ? 'disabled' : ''}> Dio permiso para plantillas de WhatsApp${c.baja ? ' (pidió la BAJA)' : ''}</label>` : ''}
@@ -74,7 +74,7 @@ function reportes() {
   return `<h1>Reportes</h1>${selectorPeriodo()}
     <section class="panel separa"><div class="datos-rep">${cifra('primera respuesta (promedio)', r.primera_respuesta_min === null ? '—' : r.primera_respuesta_min < 1 ? 'menos de 1 min' : r.primera_respuesta_min + ' min')}${cifra('cotizaciones enviadas', r.cotizaciones)}${cifra('cotizaciones ganadas', r.ganadas)}${cifra('vendido', dinero(r.ventas))}${cifra('ticket promedio', dinero(r.ticket))}${cifra('saldos por cobrar (hoy)', dinero(r.saldos))}${cifra('entregas vencidas (hoy)', r.vencidas)}${cifra('conversaciones sin intervención humana', r.sin_humano === null ? '—' : r.sin_humano + '%')}</div></section>
     <section class="panel separa"><h2>Conversión por canal</h2>${r.canales.map((c) => `<div class="opcion"><span>${c.canal}</span><span>${c.compraron} de ${c.llegaron} · <b>${c.llegaron ? Math.round(c.compraron * 100 / c.llegaron) : 0}%</b></span></div>`).join('')}</section>
-    <section class="panel separa"><h2>Escalaciones a Jose por día</h2><div class="barras">${r.escalaciones.map((x) => `<div class="barra-cat"><span>${fecha(x.dia)}</span><div class="pista"><span style="width:${(x.n / max) * 100}%"></span></div><b>${x.n}</b></div>`).join('')}</div></section>
+    <section class="panel separa"><h2>Escalaciones a una persona por día</h2><div class="barras">${r.escalaciones.map((x) => `<div class="barra-cat"><span>${fecha(x.dia)}</span><div class="pista"><span style="width:${(x.n / max) * 100}%"></span></div><b>${x.n}</b></div>`).join('')}</div></section>
     <section class="panel separa"><h2>Exportar y respaldar</h2><p class="tenue">Se descargan a este aparato. Son los datos inventados de la demostración.</p><div class="fila"><button type="button" class="boton" data-p="csv">Clientes (para Excel)</button><button type="button" class="boton" data-p="json">Respaldo completo</button></div></section>`;
 }
 function descargar(nombre, tipo, texto) {
@@ -108,16 +108,17 @@ function cuerpoAjustes(x) {
     <button type="button" class="boton peligro separa" data-reiniciar>Reiniciar la demostración</button>`;
   if (pestanaAj === 'canales') return `<p class="alerta">Estado real: <b>ningún canal está conectado</b>. Todo mensaje de esta demostración es simulado y no sale de este aparato.</p>
     ${['WhatsApp', 'Instagram', 'Facebook'].map((n) => `<div class="opcion"><span><b>${n}</b><br><span class="tenue chica">${n === 'WhatsApp' ? 'Falta: cuenta de WhatsApp Business oficial, número, plantillas aprobadas y aviso de privacidad.' : 'Falta: página y cuenta profesional, permisos de Meta y aviso de privacidad.'}</span></span><span class="pastilla pend">Sin conectar</span></div>`).join('')}`;
-  if (pestanaAj === 'asistente') return `${casilla('ajustes.aviso_ia', 'Avisar desde el saludo que es un sistema automático', a.aviso_ia)}<p class="tenue chica">Apagado: habla como parte del equipo. Si le preguntan si es un bot, siempre responde la verdad.</p>
-    ${campo('ajustes.fuera_de_catalogo', 'Palabras fuera de catálogo (pasan a Jose)', a.fuera_de_catalogo.join(', '), 'lista')}${campo('ajustes.marcas_alto_valor', 'Marcas de alto valor (pasan a Jose)', a.marcas_alto_valor.join(', '), 'lista')}
+  if (pestanaAj === 'asistente') return `${campo('ajustes.especialista', 'Cómo se le llama al cliente a quien atiende', a.especialista)}<p class="tenue chica">Sale donde un texto diga {especialista}. El saludo siempre dice que es un asistente automático.</p>
+    ${campo('ajustes.fuera_de_catalogo', 'Palabras fuera de catálogo (pasan a una persona)', a.fuera_de_catalogo.join(', '), 'lista')}${campo('ajustes.marcas_alto_valor', 'Marcas de alto valor (pasan a una persona)', a.marcas_alto_valor.join(', '), 'lista')}
     <p><a class="boton" href="#/auto">Editar lo que dice la IA (Automatización)</a></p>
-    <h3>Reglas con candado</h3><ul><li>Solo precios «desde» del catálogo; la cotización la pasa Jose.</li><li>No inventa fechas, no ofrece descuentos y no afirma ser una persona.</li><li>Cliente molesto, negociación, autenticidad, alto valor o fuera de catálogo: pasa a Jose y la IA se calla.</li></ul>`;
-  if (pestanaAj === 'catalogo') return `<p class="tenue">Los precios «desde» que la IA puede decir.</p>${x.catalogo.map((s, i) => `<fieldset><legend>${esc(s.nombre || 'Servicio nuevo')}</legend>${campo(`catalogo.${i}.nombre`, 'Servicio', s.nombre)}${campo(`catalogo.${i}.desde`, 'Precio «desde»', s.desde, 'num')}<label>Otras palabras que lo identifican (separadas por coma)<input data-aj="catalogo.${i}.mas" value="${esc(s.mas || '')}"></label><button type="button" class="boton chico peligro" data-p="quitar-serv" data-v="${i}">Quitar</button></fieldset>`).join('')}<button type="button" class="boton" data-p="nuevo-serv">Agregar servicio</button>`;
+    <h3>Reglas con candado</h3><ul><li>Solo precios «desde» del catálogo; la cotización la envía una persona.</li><li>No inventa fechas, no ofrece descuentos y no afirma ser una persona.</li><li>Cliente molesto, negociación, autenticidad, alto valor o fuera de catálogo: pasa a una persona y la IA se calla.</li></ul>`;
+  if (pestanaAj === 'catalogo') return `<p class="tenue">Los precios «desde» que la IA puede decir.</p>${x.catalogo.map((s, i) => `<fieldset><legend>${esc(s.nombre || 'Servicio nuevo')}</legend>${campo(`catalogo.${i}.nombre`, 'Servicio', s.nombre)}${campo(`catalogo.${i}.desde`, 'Precio «desde»', s.desde, 'num')}${campo(`catalogo.${i}.sinonimos`, 'También se dice (separado por comas)', (s.sinonimos || []).join(', '), 'lista')}<button type="button" class="boton chico peligro" data-p="quitar-serv" data-v="${i}">Quitar</button></fieldset>`).join('')}<button type="button" class="boton" data-p="nuevo-serv">Agregar servicio</button>`;
   if (pestanaAj === 'equipo') return `${campo('ajustes.artesanas', 'Artesanas (separadas por coma)', a.artesanas.join(', '), 'lista')}
-    <h3>Quién puede qué</h3>${[['Administrador y Jose', 'Todo.'], ['Recepción', 'Clientes, conversaciones, recibir, cobrar, entregar y registrar garantías.'], ['Supervisora', 'Producción: asignar, avanzar y aprobar calidad. Ve nombre y teléfono, sin dinero.'], ['Artesana', 'Solo sus piezas. Sin teléfonos, clientes ni precios.']].map(([r, t]) => `<div class="opcion"><b>${r}</b><span class="chica">${t}</span></div>`).join('')}
+    <h3>Quién puede qué</h3>${[['Administrador', 'Todo.'], ['Ventas / especialista', 'Clientes, conversaciones y cotizaciones. Ve precios, no cambia ajustes.'], ['Recepción', 'Clientes, conversaciones, recibir, cobrar, entregar y registrar garantías.'], ['Supervisora', 'Producción: asignar, avanzar y aprobar calidad. Ve nombre y teléfono, sin dinero.'], ['Artesana', 'No entra al CRM. Trabaja en el taller, sin teléfonos ni precios.']].map(([r, t]) => `<div class="opcion"><b>${r}</b><span class="chica">${t}</span></div>`).join('')}
     <p class="tenue chica">En la demostración se prueba con «Ver como», arriba. En la app real cada quien entra con su usuario.</p>`;
   if (pestanaAj === 'plantillas') return `<p class="tenue">Aprobación de Meta: <b>simulada</b>. En la operación real Meta revisa cada plantilla antes de usarla.</p>
     ${area('ajustes.plantillas.cot_recordatorio', 'Cotización sin contestar: recordatorio (dentro de 24 h)', a.plantillas.cot_recordatorio)}${area('ajustes.plantillas.cot_plantilla', 'Cotización sin contestar: plantilla a los días (utilidad)', a.plantillas.cot_plantilla)}${area('ajustes.plantillas.reactivacion', 'Reactivación (mercadotecnia). Variables: {nombre} {pieza} {dias}', a.plantillas.reactivacion)}
+    <p class="tenue chica">La reactivación es mercadotecnia: Meta la cobra por mensaje y puede limitarla por persona. El recordatorio de cotización cuenta como utilidad solo si no promueve nada.</p>
     <p class="tenue chica">Los textos de cuando faltan datos o fotos se editan en cada pregunta, en Automatización.</p>`;
   return `${campo('ajustes.recordatorio_horas', 'Primer recordatorio: horas después (entre 12 y 20)', a.recordatorio_horas, 'num')}${campo('ajustes.plantilla_dias', 'Plantilla: días después', a.plantilla_dias, 'num')}${campo('ajustes.reactivacion_dias', 'Reactivación: días después de entregar', a.reactivacion_dias.join(', '), 'numlista')}
     <p class="tenue">Con candado: máximo ${R.MAX_RECORDATORIOS} recordatorios, ventana de 24 horas y «BAJA».</p><p><a class="boton" href="#/meta">Probar con el reloj</a></p>`;
@@ -138,6 +139,7 @@ function revisarAjustes(x) {
   if (!(a.plantilla_dias >= 1)) return 'La plantilla va al menos 1 día después.';
   if (!x.catalogo.length || x.catalogo.some((s) => !s.nombre.trim() || !(s.desde > 0))) return 'Cada servicio necesita nombre y precio mayor que cero.';
   if (new Set(x.catalogo.map((s) => s.nombre.trim().toLowerCase())).size !== x.catalogo.length) return 'Hay dos servicios con el mismo nombre.';
+  if (!a.especialista.trim() || /[{}]/.test(a.especialista)) return 'Escribe cómo se le llama a quien atiende.';
   if (!a.artesanas.length) return 'Deja al menos una artesana.';
   const conPieza = D.unidades.find((u) => u.asignado_a && !a.artesanas.includes(u.asignado_a) && Dt.estatusDe(u).tipo !== 'entregada');
   if (conPieza) return `${conPieza.asignado_a} todavía tiene piezas (folio ${conPieza.folio}).`;
@@ -151,10 +153,7 @@ function guardarAjustes() {
   if (error) return avisar(error);
   const antes = new Map(D.catalogo.map((s) => [s.id, s.nombre]));
   for (const s of x.catalogo) {
-    const escapar = (w) => w.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const mas = String(s.mas || '').split(',').map(escapar).filter(Boolean);
-    if (mas.length || !s.claves) s.claves = [s.claves, ...mas, ...(s.claves ? [] : [escapar(s.nombre)])].filter(Boolean).join('|');
-    delete s.mas;
+    s.claves = R.clavesDe(s.sinonimos?.length ? s.sinonimos : [s.nombre]);
     const viejo = antes.get(s.id);
     if (viejo && viejo !== s.nombre) for (const o of D.oportunidades) { if (o.dano === viejo) o.dano = s.nombre; o.servicios = o.servicios.map((n) => (n === viejo ? s.nombre : n)); }
   }
@@ -182,7 +181,7 @@ document.addEventListener('click', (e) => {
   else if (!puedo('ajustes')) return;
   else if (que === 'pestana-aj') pestanaAj = v;
   else if (que === 'color') { borradorAj().color = v; sucio = true; }
-  else if (que === 'nuevo-serv') { borradorAj().catalogo.push({ id: 's' + Date.now().toString(36), nombre: '', desde: 0, claves: '' }); sucio = true; }
+  else if (que === 'nuevo-serv') { borradorAj().catalogo.push({ id: 's' + Date.now().toString(36), nombre: '', desde: 0, sinonimos: [], claves: '' }); sucio = true; }
   else if (que === 'quitar-serv') { borradorAj().catalogo.splice(Number(v), 1); sucio = true; }
   else if (que === 'descartar-aj') { AB = null; sucio = false; }
   else if (que === 'guardar-aj') return guardarAjustes();
