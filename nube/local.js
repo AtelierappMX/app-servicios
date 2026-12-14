@@ -272,6 +272,8 @@ async function subirCambios() {
         await tx([c.tabla], 'readwrite', (t) => { t.objectStore(c.tabla).delete(c.fila[llave]); });
       }
       await metaPoner('cursor:' + c.tabla, 0);
+      // Un avance también movió la pieza en este aparato: se vuelve a bajar para que no se vea un estatus que no quedó.
+      if (c.tipo === 'avance') await metaPoner('cursor:unidades', 0);
     }
     await tx(['cola'], 'readwrite', (t) => { t.objectStore('cola').delete(c.n); });
   }

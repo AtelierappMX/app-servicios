@@ -40,7 +40,9 @@ const pendiente = (f) => (f?._pendiente ? ' <span class="pastilla pend" title="S
 const estatusOrdenados = () => vivos('estatus').sort((a, b) => (a.orden || 0) - (b.orden || 0));
 const estatusDe = (u) => D.estatus.get(u.estatus_id);
 const agenciaDe = (u) => D.agencias.get(u.agencia_id);
-const enTaller = (u) => !u.borrado && !u.archivada && estatusDe(u)?.tipo !== 'entregada';
+// «Por recibir / En camino»: la creó el CRM y todavía no llega. No cuenta como pieza en el taller.
+const porRecibir = (u) => estatusDe(u)?.tipo === 'por_recibir';
+const enTaller = (u) => !u.borrado && !u.archivada && estatusDe(u)?.tipo !== 'entregada' && !porRecibir(u);
 const fotosDe = (id) => vivos('fotos').filter((f) => f.unidad_id === id).sort((a, b) => String(a.creado_en).localeCompare(String(b.creado_en)));
 // Apartados de fotos: ingreso (cómo llegó), avance (del trabajo) y entrega. Sin apartado cuenta como avance.
 const ETAPAS_FOTO = [
@@ -203,6 +205,7 @@ const TIPOS_POR_ROL = { lector: ['inicio', 'entregada'], editor: ['inicio', 'pro
 const yaLaRecogieron = (u) => ['lista', 'entregada'].includes(estatusDe(u)?.tipo);
 function estatusPermitido(e, u) {
   if (e.tipo === 'garantia') return false; // «Garantía» solo se pone con el botón «Regresó por garantía» (piezas.js)
+  if (e.tipo === 'por_recibir' || porRecibir(u)) return false; // su llegada se confirma con fotos (botón «Confirmar llegada»)
   const tipos = TIPOS_POR_ROL[yo?.rol];
   if (!tipos) return true;
   if (yo.rol === 'editor' && yaLaRecogieron(u)) return false;
@@ -239,6 +242,12 @@ function moverEstatus(u, alTerminar) {
     const d = datosForm(ev.target);
     if (!d.estatus_id && !d.comentario) return aviso('Elige un estatus o escribe una nota.', 'roja');
     try {
+      // Entrega sin precio o con saldo: se frena aquí (la nota, si escribió, sí se guarda).
+      if (D.estatus.get(d.estatus_id)?.tipo === 'entregada' && estatusDe(u)?.tipo !== 'entregada' && bloqueoEntrega(u)) {
+        if (d.comentario) await registrarAvance(u, '', d.fecha, d.comentario);
+        cerrarModal();
+        return frenaEntrega(u, alTerminar);
+      }
       const yaTerminada = estatusDe(u)?.tipo === 'bunker'; // antes de guardar (al guardar cambia)
       await registrarAvance(u, d.estatus_id, d.fecha, d.comentario);
       cerrarModal();

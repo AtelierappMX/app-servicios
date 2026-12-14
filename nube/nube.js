@@ -13,12 +13,13 @@ const CLAVE_ACTIVIDAD = APP_ID + '-actividad'; // última vez que se usó la app
 // ---------- utilidades ----------
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fechaHora = (v) => (v ? new Date(v).toLocaleString('es-MX', { dateStyle: 'medium', timeStyle: 'short' }) : '—');
-const ROL_TXT = { admin: 'Administrador', supervisora: 'Supervisora', editor: 'Artesana / técnico', lector: 'Recepción' };
+const ROL_TXT = { admin: 'Administrador', supervisora: 'Supervisora', editor: 'Artesana / técnico', lector: 'Recepción', ventas: 'Ventas / especialista' };
 const ROL_AYUDA = {
   admin: 'Todo: piezas, clientes, cobros, usuarios.',
   supervisora: 'Ve todas las piezas y los datos del cliente; asigna piezas, registra avances, sube fotos y corrige datos. No ve precios ni pagos.',
   editor: 'Solo ve las piezas que tiene asignadas: confirma con «Estoy enterada» cada pieza nueva, cambia estatus, sube fotos y escribe notas. No ve precios ni datos del cliente.',
   lector: 'Recibe piezas (cliente, precio, anticipo y nota), sube fotos, registra la entrega y cobra saldos. No asigna ni corrige precios.',
+  ventas: 'Trabaja en el CRM: clientes, cotizaciones, agenda y seguimiento. No asigna piezas, no registra pagos ni entra a la configuración.',
 };
 function aviso(texto, tipo = '') {
   document.querySelectorAll('.alerta.flotante').forEach((x) => x.remove()); // uno a la vez (antes se encimaban)
@@ -125,7 +126,7 @@ async function funcion(nombre, cuerpo) {
 // ---------- verificación en dos pasos (código de 6 números de una app como Google Authenticator) ----------
 // La oficina (administrador, recepción, supervisora) la necesita: sin ella el servidor no le entrega datos (mi_rol()).
 // La artesana no ve datos del cliente: para ella es opcional (si la activó, también se le pide).
-const ROLES_DOS_PASOS = ['admin', 'lector', 'supervisora'];
+const ROLES_DOS_PASOS = ['admin', 'lector', 'supervisora', 'ventas'];
 function nivelSesion() {
   try {
     const b64 = sesion.access_token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
@@ -191,7 +192,7 @@ function pantallaCodigo(factor, alTerminar) {
     }
   });
 }
-async function pantallaActivarDosPasos(usuario, alTerminar) {
+async function pantallaActivarDosPasos(usuario, alTerminar, voluntario = false) {
   pintarBarra(null);
   app.innerHTML = `
     <section class="panel acceso">
@@ -204,8 +205,9 @@ async function pantallaActivarDosPasos(usuario, alTerminar) {
       </ol>
       <button class="boton primario grande" id="empezar">Empezar</button>
       <div id="activar"></div>
-      <button class="boton chico enlace separa" data-salir>Entrar con otra cuenta</button>
+      ${voluntario ? '<button class="boton chico enlace separa" id="dos-cancelar">Cancelar</button>' : '<button class="boton chico enlace separa" data-salir>Entrar con otra cuenta</button>'}
     </section>`;
+  app.querySelector('#dos-cancelar')?.addEventListener('click', () => iniciar());
   app.querySelector('#empezar').addEventListener('click', async (ev) => {
     ev.target.disabled = true;
     try {
@@ -221,7 +223,8 @@ async function pantallaActivarDosPasos(usuario, alTerminar) {
         <p><b>Si estás en este mismo teléfono:</b> <a class="boton chico" href="${esc(d.totp.uri)}">Abrir en la app de códigos</a></p>
         <p class="tenue chica">¿No abre? En la app de códigos elige «Ingresar clave de configuración» y copia esta clave:<br>
           <span class="mono clave-dos">${esc(d.totp.secret)}</span> <button type="button" class="boton chico" id="copiar">Copiar</button></p>
-        <form id="f-activar" class="pila separa">${campoCodigo()}<button class="boton primario grande">Activar y entrar</button></form>`;
+        <p class="alerta separa"><b>Guarda esa clave antes de seguir.</b> Es tu recuperación: con ella puedes volver a poner la cuenta en otro teléfono. Anótala o guárdala en tu administrador de contraseñas; no la mandes por WhatsApp.</p>
+        <form id="f-activar" class="pila separa"><label class="check"><input type="checkbox" name="guardada" required> Ya guardé la clave en un lugar seguro</label>${campoCodigo()}<button class="boton primario grande">Activar y entrar</button></form>`;
       caja.querySelector('#copiar').onclick = () => navigator.clipboard?.writeText(d.totp.secret).then(() => aviso('Clave copiada.', 'ok'));
       const f = caja.querySelector('#f-activar');
       f.addEventListener('submit', async (e2) => {
@@ -324,7 +327,7 @@ function pintarBarra(perfil) {
   document.getElementById('quien').textContent = perfil ? `${perfil.nombre || cuentaDe(perfil)} · ${ROL_TXT[perfil.rol]}` : '';
   const menu = document.getElementById('menu');
   menu.hidden = !perfil;
-  menu.innerHTML = perfil ? [
+  menu.innerHTML = perfil ? (perfil.rol === 'ventas' ? [['../crm/conectado.html', 'crm', 'CRM'], ['#/perfil', 'perfil', 'Mi perfil']] : [
     ['#/', 'tablero', perfil.rol === 'editor' ? 'Mis trabajos' : 'Tablero'], ['#/piezas', 'piezas', 'Piezas'],
     ['#/terminadas', 'terminadas', perfil.rol === 'editor' ? 'Mis terminadas' : 'Terminadas'],
     ...(['supervisora', 'lector'].includes(perfil.rol) ? [['#/notificaciones', 'notificaciones', 'Notificaciones']] : []),
@@ -332,9 +335,9 @@ function pintarBarra(perfil) {
     ...(perfil.rol === 'admin' ? [['#/config', 'config', 'Configuración'], ['#/admin', 'admin', 'Administración']] : []),
     // CRM conectado a la base del taller (../crm/conectado.html): administrador y recepción. La demostración, con datos inventados, solo el administrador.
     ...(['admin', 'lector'].includes(perfil.rol) ? [['../crm/conectado.html', 'crm', 'CRM']] : []),
-    ...(perfil.rol === 'admin' ? [['../crm/index.html', 'crm', 'CRM (demo)']] : []),
+    ...(perfil.rol === 'admin' ? [['../crm/index.html', 'crm', 'Demostración']] : []),
     ['#/perfil', 'perfil', 'Mi perfil'],
-  ].map(([h, r, t]) => `<a href="${h}" data-ruta="${r}">${t}</a>`).join('') : '';
+  ]).map(([h, r, t]) => `<a href="${h}" data-ruta="${r}">${t}</a>`).join('') : '';
   pintarTabs(perfil, [...menu.querySelectorAll('a')].map((a) => [a.getAttribute('href'), a.dataset.ruta, a.textContent]));
   document.getElementById('sync').hidden = !perfil;
   const salir = document.getElementById('salir');
@@ -416,7 +419,7 @@ function pintarSync(e = estadoSync) {
   if (e.rechazados.length) {
     const r = e.rechazados.splice(0);
     const motivo = /row-level security|permission denied|42501/i.test(r[0].motivo) ? 'tu usuario no tiene permiso para ese cambio' : r[0].motivo;
-    aviso(`El servidor no aceptó ${r.length} cambio(s): ${motivo}. Se dejó como está en el servidor.`, 'roja');
+    aviso(`El servidor no aceptó ${r.length} cambio(s): ${motivo.replace(/\.$/, '')}. Se dejó como está en el servidor.`, 'roja');
   }
 }
 alCambiarSync.add(pintarSync);
@@ -628,7 +631,7 @@ function eliminarUsuario(u, lista) {
   const nombre = u.nombre || cuentaDe(u);
   const enProceso = vivos('unidades').filter((x) => x.asignado_a === u.id && !x.archivada
     && !['bunker', 'lista', 'entregada'].includes(D.estatus.get(x.estatus_id)?.tipo)).length;
-  const destinos = lista.filter((x) => x.id !== u.id && x.activo && x.rol !== 'lector')
+  const destinos = lista.filter((x) => x.id !== u.id && x.activo && !['lector', 'ventas'].includes(x.rol))
     .map((x) => `<option value="${esc(x.id)}">${esc(x.nombre || cuentaDe(x))} (${esc(ROL_TXT[x.rol] || x.rol)})</option>`).join('');
   const m = abrirModal(`<h2>Eliminar a ${esc(nombre)}</h2>
     <p>Ya no podrá entrar a la app. <b>No se borra nada de lo que hizo</b>: su historial y las piezas que ya terminó o se entregaron se quedan con su nombre.</p>
@@ -718,6 +721,20 @@ function achicarFoto(archivo, lado = 256) {
     img.src = url;
   });
 }
+async function pintarDosPasosPerfil() {
+  if (!navigator.onLine) return;
+  let usuario;
+  try { usuario = await authHttp('GET', '/user', null, await token()); } catch { return; }
+  const caja = $('#pf-dos');
+  if (!caja) return;
+  const activa = (usuario.factors || []).some((f) => f.status === 'verified' && f.factor_type === 'totp');
+  caja.innerHTML = activa
+    ? `<h2>Verificación en dos pasos</h2><p><span class="pastilla si">Activada</span></p><p class="tenue chica">Si pierdes o cambias de teléfono, usa la clave que guardaste o pide a un administrador que la quite en Administración → Usuarios.</p>${nivelSesion() === 'aal2' ? '<p class="tenue chica">En esta sesión ya escribiste tu código.</p>'
+      : '<p class="tenue chica">En esta sesión no has escrito tu código. Escríbelo para comprobar que tu app de códigos funciona y para las acciones delicadas (eliminar, cambiar permisos).</p><button type="button" class="boton" id="pf-dos-codigo">Escribir mi código</button>'}`
+    : '<h2>Verificación en dos pasos</h2><p class="tenue chica">Además de tu contraseña, un código de 6 números de tu teléfono.</p><button type="button" class="boton" id="pf-dos-activar">Activar</button>';
+  $('#pf-dos-codigo')?.addEventListener('click', () => pantallaCodigo(usuario.factors.find((f) => f.status === 'verified' && f.factor_type === 'totp'), () => iniciar()));
+  $('#pf-dos-activar')?.addEventListener('click', () => pantallaActivarDosPasos(usuario, () => iniciar(), true));
+}
 function vistaPerfil() {
   let foto = null; // null = sin cambio; '' = quitar; 'data:…' = nueva
   const pinta = () => {
@@ -739,8 +756,9 @@ function vistaPerfil() {
       <label>Tu nombre<input id="pf-nombre" required minlength="2" maxlength="60" autocomplete="name" value="${esc(yo.nombre || '')}" placeholder="Cómo quieres que te saluden"></label>
       <p class="tenue chica separa">${sinCorreo(yo) ? 'Usuario' : 'Correo'}: ${esc(cuentaDe(yo))} · Permiso: ${esc(ROL_TXT[yo.rol] || yo.rol)}</p>
       <div class="fila fin separa"><button class="boton primario" id="pf-guardar">Guardar</button></div>
-    </form></div>`;
+    </form><div id="pf-dos" class="separa"></div></div>`;
   pinta();
+  pintarDosPasosPerfil();
   $('#pf-archivo').addEventListener('change', async (e) => {
     const f = e.target.files[0];
     e.target.value = '';
@@ -773,6 +791,11 @@ let repintar = null; // vista actual: se vuelve a pintar al llegar datos nuevos
 function navegar() {
   if (!yo) return;
   const camino = (location.hash.slice(1) || '/').split('?')[0];
+  if (yo.rol === 'ventas' && camino !== '/perfil') { // ventas no trabaja en el taller: todo lo suyo está en el CRM
+    cerrarModal(); repintar = null;
+    app.innerHTML = '<div class="panel vacio"><p>Tu trabajo está en el CRM.</p><p class="separa"><a class="boton primario" href="../crm/conectado.html">Abrir el CRM</a></p></div>';
+    return;
+  }
   const rutas = [
     [/^\/$/, () => vistaTablero(), 'tablero'],
     [/^\/pieza\/([\w-]+)$/, (m) => vistaPieza(m[1]), 'piezas'],

@@ -191,3 +191,7 @@ fieldset { min-width: 0; }
 div.columna > a.tarjeta-lead { text-decoration: none; color: inherit; }
 #app form label { display: block; margin-bottom: .4rem; }
 #app form.escribir { display: flex; }
+
+/* Avisos al cliente por enviar */
+.aviso-cliente { padding: .6rem 0; border-bottom: 1px solid #efe7da; }
+.aviso-cliente p { margin: .2rem 0; }

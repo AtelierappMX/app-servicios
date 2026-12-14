@@ -21,13 +21,14 @@ async function cargarEquipo() {
 }
 const nombrePersona = (id) => { const p = equipo.get(id); return p ? p.nombre || String(p.correo || '').split('@')[0] : ''; };
 const opcionesArtesanas = (sel) => '<option value="">— Sin asignar —</option>' + [...equipo.values()]
-  .filter((p) => (p.activo !== false && p.rol !== 'lector') || p.id === sel)
+  .filter((p) => (p.activo !== false && !['lector', 'ventas'].includes(p.rol)) || p.id === sel)
   .sort((a, b) => nombrePersona(a.id).localeCompare(nombrePersona(b.id)))
   .map((p) => `<option value="${p.id}" ${p.id === sel ? 'selected' : ''}>${esc(nombrePersona(p.id))}${p.rol === 'admin' ? ' (admin)' : ''}</option>`).join('');
 
 // ---------- cobro ----------
 const saldoDe = (cb) => (!cb || cb.liquidado ? 0 : Math.max(0, Number(cb.precio || 0) - Number(cb.anticipo || 0)));
 function estadoCobro(cb) {
+  if (cb?.cortesia_en) return '<span class="pastilla si">Cortesía</span>';
   if (!cb || !(Number(cb.precio) > 0)) return '<span class="pastilla no">Sin precio</span>';
   if (cb.liquidado) return `<span class="pastilla si">Liquidado${cb.fecha_liquidado ? ' ' + fFecha(cb.fecha_liquidado) : ''}</span>`;
   const s = saldoDe(cb);
@@ -177,7 +178,7 @@ function vistaTablero() {
       <div class="portada-cifras" id="t-cifras"></div>
       <label class="portada-buscar">${icono('buscar')}<input type="search" id="t-buscar" aria-label="Buscar" placeholder="Buscar folio, marca, trabajo${artesana ? '' : ', cliente'}…" value="${esc(p.get('q') || '')}"></label>
     </section>
-    <div id="t-avisos"></div><div id="panel-avisos"></div>
+    <div id="t-avisos"></div><div id="t-crm"></div><div id="panel-avisos"></div>
     <div class="barra-filtros">
       ${artesana ? '' : `<select id="t-artesana"><option value="">Todas las artesanas</option><option value="-">Sin asignar</option>${opcionesArtesanas(p.get('a')).replace('<option value="">— Sin asignar —</option>', '')}</select>`}
       <span style="margin-left:auto" class="fila">
@@ -202,9 +203,14 @@ function vistaTablero() {
       .sort((x, y) => esNuevaParaMi(y) - esNuevaParaMi(x)); // las nuevas de la artesana, primero
     // Artesana: las piezas que le quitaron, en gris arriba, hasta que toque «Enterada».
     const retiradas = artesana ? vivos('unidades').filter(esRetiradaParaMi) : [];
-    const arriba = retiradas.length ? `<section class="panel retiradas"><h2>Se reasignaron (${retiradas.length})</h2>
+    const enCamino = artesana ? [] : vivos('unidades').filter((u) => !u.archivada && porRecibir(u) && coincide(u, q))
+      .sort((x, y) => Number(x.folio) - Number(y.folio));
+    const camino = enCamino.length ? `<section class="panel por-recibir"><h2>Por recibir / En camino (${enCamino.length})</h2>
+      <p class="tenue chica">Vienen del CRM. Cuando lleguen, ábrelas, toma las fotos de ingreso y toca «Confirmar llegada».</p>
+      <div class="rejilla-tarjetas">${enCamino.map((u) => tarjetaPieza(u, true)).join('')}</div></section>` : '';
+    const arriba = camino + (retiradas.length ? `<section class="panel retiradas"><h2>Se reasignaron (${retiradas.length})</h2>
       <p class="tenue chica">Estas piezas ya no son tuyas: no puedes cambiarles el estatus. Toca «Enterada» para quitarlas de tu lista.</p>
-      <div class="rejilla-tarjetas">${retiradas.map((u) => tarjetaPieza(u)).join('')}</div></section>` : '';
+      <div class="rejilla-tarjetas">${retiradas.map((u) => tarjetaPieza(u)).join('')}</div></section>` : '');
     $('#cuantas').textContent = `(${lista.length})`;
     // Cifras de la portada: de todas las piezas en proceso (sin los filtros de búsqueda).
     const todas = vivos('unidades').filter(enTaller).filter(esMiaArtesana);
@@ -223,7 +229,7 @@ function vistaTablero() {
     if (vista === 'entrega') caja.innerHTML = `${arriba}<div class="rejilla-tarjetas">${lista.map((u) => tarjetaPieza(u, true)).join('')}</div>`;
     else if (vista === 'lista') caja.innerHTML = arriba + listaAgrupada(lista);
     else {
-      const columnas = estatusOrdenados().filter((e) => e.tipo !== 'entregada' && (e.activo !== false || lista.some((u) => u.estatus_id === e.id))
+      const columnas = estatusOrdenados().filter((e) => !['entregada', 'por_recibir'].includes(e.tipo) && (e.activo !== false || lista.some((u) => u.estatus_id === e.id))
         && (e.tipo !== 'garantia' || lista.some((u) => u.estatus_id === e.id))); // la columna «Garantía» solo sale si hay piezas en garantía
       const sin = lista.filter((u) => !columnas.some((e) => e.id === u.estatus_id));
       caja.innerHTML = `${arriba}<div class="tablero">${columnas.map((e) => {
@@ -246,8 +252,16 @@ function vistaTablero() {
   $('#t-buscar').addEventListener('input', pintar);
   $('#t-artesana')?.addEventListener('change', pintar);
   pintar();
+  pintarAvisosCliente();
   pintarPanelAvisos($('#panel-avisos'));
   return pintar;
+}
+// Administrador y recepción: cuántos avisos al cliente del CRM faltan por enviar.
+async function pintarAvisosCliente() {
+  if (!puede('dinero') || cfg('crm_camino') !== 'si' || !navigator.onLine) return;
+  const filas = await rest('/actividades?select=id&tipo=eq.aviso&hecha=eq.false&borrado=eq.false').catch(() => []);
+  const caja = $('#t-crm'), n = filas?.length || 0;
+  if (caja) caja.innerHTML = n ? `<p class="alerta separa">${n === 1 ? 'Hay 1 aviso al cliente por enviar.' : `Hay ${n} avisos al cliente por enviar.`} <a href="../crm/conectado.html">Ver en el CRM</a></p>` : '';
 }
 // Arriba del tablero: a la artesana, sus piezas nuevas; a administrador/supervisora, cuántas asignadas siguen sin confirmar.
 function pintarAvisosTablero(artesana) {
@@ -265,7 +279,7 @@ function pintarAvisosTablero(artesana) {
 
 // Vista "Lista" (oficina): renglones agrupados por estatus, cada grupo se puede plegar.
 function listaAgrupada(lista) {
-  const grupos = estatusOrdenados().filter((e) => e.tipo !== 'entregada').map((e) => ({ e, l: lista.filter((u) => u.estatus_id === e.id) }))
+  const grupos = estatusOrdenados().filter((e) => !['entregada', 'por_recibir'].includes(e.tipo)).map((e) => ({ e, l: lista.filter((u) => u.estatus_id === e.id) }))
     .filter((g) => g.e.tipo !== 'garantia' || g.l.length);
   const sin = lista.filter((u) => !grupos.some((g) => g.e.id === u.estatus_id));
   if (sin.length) grupos.push({ e: { nombre: 'Sin estatus', color: '#999999' }, l: sin });
@@ -290,7 +304,7 @@ function listaAgrupada(lista) {
 
 // ================= RECIBIR PIEZA (admin y recepción; recepción no asigna ni escoge otro estatus) =================
 function vistaNuevaPieza() {
-  const inicial = estatusOrdenados().find((e) => e.tipo === 'inicio' && e.activo !== false) || estatusOrdenados()[0];
+  const inicial = estatusOrdenados().find((e) => e.tipo === 'inicio' && e.activo !== false) || estatusOrdenados().find((e) => e.tipo !== 'por_recibir');
   const promesa = sumarDias(hoyISO(), Number(cfg('dias_entrega')) || 15);
   app.innerHTML = `<a href="#/" class="tenue">← Tablero</a><h1 class="separa">Recibir pieza</h1>
     <form id="f-nueva" novalidate>
@@ -318,7 +332,7 @@ function vistaNuevaPieza() {
         <label>Fecha de entrega<input type="date" name="fecha_promesa" value="${promesa}"></label>
         <label class="check casilla-urgente"><input type="checkbox" name="urgente"> Urgente <span class="tenue chica">(la artesana lo verá en amarillo y en el aviso)</span></label>
         ${puede('asignar') ? `<label>Artesana<select name="asignado_a">${opcionesArtesanas('')}</select></label>` : ''}
-        ${puede('editar') ? `<label>Estatus inicial<select name="estatus_id">${opcionesEstatus(inicial?.id)}</select></label>`
+        ${puede('editar') ? `<label>Estatus inicial<select name="estatus_id">${opcionesEstatus(inicial?.id, (e) => e.tipo !== 'por_recibir')}</select></label>`
           : `<input type="hidden" name="estatus_id" value="${esc(inicial?.id || '')}">`}</section>
       <section class="panel rejilla separa"><h2 class="ancho">Cobro</h2>
         <label>Precio<input name="precio" inputmode="decimal" placeholder="0.00"></label>
@@ -554,6 +568,88 @@ function registrarGarantia(u, alTerminar) {
     } catch (e) { aviso(e.message, 'roja'); delete f.dataset.guardando; $$('button', f).forEach((b) => (b.disabled = false)); }
   });
 }
+// ---------- Entrega con saldo pendiente ----------
+// Bloqueada cuando el paso del CRM está encendido (el servidor lo revisa también): sin precio, en $0 sin cortesía o con saldo.
+// Regresa la razón ('sin_precio', 'sin_cortesia', 'saldo') o null. La supervisora no conoce el cobro: a ella le contesta el servidor.
+function garantiaCubiertaSinEntregar(u) {
+  const h = vivos('historial').filter((x) => x.unidad_id === u.id).sort((a, b) => String(a.creado_en || '9').localeCompare(String(b.creado_en || '9')));
+  const g = h.map((x) => D.estatus.get(x.estatus_id)?.tipo).lastIndexOf('garantia');
+  if (g < 0) return false;
+  const despues = h.slice(g + 1);
+  const decision = despues.filter((x) => ['Garantía cubierta', 'Garantía no cubierta'].includes(x.estatus_nombre)).pop();
+  return decision?.estatus_nombre === 'Garantía cubierta' && !despues.some((x) => D.estatus.get(x.estatus_id)?.tipo === 'entregada');
+}
+function bloqueoEntrega(u) {
+  if (cfg('crm_camino') !== 'si' || !puede('dinero')) return null;
+  const cb = D.cobros.get(u.id);
+  const sinPrecio = !cb || cb.borrado || cb.precio == null || cb.precio === '';
+  if (sinPrecio || (Number(cb.precio) === 0 && !cb.cortesia_en)) return garantiaCubiertaSinEntregar(u) ? null : sinPrecio ? 'sin_precio' : 'sin_cortesia';
+  return saldoDe(cb) > 0 ? 'saldo' : null;
+}
+function frenaEntrega(u, alTerminar) {
+  const razon = bloqueoEntrega(u), saldo = saldoDe(D.cobros.get(u.id));
+  const pieza = `<p><b class="mono">${esc(u.folio || 'Sin folio')}</b> · ${vehiculo(u)}</p>`;
+  const titulo = razon === 'saldo' ? `${pieza}<p class="grande-txt separa">Saldo pendiente: <b>${fDinero(saldo)}</b></p>`
+    : `${pieza}<p class="grande-txt separa"><b>${razon === 'sin_precio' ? 'Falta capturar el precio' : 'Está en $0 sin cortesía autorizada'}</b></p>`;
+  if (!puede('editar')) {
+    const m = abrirModal(`<h2>No se puede entregar todavía</h2>${titulo}<p>${razon === 'saldo' ? 'Cóbralo con «Liquidar saldo», o pide al administrador que autorice la entrega.' : 'Pide al administrador que capture el precio o que marque la cortesía.'}</p>
+      <div class="fila fin separa"><button type="button" class="boton primario" data-cancelar>Entendido</button></div>`);
+    $('[data-cancelar]', m).onclick = cerrarModal;
+    return;
+  }
+  if (razon !== 'saldo') {
+    const m = abrirModal(`<h2>No se puede entregar todavía</h2>${titulo}<p>Captura lo que se le cobra, o marca que es una cortesía.</p>
+      <div class="fila fin separa"><button type="button" class="boton" data-cancelar>Cancelar</button><button type="button" class="boton" id="fr-cortesia">Es cortesía ($0)</button><button type="button" class="boton primario" id="fr-precio">Capturar precio</button></div>`);
+    $('[data-cancelar]', m).onclick = cerrarModal;
+    $('#fr-precio', m).onclick = () => { cerrarModal(); editarCobro(u, alTerminar); };
+    $('#fr-cortesia', m).onclick = () => { cerrarModal(); marcarCortesia(u, alTerminar); };
+    return;
+  }
+  const m = abrirModal(`<h2>Entrega con saldo pendiente</h2>${titulo}<p>Solo el administrador puede autorizarla. Queda registrado tu nombre, la fecha, el saldo y el motivo.</p>
+    <form id="f-aut" class="rejilla separa"><label class="ancho">Motivo *<textarea name="motivo" placeholder="Ej. Paga el viernes por transferencia"></textarea></label>
+    <div class="fila fin ancho"><button type="button" class="boton" data-cancelar>Cancelar</button><button class="boton peligro">Autorizar y entregar</button></div></form>`);
+  $('[data-cancelar]', m).onclick = cerrarModal;
+  $('#f-aut', m).addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const motivo = datosForm(ev.target).motivo;
+    if (motivo.length < 5) return aviso('Escribe el motivo (al menos 5 letras).', 'roja');
+    if (!navigator.onLine) return aviso('Para autorizar se necesita internet.', 'roja');
+    const boton = $('button.peligro', m); boton.disabled = true;
+    try {
+      await rest('/rpc/crm_entregar_con_saldo', { method: 'POST', body: JSON.stringify({ p_unidad: u.id, p_motivo: motivo }) });
+      await sincronizar();
+      cerrarModal(); aviso('Entregada con saldo pendiente. Quedó registrada tu autorización.', 'ok'); alTerminar?.();
+    } catch (e) { aviso(e.message, 'roja'); boton.disabled = false; }
+  });
+}
+// Cortesía: $0 que solo marca el administrador, con motivo. Lo escribe el servidor y queda en el registro.
+function marcarCortesia(u, alTerminar) {
+  const m = abrirModal(`<h2>Marcar como cortesía ($0)</h2><p><b class="mono">${esc(u.folio || 'Sin folio')}</b> · ${vehiculo(u)}</p>
+    <p>La pieza queda en $0 y se puede entregar sin cobro. Queda registrado tu nombre, la fecha y el motivo.</p>
+    <form id="f-cor" class="rejilla separa"><label class="ancho">Motivo *<textarea name="motivo" placeholder="Ej. Reposición por un detalle del trabajo anterior"></textarea></label>
+    <div class="fila fin ancho"><button type="button" class="boton" data-cancelar>Cancelar</button><button class="boton primario">Autorizar cortesía</button></div></form>`);
+  $('[data-cancelar]', m).onclick = cerrarModal;
+  $('#f-cor', m).addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const motivo = datosForm(ev.target).motivo;
+    if (motivo.length < 5) return aviso('Escribe el motivo (al menos 5 letras).', 'roja');
+    if (!navigator.onLine) return aviso('Para autorizar se necesita internet.', 'roja');
+    const boton = $('button.primario', m); boton.disabled = true;
+    try {
+      await sincronizar(); // que el servidor tenga lo último antes de marcarla
+      await rest('/rpc/crm_marcar_cortesia', { method: 'POST', body: JSON.stringify({ p_unidad: u.id, p_motivo: motivo }) });
+      await sincronizar();
+      cerrarModal(); aviso('Cortesía registrada. Ya se puede entregar.', 'ok'); alTerminar?.();
+    } catch (e) { aviso(e.message, 'roja'); boton.disabled = false; }
+  });
+}
+// En el detalle: quién autorizó entregas con saldo (solo quien maneja dinero; se pide al servidor, no se guarda en el teléfono).
+async function pintarAutorizaciones(id) {
+  if (!puede('dinero') || cfg('crm_camino') == null || !navigator.onLine) return;
+  const filas = await rest(`/autorizaciones_entrega?select=*&unidad_id=eq.${encodeURIComponent(id)}&order=creado_en.asc`).catch(() => []);
+  const caja = $('#autorizaciones');
+  if (caja && location.hash === '#/pieza/' + id) caja.innerHTML = (filas || []).map((a) => `<p class="alerta separa">${a.tipo === 'cortesia' ? '<b>Cortesía ($0)</b>' : `Entregada con saldo de <b>${fDinero(a.saldo)}</b>`}. Autorizó <b>${esc(a.autorizo_nombre)}</b> el ${fechaHora(a.creado_en).replace(/\.$/, '')}.<br>Motivo: ${esc(a.motivo)}</p>`).join('');
+}
 // Administrador: ¿la garantía cubre o no?
 function decidirGarantia(u, cubre, alTerminar) {
   const entregada = estatusOrdenados().find((e) => e.tipo === 'entregada' && e.activo !== false);
@@ -572,8 +668,9 @@ function decidirGarantia(u, cubre, alTerminar) {
     try {
       await guardar('historial', { id: crypto.randomUUID(), unidad_id: u.id, estatus_id: null, estatus_nombre: cubre ? 'Garantía cubierta' : 'Garantía no cubierta',
         fecha: hoyISO(), comentario: nota || 'El administrador aprobó la garantía', borrado: false }, 'avance');
-      if (!cubre) await registrarAvance(u, entregada.id, hoyISO(), 'Regresa a Entregada: la garantía no cubre');
       cerrarModal();
+      if (!cubre && bloqueoEntrega(u)) return frenaEntrega(u, alTerminar); // vuelve a entregarse: misma regla
+      if (!cubre) await registrarAvance(u, entregada.id, hoyISO(), 'Regresa a Entregada: la garantía no cubre');
       aviso(cubre ? (navigator.onLine ? 'Garantía cubierta. La supervisora recibe el aviso para asignarla.' : 'Guardado en el teléfono. El aviso sale cuando haya internet.') : 'La pieza regresó a Entregada y quedó el motivo.', 'ok');
       alTerminar?.();
     } catch (e) { aviso(e.message, 'roja'); $('#dg-si', m).disabled = false; }
@@ -637,6 +734,7 @@ function vistaPieza(id) {
     ${yo.rol === 'editor' && !retirada && u.asignado_antes && u.asignado_antes !== yo.id ? `<p class="alerta separa">Esta pieza se te reasignó${nombrePersona(u.asignado_antes) ? `: antes la tenía <b>${esc(nombrePersona(u.asignado_antes))}</b>` : ''}. Revisa el historial para ver lo que ya se hizo.</p>` : ''}
     ${u.archivada ? '<p class="alerta separa">Pieza archivada: no aparece en el tablero.</p>' : ''}
     ${bloqueGarantia(u)}
+    ${bloqueLlegada(u)}
     <div class="entre separa">
       <div><h1><span class="mono">${esc(u.folio || 'Sin folio')}</span> · ${vehiculo(u) || 'Pieza'}${pendiente(u)}</h1>
         <p>${etiquetaEstatus(est)} ${pildoraDias(dias(u.fecha_ingreso, u.fecha_entrega || undefined))} ${pildoraEntrega(u)}</p></div>
@@ -656,7 +754,7 @@ function vistaPieza(id) {
           ${dato('No. de serie', u.vin && `<span class="mono">${esc(u.vin)}</span>`)}
           ${dato('Trabajo', esc(u.trabajo))}${dato('Cómo llegó', esc(u.notas))}
           ${dato('Recibida', fFecha(u.fecha_ingreso))}${dato('Entrega prometida', fFecha(u.fecha_promesa))}${dato('Terminada', fFecha(u.fecha_terminacion))}${dato('Entregada', fFecha(u.fecha_entrega))}
-          ${yo.rol === 'editor' ? '' : `<div><dt>Artesana</dt><dd>${puede('asignar') ? `<select id="s-artesana"${garantiaPendiente(u) ? ' disabled title="La garantía espera la decisión del administrador"' : ''}>${opcionesArtesanas(u.asignado_a)}</select>` : esc(nombrePersona(u.asignado_a)) || 'Sin asignar'}<div class="confirmacion">${estadoConfirmacion(u)}</div>${u.asignado_antes && u.asignado_antes !== u.asignado_a && !u.retiro_visto_en && nombrePersona(u.asignado_antes) ? `<div class="tenue chica">${esc(nombrePersona(u.asignado_antes))} todavía no ve que se le quitó.</div>` : ''}</dd></div>`}
+          ${yo.rol === 'editor' ? '' : `<div><dt>Artesana</dt><dd>${puede('asignar') && !porRecibir(u) ? `<select id="s-artesana"${garantiaPendiente(u) ? ' disabled title="La garantía espera la decisión del administrador"' : ''}>${opcionesArtesanas(u.asignado_a)}</select>` : esc(nombrePersona(u.asignado_a)) || 'Sin asignar'}<div class="confirmacion">${estadoConfirmacion(u)}</div>${u.asignado_antes && u.asignado_antes !== u.asignado_a && !u.retiro_visto_en && nombrePersona(u.asignado_antes) ? `<div class="tenue chica">${esc(nombrePersona(u.asignado_antes))} todavía no ve que se le quitó.</div>` : ''}</dd></div>`}
         </dl></section>
         <section class="panel"><h2>Fotos (${fotos.length})</h2>
           ${ETAPAS_FOTO.filter((x) => x.e !== 'garantia' || fotosDeEtapa(id, 'garantia').length || enGarantia(u)).map(({ e, titulo, vacio }) => {
@@ -684,6 +782,8 @@ function vistaPieza(id) {
             ${dato('Precio', fDinero(cb?.precio))}${dato('Anticipo', cb?.anticipo ? `${fDinero(cb.anticipo)} <span class="tenue">${fFecha(cb.fecha_anticipo)} ${esc(cb.forma_pago || '')}</span>` : '')}
             ${dato('Saldo', cb?.precio ? `<b>${fDinero(saldoDe(cb))}</b>` : '')}${dato('Notas', esc(cb?.notas))}</dl>
           ${puede('cobrar') && cb && !cb.liquidado && saldoDe(cb) > 0 ? '<button class="boton verde separa" id="b-liquidar">Liquidar saldo</button>' : ''}
+          ${admin && cfg('crm_camino') === 'si' && (cb?.precio == null || (Number(cb.precio) === 0 && !cb.cortesia_en)) && !Number(cb?.anticipo) ? '<button class="boton chico separa" id="b-cortesia">Marcar cortesía ($0)</button>' : ''}
+          <div id="autorizaciones"></div>
         </section>` : ''}
         ${puede('dinero') ? panelComprasUnidad(u) : ''}
       </div>
@@ -691,6 +791,10 @@ function vistaPieza(id) {
   activarFotos(app);
   const repintar = () => vistaPieza(id);
   $('#b-mover')?.addEventListener('click', () => moverEstatus(u, repintar));
+  $('#b-llego')?.addEventListener('click', (e) => confirmarLlegada(u, e.target, repintar));
+  if (porRecibir(u)) esperarFotos(id, fotos, repintar);
+  pintarAutorizaciones(id);
+  $('#b-cortesia')?.addEventListener('click', () => marcarCortesia(u, repintar));
   $('#b-nota')?.addEventListener('click', () => notaRecepcion(id));
   // Al cliente se le mandan primero las de entrega y avance (salen marcadas); las de ingreso quedan al final.
   $('#b-compartir')?.addEventListener('click', () => compartirAvance(u, avances,
@@ -761,6 +865,39 @@ function vistaPieza(id) {
     if (url) abrirModal(`<img src="${url}" alt="Foto" class="foto-grande">`);
   }));
   return repintar;
+}
+
+// ---------- Llegada de una pieza agendada en el CRM ----------
+// Las fotos se suben después de los avances: solo se puede confirmar cuando las de ingreso ya están en el servidor.
+function bloqueLlegada(u) {
+  if (!porRecibir(u)) return '';
+  const ingreso = fotosDeEtapa(u.id, 'ingreso');
+  const listas = ingreso.filter((f) => !f._pendiente).length, subiendo = ingreso.length - listas;
+  if (!puede('recibir')) return '<div class="alerta separa">Todavía no llega: recepción confirma su llegada. No se puede asignar hasta entonces.</div>';
+  return `<section class="panel llegada separa"><h2>Todavía no llega</h2>
+    <p>Cuando esté en tus manos: toma las <b>fotos de ingreso</b> (cómo llega) en el apartado Fotos y confirma.</p>
+    <p class="tenue chica">${listas} foto(s) de ingreso guardada(s)${subiendo ? ` · ${subiendo} subiendo…` : ''}${listas || subiendo ? '' : ' · falta al menos una'}. Se necesita internet.</p>
+    <button type="button" class="boton primario grande" id="b-llego" ${listas && !subiendo ? '' : 'disabled'}>Confirmar llegada</button></section>`;
+}
+// Mientras suben las fotos se vuelve a revisar, para activar el botón sin tocar nada.
+function esperarFotos(id, fotos, repintar) {
+  if (!fotos.some((f) => f._pendiente) || !navigator.onLine) return;
+  setTimeout(async () => {
+    await sincronizar().catch(() => {});
+    if (location.hash === '#/pieza/' + id) repintar();
+  }, 2500);
+}
+async function confirmarLlegada(u, boton, alTerminar) {
+  const inicio = estatusOrdenados().find((e) => e.tipo === 'inicio' && e.activo !== false);
+  if (!inicio) return aviso('Falta un estatus de inicio en Configuración.', 'roja');
+  if (!navigator.onLine) return aviso('Para confirmar la llegada se necesita internet.', 'roja');
+  boton.disabled = true;
+  try {
+    await registrarAvance(u, inicio.id, hoyISO(), 'Llegada confirmada con fotos de ingreso');
+    await sincronizar();
+    aviso('Llegada confirmada. Ya se puede asignar.', 'ok');
+  } catch (e) { aviso(e.message, 'roja'); boton.disabled = false; }
+  alTerminar?.();
 }
 
 function editarPieza(u, alTerminar) {
@@ -1147,7 +1284,7 @@ function vistaPiezas() {
 
 // ================= POR COBRAR =================
 function piezasConSaldo() {
-  return vivos('cobros').filter((c) => saldoDe(c) > 0).map((cb) => ({ cb, u: D.unidades.get(cb.unidad_id) })).filter((x) => x.u && !x.u.borrado)
+  return vivos('cobros').filter((c) => saldoDe(c) > 0).map((cb) => ({ cb, u: D.unidades.get(cb.unidad_id) })).filter((x) => x.u && !x.u.borrado && !porRecibir(x.u))
     .sort((a, b) => (estatusDe(b.u)?.tipo === 'lista') - (estatusDe(a.u)?.tipo === 'lista') || String(a.u.fecha_promesa || '9').localeCompare(String(b.u.fecha_promesa || '9')));
 }
 function vistaCobros() {

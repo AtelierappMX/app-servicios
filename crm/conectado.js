@@ -84,13 +84,13 @@ async function cargar() {
   if (!yo?.activo || !ROLES[yo.rol]) { D = null; return; }
   const t = (ruta) => rest(ruta);
   const vivas = 'borrado=eq.false';
-  const [clientes, unidades, cobros, estatus, oportunidades, cotizaciones, actividades, pagos, enlaces, config] = await Promise.all([
+  const [clientes, unidades, cobros, estatus, oportunidades, cotizaciones, actividades, pagos, enlaces, config, historial] = await Promise.all([
     t(`clientes?select=*&${vivas}&order=nombre`), t(`unidades?select=id,folio,cliente_id,tipo,marca,modelo,estatus_id,fecha_promesa,trabajo&${vivas}`),
     t(`cobros?select=unidad_id,precio,anticipo,liquidado&${vivas}`), t('estatus?select=id,nombre,color,tipo'), t(`oportunidades?select=*&${vivas}&order=creado_en`),
     t(`cotizaciones?select=*&${vivas}&order=creado_en`), t(`actividades?select=*&${vivas}&order=vence`), t(`pagos?select=*&${vivas}&order=creado_en`),
-    t(`enlaces_seguimiento?select=*&${vivas}&order=creado_en`), t('config?select=clave,valor'),
+    t(`enlaces_seguimiento?select=*&${vivas}&order=creado_en`), t('config?select=clave,valor'), t(`historial?select=unidad_id,estatus_nombre,fecha,comentario,creado_en&${vivas}&order=creado_en`),
   ]);
-  D = { clientes, unidades, cobros, estatus, oportunidades, cotizaciones, actividades, pagos, enlaces, config: Object.fromEntries(config.map((c) => [c.clave, c.valor])) };
+  D = { clientes, unidades, cobros, estatus, oportunidades, cotizaciones, actividades, pagos, enlaces, historial, config: Object.fromEntries(config.map((c) => [c.clave, c.valor])) };
 }
 
 // ---------- cuentas ----------
@@ -100,7 +100,10 @@ const estatusDe = (u) => D.estatus.find((e) => e.id === u.estatus_id);
 const pagadoDe = (uid) => D.pagos.filter((p) => p.unidad_id === uid).reduce((s, p) => s + Number(p.monto), 0);
 const precioDe = (uid) => Number(D.cobros.find((c) => c.unidad_id === uid)?.precio || 0);
 const saldoDe = (uid) => Math.max(0, precioDe(uid) - pagadoDe(uid));
-const saldoCliente = (id) => piezasDe(id).reduce((s, u) => s + saldoDe(u.id), 0);
+const porRecibir = (u) => estatusDe(u)?.tipo === 'por_recibir';
+const saldoCliente = (id) => piezasDe(id).filter((u) => !porRecibir(u)).reduce((s, u) => s + saldoDe(u.id), 0);
+const camino = () => D.config.crm_camino === 'si';
+const vencida = (q) => q.estado === 'enviada' && q.vigente_hasta < hoy();
 const nombrePieza = (u) => [u.tipo, u.marca, u.modelo].filter(Boolean).join(' ');
 const abierta = (o) => !o.motivo_perdido && !CERRADAS.includes(o.etapa);
 const atrasada = (o) => abierta(o) && o.siguiente_fecha && o.siguiente_fecha < hoy();
@@ -110,21 +113,40 @@ const enlaceCliente = (codigo) => new URL(`conectado.html#seg=${codigo}`, locati
 // ---------- pantallas ----------
 const filaCliente = (c, extra) => `<a class="opcion" href="#/cliente/${c.id}"><span><b>${esc(c.nombre)}</b><br><span class="tenue chica">${esc(extra ?? (c.telefono || 'Sin teléfono'))}</span></span><span class="chica">${cobraOVende() && saldoCliente(c.id) ? 'Debe ' + dinero(saldoCliente(c.id)) : ''}</span></a>`;
 const cobraOVende = () => cobra() || vende();
+// ---------- avisos al cliente (se mandan a mano; aquí se ve cuáles faltan) ----------
+const porEnviar = () => D.actividades.filter((a) => a.tipo === 'aviso' && !a.hecha);
+function renglonAviso(a, conNombre = true) {
+  const c = cliente(a.cliente_id), num = tel10(c?.telefono);
+  return `<div class="aviso-cliente">${conNombre ? `<p><a href="#/cliente/${a.cliente_id}"><b>${esc(c?.nombre)}</b></a> <span class="tenue chica">${esc(c?.telefono || 'Sin teléfono')}</span></p>` : ''}
+    <p class="chica">${esc(a.texto)}</p><p class="tenue chica">Creado el ${fecha(a.vence)}</p>
+    ${c?.baja ? '<p class="alerta">Pidió la BAJA: no le escribas.</p>' : c && !c.permiso_avisos ? '<p class="tenue chica">Todavía no registra que aceptó recibir avisos (ficha del cliente).</p>' : ''}
+    <div class="fila">${c?.baja ? `<button type="button" class="boton chico" data-descartar="${a.id}">Descartar</button>` : `<button type="button" class="boton chico" data-copiar="${esc(a.texto)}">Copiar mensaje</button>
+      ${num ? `<a class="boton chico" target="_blank" rel="noopener" href="https://wa.me/52${num}?text=${encodeURIComponent(a.texto)}">Abrir WhatsApp</a>` : ''}
+      <button type="button" class="boton chico verde" data-enviado="${a.id}">Ya lo envié</button>`}</div></div>`;
+}
+function panelAvisos() {
+  const l = porEnviar();
+  const enviados = D.actividades.filter((a) => a.tipo === 'aviso' && a.hecha).sort((x, y) => String(y.hecha_en).localeCompare(String(x.hecha_en))).slice(0, 10);
+  return `<section class="panel separa" id="avisos"><h2>Avisos por enviar (${l.length})</h2><p class="tenue chica">La app no los manda sola: cópialo o ábrelo en WhatsApp, envíalo y toca «Ya lo envié».</p>
+    ${l.map((a) => renglonAviso(a)).join('') || '<p class="tenue">No hay avisos pendientes.</p>'}
+    ${enviados.length ? `<details><summary>Enviados (últimos ${enviados.length})</summary>${enviados.map((a) => `<p class="tenue chica"><b>${esc(cliente(a.cliente_id)?.nombre)}</b> · ${esc(a.texto)}<br>Enviado por ${esc(a.hecha_por_nombre || '—')} el ${a.hecha_en ? new Date(a.hecha_en).toLocaleString('es-MX', { dateStyle: 'medium', timeStyle: 'short' }) : '—'}</p>`).join('')}</details>` : ''}</section>`;
+}
 function hoyVista() {
-  const pendientes = D.actividades.filter((a) => !a.hecha && (!a.vence || a.vence <= hoy()));
+  const pendientes = D.actividades.filter((a) => a.tipo !== 'aviso' && !a.hecha && (!a.vence || a.vence <= hoy()));
   const frias = D.oportunidades.filter((o) => abierta(o) && o.siguiente_fecha && o.siguiente_fecha <= hoy());
   const vencidas = D.cotizaciones.filter((q) => q.estado === 'enviada' && q.vigente_hasta < hoy());
   const deben = D.clientes.filter((c) => saldoCliente(c.id) > 0).sort((a, b) => saldoCliente(b.id) - saldoCliente(a.id));
   const total = deben.reduce((s, c) => s + saldoCliente(c.id), 0);
   const opo = (o, t) => (cliente(o.cliente_id) ? filaCliente(cliente(o.cliente_id), t) : '');
   return `<section class="portada"><div class="portada-cab"><div><div class="portada-saludo">Hola, ${esc(yo.nombre || ROLES[yo.rol])}</div><h1>${esc(D.config.nombre_taller || 'Mi negocio')}</h1></div></div>
-      <div class="portada-cifras"><a href="#/clientes"><b>${D.clientes.length}</b><span>clientes</span></a><a href="#/embudo"><b>${D.oportunidades.filter(abierta).length}</b><span>tratos abiertos</span></a><a href="#/"><b>${pendientes.length + frias.length}</b><span>para hoy</span></a><a href="#/clientes"><b>${dinero(total)}</b><span>por cobrar</span></a></div></section>
+      <div class="portada-cifras"><a href="#/clientes"><b>${D.clientes.length}</b><span>clientes</span></a><a href="#/embudo"><b>${D.oportunidades.filter(abierta).length}</b><span>tratos abiertos</span></a><a href="#/"><b>${pendientes.length + frias.length}</b><span>para hoy</span></a>${porEnviar().length ? `<a href="#/"><b>${porEnviar().length}</b><span>avisos por enviar</span></a>` : ''}<a href="#/clientes"><b>${dinero(total)}</b><span>por cobrar</span></a></div></section>
+    ${panelAvisos()}
     <div class="rejilla-kpi">
       <section class="panel"><h2>Tareas</h2>${pendientes.map((a) => `<div class="opcion"><a href="#/cliente/${a.cliente_id}"><b>${esc(cliente(a.cliente_id)?.nombre)}</b><br><span class="tenue chica">${esc(a.texto)} · ${fecha(a.vence)}</span></a><button type="button" class="boton chico" data-hecha="${a.id}">Hecha</button></div>`).join('') || '<p class="tenue">Nada pendiente.</p>'}</section>
       <section class="panel"><h2>Siguiente paso</h2>${frias.map((o) => opo(o, `${atrasada(o) ? 'Atrasado: ' : ''}${o.siguiente_accion || 'Dar seguimiento'} · ${fecha(o.siguiente_fecha)}`)).join('') || '<p class="tenue">Ningún trato pide atención hoy.</p>'}</section>
       <section class="panel"><h2>Cotizaciones vencidas</h2>${vencidas.map((q) => { const o = D.oportunidades.find((x) => x.id === q.oportunidad_id); return o ? opo(o, `${dinero(q.total)} · venció ${fecha(q.vigente_hasta)}`) : ''; }).join('') || '<p class="tenue">Ninguna.</p>'}</section>
       <section class="panel"><h2>Por cobrar</h2>${deben.slice(0, 6).map((c) => filaCliente(c)).join('') || '<p class="tenue">Sin saldos.</p>'}</section>
-    </div>`;
+    </div>${ajustesCamino()}`;
 }
 function listaClientes() {
   const q = filtro.trim().toLowerCase(), num = q.replace(/\D/g, '');
@@ -142,28 +164,62 @@ function tarjetaPieza(u) {
     <p>${e ? `<span class="etiqueta-est" style="--c:${esc(e.color)}">${esc(e.nombre)}</span>` : ''} ${u.fecha_promesa ? `<span class="tenue chica">Entrega: ${fecha(u.fecha_promesa)}</span>` : ''}</p>
     <dl class="datos"><div><dt>Precio</dt><dd>${dinero(precioDe(u.id))}</dd></div><div><dt>Pagado</dt><dd>${dinero(pagadoDe(u.id))}</dd></div><div><dt>Saldo</dt><dd>${dinero(saldo)}</dd></div></dl>
     ${pagos.map((p) => `<p class="tenue chica">${fecha(p.fecha)} · ${dinero(p.monto)} · ${esc(p.forma || (p.origen === 'taller' ? 'taller' : ''))}${p.referencia ? ' · ' + esc(p.referencia) : ''}</p>`).join('')}
+    <details class="chica"><summary>Recorrido de la pieza</summary>${D.historial.filter((h) => h.unidad_id === u.id).map((h) => `<p class="tenue chica">${fecha(h.fecha)} · <b>${esc(h.estatus_nombre || 'Nota')}</b>${h.comentario ? ' · ' + esc(h.comentario) : ''}</p>`).join('') || '<p class="tenue chica">Sin movimientos.</p>'}</details>
+    ${porRecibir(u) ? '<p class="alerta">Todavía no llega al taller. Recepción confirma su llegada con fotos.</p>' : ''}
     ${cobra() && saldo > 0 ? `<form data-f="pago" data-u="${u.id}"><h3>Registrar pago</h3><label>Cantidad<input name="monto" inputmode="decimal" required></label><label>Forma<select name="forma">${FORMAS.map((f) => `<option>${f}</option>`).join('')}</select></label><label>Referencia o comprobante<input name="referencia"></label><button class="boton verde">Registrar pago</button></form>` : ''}
-    <div class="fila separa"><a class="boton" href="../nube/index.html#/pieza/${u.id}">Abrir en el taller</a><button type="button" class="boton" data-enlace="${u.id}">${enlaces.length ? 'Crear otro enlace' : 'Crear enlace para el cliente'}</button></div>
+    <div class="fila separa">${yo.rol === 'ventas' ? '' : `<a class="boton" href="../nube/index.html#/pieza/${u.id}">Abrir en el taller</a>`}<button type="button" class="boton" data-enlace="${u.id}">${enlaces.length ? 'Crear otro enlace' : 'Crear enlace para el cliente'}</button></div>
     ${enlaces.map((l) => `<p class="chica">Enlace hasta el ${fecha(l.vence_en)}: <button type="button" class="boton chico" data-copiar="${esc(enlaceCliente(l.codigo))}">Copiar</button> <button type="button" class="boton chico peligro" data-apagar="${l.id}">Apagar</button></p>`).join('')}</section>`;
 }
 function oportunidad(o) {
   const cots = D.cotizaciones.filter((q) => q.oportunidad_id === o.id);
   return `<section class="panel"><h2>${esc(o.pieza || 'Trato')} · ${esc(ETAPAS.find(([k]) => k === o.etapa)?.[1])}</h2>
     ${o.motivo_perdido ? `<p class="alerta">No compró: ${esc(o.motivo_perdido)}</p>` : ''}
-    ${cots.map((q) => `<p class="chica">Cotización ${dinero(q.total)} · vigente hasta ${fecha(q.vigente_hasta)} · ${q.estado === 'enviada' && q.vigente_hasta < hoy() ? 'vencida' : esc(q.estado)}</p>`).join('')}
+    ${cots.map((q) => `<p class="chica">Cotización ${dinero(q.total)} · vigente hasta ${fecha(q.vigente_hasta)} · ${vencida(q) ? '<b>vencida</b>' : esc(q.estado)}
+      ${vende() && q.estado === 'enviada' && !vencida(q) ? `<button type="button" class="boton chico verde" data-acepta="${q.id}">El cliente aceptó</button> <button type="button" class="boton chico" data-rechaza="${q.id}">No aceptó</button>` : ''}</p>`).join('')}
+    ${bloqueAgenda(o, cots)}
+    ${bloquePostventa(o)}
     <form data-f="paso" data-o="${o.id}"><label>Etapa<select name="etapa">${ETAPAS.map(([k, t]) => `<option value="${k}" ${k === o.etapa ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
       <label>Siguiente paso<input name="accion" value="${esc(o.siguiente_accion || '')}"></label><label>Para cuándo<input type="date" name="fecha" value="${esc(o.siguiente_fecha || '')}"></label>
       <label>Si no compró, motivo<input name="motivo" value="${esc(o.motivo_perdido || '')}"></label><button class="boton primario">Guardar</button></form>
-    ${vende() && abierta(o) ? `<form data-f="cotizar" data-o="${o.id}"><h3>Cotizar</h3><label>Precio real<input name="total" inputmode="decimal" required></label><label>Qué incluye<input name="servicios" placeholder="Ej. Cambio de asas"></label>
+    ${vende() && abierta(o) && !o.unidad_id ? `<form data-f="cotizar" data-o="${o.id}"><h3>Cotizar</h3><label>Precio real<input name="total" inputmode="decimal" required></label><label>Qué incluye<input name="servicios" placeholder="Ej. Cambio de asas"></label>
       <label>Días de trabajo<input type="number" min="1" name="dias"></label><label>Vigencia (días)<input type="number" min="1" name="vigencia" value="7" required></label><button class="boton">Guardar cotización</button></form>` : ''}</section>`;
 }
+// Cotización aceptada + envío o recepción agendado = pieza «Por recibir» en el taller (la crea la base, una sola vez).
+function bloqueAgenda(o, cots) {
+  if (!cots.some((q) => q.estado === 'aceptada')) return '';
+  const u = D.unidades.find((x) => x.id === o.unidad_id);
+  const cuando = o.entrega_fecha ? `${o.entrega_tipo === 'envio' ? 'Envío' : 'La trae al local'}: ${fecha(o.entrega_fecha)}` : '';
+  if (u && !porRecibir(u)) return `<p class="chica">${estatusDe(u)?.tipo === 'entregada' ? 'Pieza entregada' : 'En el taller con el'}${estatusDe(u)?.tipo === 'entregada' ? ', folio' : ' folio'} <span class="mono">${esc(u.folio)}</span>. ${esc(cuando)}</p>`;
+  const nota = u ? `<p class="alerta">Folio <span class="mono">${esc(u.folio)}</span> por recibir. ${esc(cuando)}</p>` : '';
+  if (!camino()) return nota + (u ? '' : '<p class="tenue chica">El paso del CRM al taller está apagado.</p>');
+  if (!vende()) return nota;
+  return `${nota}<form data-f="agendar" data-o="${o.id}"><h3>${u ? 'Cambiar la fecha' : 'Agendar envío o recepción'}</h3>
+    <label>Cómo llega<select name="tipo"><option value="local" ${o.entrega_tipo === 'local' ? 'selected' : ''}>La trae al local</option><option value="envio" ${o.entrega_tipo === 'envio' ? 'selected' : ''}>La envía</option></select></label>
+    <label>Fecha<input type="date" name="fecha" min="${hoy()}" value="${esc(o.entrega_fecha || hoy(1))}" required></label><button class="boton primario">${u ? 'Guardar fecha' : 'Agendar y avisar al taller'}</button></form>`;
+}
+function bloquePostventa(o) {
+  if (!CERRADAS.includes(o.etapa)) return '';
+  const hecho = o.calificacion ? `<p class="chica">Calificación: <b>${o.calificacion} de 5</b>${o.resena_pedida_en ? ` · reseña pedida el ${fecha(o.resena_pedida_en)}` : ''}</p>` : '';
+  if (!vende()) return hecho;
+  return `${hecho}<form data-f="post" data-o="${o.id}"><h3>Postventa</h3><label>Calificación que dio (1 a 5)<select name="calificacion"><option value="">—</option>${[5, 4, 3, 2, 1].map((n) => `<option ${o.calificacion === n ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+    <label class="check"><input type="checkbox" name="resena" ${o.resena_pedida_en ? 'checked' : ''}> Ya le pedí su reseña</label><button class="boton">Guardar postventa</button></form>`;
+}
+function ajustesCamino() {
+  if (yo.rol !== 'admin') return '';
+  return `<section class="panel separa"><h2>Paso del CRM al taller</h2><form data-f="camino">
+    <label class="check"><input type="checkbox" name="camino" ${camino() ? 'checked' : ''}> Encendido: al agendar se crea la pieza y los cambios del taller se reflejan aquí</label>
+    <label>Entrega con saldo pendiente<select name="saldo"><option value="avisar" ${D.config.crm_entrega_con_saldo !== 'bloquear' ? 'selected' : ''}>Avisar y dejar entregar</option><option value="bloquear" ${D.config.crm_entrega_con_saldo === 'bloquear' ? 'selected' : ''}>No dejar entregar</option></select></label>
+    <button class="boton">Guardar</button></form></section>`;
+}
+
 function ficha(id) {
   const c = cliente(id);
   if (!c) return '<div class="panel vacio">No existe. <a href="#/clientes">Ir a clientes</a></div>';
   const ops = D.oportunidades.filter((o) => o.cliente_id === id).slice().reverse(), dup = dups(c);
-  const tareas = D.actividades.filter((a) => a.cliente_id === id && !a.hecha);
+  const tareas = D.actividades.filter((a) => a.cliente_id === id && a.tipo !== 'aviso' && !a.hecha), avisos = porEnviar().filter((a) => a.cliente_id === id);
   return `<a href="#/clientes" class="tenue">← Clientes</a><h1 class="separa">${esc(c.nombre)}</h1>
     ${dup.length ? `<p class="alerta">Este teléfono también es de: ${dup.map((x) => `<a href="#/cliente/${x.id}">${esc(x.nombre)}</a>`).join(', ')}</p>` : ''}
+    ${avisos.length ? `<section class="panel"><h2>Avisos por enviar (${avisos.length})</h2>${avisos.map((a) => renglonAviso(a, false)).join('')}</section>` : ''}
     <div class="columnas"><div>
       <section class="panel"><h2>Datos</h2><form data-f="datos" data-c="${id}"><label>Nombre<input name="nombre" value="${esc(c.nombre)}" required></label><label>Teléfono<input name="telefono" value="${esc(c.telefono || '')}" inputmode="tel"></label>
         <label>Etiquetas (con comas)<input name="etiquetas" value="${esc((c.etiquetas || []).join(', '))}"></label>
@@ -254,16 +310,38 @@ document.addEventListener('submit', (ev) => {
     if (!confirm(`¿Registrar un pago de ${dinero(monto)} (${v.forma})?`)) return;
     return hacer(() => alta('pagos', { unidad_id: u, monto, forma: v.forma, referencia: v.referencia.trim() || null }), 'Pago registrado.', b);
   }
+  if (tipo === 'agendar') {
+    return hacer(async () => {
+      const r = await rest('rpc/crm_agendar', { metodo: 'POST', cuerpo: { p_oportunidad: o, p_tipo: v.tipo, p_fecha: v.fecha } });
+      setTimeout(() => avisar(r.nueva ? `Listo: folio ${r.folio} «Por recibir» en el taller.` : `Fecha guardada (folio ${r.folio}).`), 0);
+    }, null, b);
+  }
+  if (tipo === 'post') {
+    if (!v.calificacion && !v.resena) return avisar('Pon la calificación o marca que pediste la reseña.', true);
+    const op = D.oportunidades.find((x) => x.id === o);
+    return hacer(() => cambia('oportunidades', `id=eq.${o}`, { etapa: 'postventa', calificacion: Number(v.calificacion) || null, resena_pedida_en: v.resena ? op.resena_pedida_en || new Date().toISOString() : null }), 'Postventa guardada.', b);
+  }
+  if (tipo === 'camino') {
+    return hacer(async () => {
+      await cambia('config', 'clave=eq.crm_camino', { valor: v.camino ? 'si' : 'no' });
+      await cambia('config', 'clave=eq.crm_entrega_con_saldo', { valor: v.saldo });
+    }, 'Guardado.', b);
+  }
   if (tipo === 'tarea') return hacer(() => alta('actividades', { cliente_id: c, tipo: 'tarea', texto: v.texto.trim(), vence: v.fecha || null }), 'Tarea agregada.', b);
 });
 document.addEventListener('click', (ev) => {
   const t = ev.target.closest('button');
   if (!t) return;
-  const { hecha, enlace, apagar, copiar } = t.dataset;
+  const { hecha, enlace, apagar, copiar, acepta, rechaza, enviado, descartar } = t.dataset;
+  if (enviado) return confirm('¿Ya le enviaste este aviso al cliente?') && hacer(() => cambia('actividades', `id=eq.${enviado}`, { hecha: true }), 'Aviso marcado como enviado.', t);
+  if (descartar) return hacer(() => cambia('actividades', `id=eq.${descartar}`, { borrado: true }), 'Aviso descartado.', t);
+  const responder = (cot, si, motivo) => hacer(() => rest('rpc/crm_responder', { metodo: 'POST', cuerpo: { p_cotizacion: cot, p_acepta: si, p_motivo: motivo } }), si ? 'Aceptada. Ahora agenda el envío o la recepción.' : 'Registrada como no aceptada.', t);
+  if (acepta) return confirm('¿El cliente aceptó esta cotización?') && responder(acepta, true, null);
+  if (rechaza) { const motivo = prompt('¿Por qué no aceptó?')?.trim(); return motivo && responder(rechaza, false, motivo); }
   if (hecha) return hacer(() => cambia('actividades', `id=eq.${hecha}`, { hecha: true }), 'Tarea hecha.', t);
   if (enlace) return hacer(() => alta('enlaces_seguimiento', { unidad_id: enlace }), 'Enlace creado. Cópialo y envíaselo.', t);
   if (apagar) return hacer(() => cambia('enlaces_seguimiento', `id=eq.${apagar}`, { revocado: true }), 'Enlace apagado.', t);
-  if (copiar) navigator.clipboard?.writeText(copiar).then(() => avisar('Enlace copiado.'), () => prompt('Copia el enlace:', copiar));
+  if (copiar) navigator.clipboard?.writeText(copiar).then(() => avisar('Copiado.'), () => prompt('Copia el texto:', copiar));
 });
 document.addEventListener('input', (ev) => { if (ev.target.id === 'buscar') { filtro = ev.target.value; $('#lista').innerHTML = listaClientes(); } });
 window.addEventListener('hashchange', () => { window.scrollTo(0, 0); if (location.hash.startsWith('#seg=') || !D) refrescar(); else pintar(); });
