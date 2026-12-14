@@ -248,6 +248,12 @@ function leerEnlaceCorreo() {
 }
 
 // ---------- pantallas ----------
+// Usuarios sin correo: por dentro llevan uno que no existe. Igual en la función admin-usuarios.
+const DOMINIO_USUARIO = 'usuario.app-servicios.invalid';
+const sinCorreo = (u) => String(u?.correo || '').endsWith('@' + DOMINIO_USUARIO);
+const cuentaDe = (u) => (sinCorreo(u) ? String(u.correo).split('@')[0] : String(u?.correo || ''));
+const correoDeAcceso = (t) => (t.includes('@') ? t : `${t.toLowerCase()}@${DOMINIO_USUARIO}`);
+
 function pantallaLogin(mensaje = '') {
   pintarBarra(null);
   app.innerHTML = `
@@ -256,19 +262,23 @@ function pantallaLogin(mensaje = '') {
       <p class="tenue">Solo entran los usuarios que da de alta el administrador.</p>
       ${mensaje ? `<p class="alerta roja">${esc(mensaje)}</p>` : ''}
       <form id="f-login" class="pila">
-        <label>Correo <input name="correo" type="email" autocomplete="username" required inputmode="email"></label>
+        <label>Usuario o correo <input name="correo" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required value="${esc(localStorage.getItem('ultimo-usuario') || '')}"></label>
         <label>Contraseña <input name="clave" type="password" autocomplete="current-password" required></label>
         <button class="boton primario grande">Entrar</button>
       </form>
       <button id="olvide" class="boton chico enlace">Olvidé mi contraseña</button>
     </section>`;
   const f = app.querySelector('#f-login');
+  if (f.correo.value) f.clave.focus();
   f.addEventListener('submit', async (ev) => {
     ev.preventDefault();
     const b = f.querySelector('button');
     b.disabled = true; b.textContent = 'Entrando…';
     try {
-      guardarSesion(await authHttp('POST', '/token?grant_type=password', { email: f.correo.value.trim(), password: f.clave.value }));
+      const escrito = f.correo.value.trim();
+      guardarSesion(await authHttp('POST', '/token?grant_type=password', { email: correoDeAcceso(escrito), password: f.clave.value }));
+      // La próxima vez solo pide la contraseña.
+      localStorage.setItem('ultimo-usuario', escrito);
       iniciar();
     } catch (e) {
       pantallaLogin(e.message);
@@ -277,6 +287,7 @@ function pantallaLogin(mensaje = '') {
   app.querySelector('#olvide').addEventListener('click', async () => {
     const correo = f.correo.value.trim();
     if (!correo) { aviso('Escribe tu correo primero.', 'roja'); f.correo.focus(); return; }
+    if (!correo.includes('@')) { aviso('Pide al administrador que te ponga una contraseña nueva.'); return; }
     try {
       await authHttp('POST', `/recover?redirect_to=${encodeURIComponent(location.origin + location.pathname)}`, { email: correo });
       aviso('Si el correo está registrado, te llegó un enlace para crear una contraseña nueva.', 'ok');
@@ -310,7 +321,7 @@ function pantallaNuevaClave(tipo) {
 
 let yo = null;
 function pintarBarra(perfil) {
-  document.getElementById('quien').textContent = perfil ? `${perfil.nombre || perfil.correo} · ${ROL_TXT[perfil.rol]}` : '';
+  document.getElementById('quien').textContent = perfil ? `${perfil.nombre || cuentaDe(perfil)} · ${ROL_TXT[perfil.rol]}` : '';
   const menu = document.getElementById('menu');
   menu.hidden = !perfil;
   menu.innerHTML = perfil ? [
@@ -370,7 +381,7 @@ function pintarTabs(perfil, items) {
   tabs.innerHTML = principales.slice(0, 2).map(tab).join('') + centro + principales.slice(2).map(tab).join('')
     + `<button type="button" data-ruta="mas" data-abrir-mas>${icono('mas')}<span>Más</span></button>`;
   hoja.innerHTML = `<div class="hoja-asa"></div>
-    <a href="#/perfil" class="hoja-perfil" data-ruta="perfil-foto">${fotoPerfil(perfil, 'avatar')}<div><b>${esc(perfil.nombre || perfil.correo)}</b><div class="tenue chica">${esc(ROL_TXT[perfil.rol])} · Mi perfil ›</div></div></a>
+    <a href="#/perfil" class="hoja-perfil" data-ruta="perfil-foto">${fotoPerfil(perfil, 'avatar')}<div><b>${esc(perfil.nombre || cuentaDe(perfil))}</b><div class="tenue chica">${esc(ROL_TXT[perfil.rol])} · Mi perfil ›</div></div></a>
     ${resto.length ? `<nav class="hoja-lista">${resto.map(([h, r, t]) => `<a href="${h}" data-ruta="${r}">${icono(r)}<span>${esc(t)}</span><i>›</i></a>`).join('')}</nav>` : ''}
     <button type="button" class="hoja-salir" data-salir-hoja>${icono('salir')}<span>Cerrar sesión</span></button>`;
 }
@@ -502,27 +513,32 @@ async function pintarUsuarios() {
     p.innerHTML = `<h2>Usuarios</h2><p class="alerta roja">No se pudo cargar: ${esc(err.message)}</p>`;
     return;
   }
-  const opcionesRol = (actual) => Object.keys(ROL_TXT).map((r) => `<option value="${r}" ${r === actual ? 'selected' : ''}>${ROL_TXT[r]}</option>`).join('');
+  // Quien entra sin correo no puede tocar a otros administradores (el servidor también lo impide).
+  const limitado = sinCorreo(yo);
+  const opcionesRol = (actual) => Object.keys(ROL_TXT).filter((r) => !limitado || r !== 'admin' || actual === 'admin').map((r) => `<option value="${r}" ${r === actual ? 'selected' : ''}>${ROL_TXT[r]}</option>`).join('');
   p.innerHTML = `
     <h2>Usuarios</h2>
     <form id="f-nuevo" class="form-usuario">
-      <label>Correo <input name="correo" type="email" required inputmode="email"></label>
+      <label>Cómo entrará <select name="modo"><option value="correo">Con correo (invitación)</option><option value="usuario">Con usuario y contraseña</option></select></label>
+      <label data-modo="correo">Correo <input name="correo" type="email" required inputmode="email"></label>
+      <label data-modo="usuario" hidden>Usuario <input name="usuario" autocomplete="off" autocapitalize="none" spellcheck="false" minlength="3" maxlength="30" placeholder="Ej. JesusMendoza"></label>
+      <label data-modo="usuario" hidden>Contraseña <input name="clave" autocomplete="off" autocapitalize="none" spellcheck="false" minlength="8" maxlength="72" placeholder="Mínimo 8"></label>
       <label>Nombre <input name="nombre" maxlength="60"></label>
       <label>Permiso <select name="rol">${opcionesRol('lector')}</select></label>
       <button class="boton primario">Dar de alta</button>
     </form>
-    <p class="tenue chica">Le llega un correo para que cree su propia contraseña. ${Object.entries(ROL_AYUDA).map(([r, t]) => `<strong>${ROL_TXT[r]}:</strong> ${t}`).join(' ')}</p>
+    <p class="tenue chica">Con correo, le llega una invitación y crea su contraseña. Sin correo, tú le pones usuario y contraseña (difícil de adivinar y distinta para cada persona). ${Object.entries(ROL_AYUDA).map(([r, t]) => `<strong>${ROL_TXT[r]}:</strong> ${t}`).join(' ')}</p>
     <div class="tabla-caja separa"><table>
       <thead><tr><th>Usuario</th><th>Permiso</th><th>Último acceso</th><th>Dos pasos</th><th>Estado</th><th></th></tr></thead>
       <tbody>${lista.map((u) => `
         <tr data-id="${esc(u.id)}">
-          <td><strong>${esc(u.nombre || '')}</strong> <span class="${u.nombre ? 'tenue' : ''}">${esc(u.correo)}</span>${u.yo ? ' <span class="pastilla no">tú</span>' : ''}</td>
-          <td><select class="rol" ${u.yo ? 'disabled' : ''} aria-label="Permiso de ${esc(u.correo)}">${opcionesRol(u.rol)}</select></td>
+          <td><strong>${esc(u.nombre || '')}</strong> <span class="${u.nombre ? 'tenue' : ''}">${esc(cuentaDe(u))}</span>${u.yo ? ' <span class="pastilla no">tú</span>' : ''}</td>
+          <td><select class="rol" ${u.yo || (limitado && u.rol === 'admin') ? 'disabled' : ''} aria-label="Permiso de ${esc(cuentaDe(u))}">${opcionesRol(u.rol)}</select></td>
           <td>${u.ultimo_acceso ? fechaHora(u.ultimo_acceso) : '<span class="pastilla pend">No ha entrado</span>'}</td>
           <td>${u.dos_pasos ? '<span class="pastilla si">Activa</span>' : ROLES_DOS_PASOS.includes(u.rol) ? '<span class="pastilla pend">La activa al entrar</span>' : '<span class="tenue chica">No la necesita</span>'}</td>
           <td>${u.activo ? '<span class="pastilla si">Activo</span>' : '<span class="pastilla venc">Desactivado</span>'}</td>
-          <td class="derecha">${u.yo ? '' : `<div class="botones-usuario">
-            ${u.activo ? '<button class="boton chico reenviar">Reenviar invitación</button>' : ''}
+          <td class="derecha">${u.yo || (limitado && u.rol === 'admin') ? '' : `<div class="botones-usuario">
+            ${!u.activo ? '' : sinCorreo(u) ? '<button class="boton chico clave">Cambiar contraseña</button>' : '<button class="boton chico reenviar">Reenviar invitación</button>'}
             ${u.dos_pasos ? '<button class="boton chico quitar-dos">Quitar dos pasos</button>' : ''}
             <button class="boton chico ${u.activo ? 'peligro' : ''} activo">${u.activo ? 'Desactivar' : 'Activar'}</button>
             <button class="boton chico peligro eliminar">Eliminar</button></div>`}</td>
@@ -530,11 +546,20 @@ async function pintarUsuarios() {
     </table></div>`;
 
   const f = p.querySelector('#f-nuevo');
+  f.modo.addEventListener('change', () => {
+    for (const l of f.querySelectorAll('[data-modo]')) {
+      const visible = l.dataset.modo === f.modo.value;
+      l.hidden = !visible;
+      l.querySelector('input').required = visible;
+    }
+  });
   f.addEventListener('submit', async (ev) => {
     ev.preventDefault();
+    const conUsuario = f.modo.value === 'usuario';
     try {
-      await funcion('admin-usuarios', { accion: 'crear', correo: f.correo.value, nombre: f.nombre.value, rol: f.rol.value });
-      aviso(`Listo: se mandó la invitación a ${f.correo.value}.`, 'ok');
+      const datos = conUsuario ? { usuario: f.usuario.value.trim(), clave: f.clave.value } : { correo: f.correo.value };
+      await funcion('admin-usuarios', { accion: 'crear', ...datos, nombre: f.nombre.value, rol: f.rol.value });
+      aviso(conUsuario ? `Listo: ${datos.usuario} ya puede entrar con su contraseña.` : `Listo: se mandó la invitación a ${datos.correo}.`, 'ok');
       pintarUsuarios(); pintarBitacora();
     } catch (err) { aviso(err.message, 'roja'); }
   });
@@ -544,26 +569,27 @@ async function pintarUsuarios() {
     tr.querySelector('.rol')?.addEventListener('change', async (ev) => {
       try {
         await funcion('admin-usuarios', { accion: 'rol', id, rol: ev.target.value });
-        aviso(`${u.correo} ahora es ${ROL_TXT[ev.target.value]}.`, 'ok');
+        aviso(`${cuentaDe(u)} ahora es ${ROL_TXT[ev.target.value]}.`, 'ok');
         pintarBitacora();
       } catch (err) { aviso(err.message, 'roja'); ev.target.value = u.rol; }
     });
     tr.querySelector('.activo')?.addEventListener('click', async () => {
-      if (u.activo && !confirm(`¿Desactivar a ${u.correo}? Ya no podrá entrar hasta que lo actives otra vez.`)) return;
+      if (u.activo && !confirm(`¿Desactivar a ${cuentaDe(u)}? Ya no podrá entrar hasta que lo actives otra vez.`)) return;
       try {
         await funcion('admin-usuarios', { accion: 'activo', id, activo: !u.activo });
-        aviso(u.activo ? `${u.correo} quedó desactivado.` : `${u.correo} quedó activo.`, 'ok');
+        aviso(u.activo ? `${cuentaDe(u)} quedó desactivado.` : `${cuentaDe(u)} quedó activo.`, 'ok');
         pintarUsuarios(); pintarBitacora();
       } catch (err) { aviso(err.message, 'roja'); }
     });
     tr.querySelector('.quitar-dos')?.addEventListener('click', async () => {
-      if (!confirm(`¿Quitar la verificación en dos pasos de ${u.correo}? Úsalo si perdió o cambió de teléfono. Se cierran sus sesiones abiertas y, al volver a entrar, la activa con su teléfono nuevo.`)) return;
+      if (!confirm(`¿Quitar la verificación en dos pasos de ${cuentaDe(u)}? Úsalo si perdió o cambió de teléfono. Se cierran sus sesiones abiertas y, al volver a entrar, la activa con su teléfono nuevo.`)) return;
       try {
         await funcion('admin-usuarios', { accion: 'quitar_dos_pasos', id });
-        aviso(`Listo: ${u.correo} la activará de nuevo al entrar.`, 'ok');
+        aviso(`Listo: ${cuentaDe(u)} la activará de nuevo al entrar.`, 'ok');
         pintarUsuarios(); pintarBitacora();
       } catch (err) { aviso(err.message, 'roja'); }
     });
+    tr.querySelector('.clave')?.addEventListener('click', () => cambiarClave(u));
     tr.querySelector('.reenviar')?.addEventListener('click', async (ev) => {
       const b = ev.currentTarget;
       if (b.disabled) return;
@@ -573,29 +599,43 @@ async function pintarUsuarios() {
         // El botón mismo dice que ya se mandó y se queda bloqueado 1 minuto (para no mandarla varias veces).
         b.textContent = '✓ Enviada'; b.classList.add('enviada');
         setTimeout(() => { b.disabled = false; b.textContent = 'Reenviar invitación'; b.classList.remove('enviada'); }, 60000);
-        aviso(r.tipo === 'invitacion' ? `Se reenvió la invitación a ${u.correo}.`
-          : `Se mandó a ${u.correo} un correo para crear su contraseña (ya había usado la invitación).`, 'ok');
+        aviso(r.tipo === 'invitacion' ? `Se reenvió la invitación a ${cuentaDe(u)}.`
+          : `Se mandó a ${cuentaDe(u)} un correo para crear su contraseña (ya había usado la invitación).`, 'ok');
       } catch (err) { b.disabled = false; b.textContent = 'Reenviar invitación'; aviso(err.message, 'roja'); }
     });
     tr.querySelector('.eliminar')?.addEventListener('click', () => eliminarUsuario(u, lista));
   });
 }
 
+function cambiarClave(u) {
+  const m = abrirModal(`<h2>Contraseña nueva para ${esc(u.nombre || cuentaDe(u))}</h2>
+    <p class="tenue chica">Usuario: <b>${esc(cuentaDe(u))}</b>. Sus sesiones abiertas se cierran.</p>
+    <label>Contraseña nueva <input id="cc-clave" autocomplete="off" autocapitalize="none" spellcheck="false" minlength="8" maxlength="72"></label>
+    <div class="fila fin separa"><button type="button" class="boton" id="cc-no">Cancelar</button><button type="button" class="boton primario" id="cc-si">Cambiar contraseña</button></div>`);
+  m.querySelector('#cc-no').onclick = cerrarModal;
+  m.querySelector('#cc-si').onclick = async () => {
+    try {
+      await funcion('admin-usuarios', { accion: 'contrasena', id: u.id, clave: m.querySelector('#cc-clave').value });
+      cerrarModal(); aviso(`Listo: ${cuentaDe(u)} ya tiene contraseña nueva.`, 'ok'); pintarBitacora();
+    } catch (e) { aviso(e.message, 'roja'); }
+  };
+}
+
 // Eliminar usuario: su acceso se borra; sus piezas en proceso pasan a otra persona o quedan sin asignar
 // (para dárselas después a la nueva). Su historial y lo que ya terminó se quedan con su nombre.
 function eliminarUsuario(u, lista) {
-  const nombre = u.nombre || u.correo;
+  const nombre = u.nombre || cuentaDe(u);
   const enProceso = vivos('unidades').filter((x) => x.asignado_a === u.id && !x.archivada
     && !['bunker', 'lista', 'entregada'].includes(D.estatus.get(x.estatus_id)?.tipo)).length;
   const destinos = lista.filter((x) => x.id !== u.id && x.activo && x.rol !== 'lector')
-    .map((x) => `<option value="${esc(x.id)}">${esc(x.nombre || x.correo)} (${esc(ROL_TXT[x.rol] || x.rol)})</option>`).join('');
+    .map((x) => `<option value="${esc(x.id)}">${esc(x.nombre || cuentaDe(x))} (${esc(ROL_TXT[x.rol] || x.rol)})</option>`).join('');
   const m = abrirModal(`<h2>Eliminar a ${esc(nombre)}</h2>
     <p>Ya no podrá entrar a la app. <b>No se borra nada de lo que hizo</b>: su historial y las piezas que ya terminó o se entregaron se quedan con su nombre.</p>
     ${enProceso ? `<label class="separa"><span>Tiene <b>${enProceso} pieza${enProceso === 1 ? '' : 's'} en proceso</b>. Pásalas a:</span>
       <select id="eu-pasar"><option value="">— Dejarlas sin asignar (para dárselas a alguien nuevo) —</option>${destinos}</select></label>
       <p class="tenue chica">Si va a entrar una chica nueva, puedes darla de alta primero y elegirla aquí, o dejarlas sin asignar y asignárselas después.</p>`
       : '<p class="tenue">No tiene piezas en proceso.</p>'}
-    <p class="tenue chica">Si regresa, la puedes volver a dar de alta con su correo.</p>
+    <p class="tenue chica">Si regresa, la puedes volver a dar de alta.</p>
     <div class="fila fin separa"><button type="button" class="boton" id="eu-no">Cancelar</button>
       <button type="button" class="boton primario" id="eu-si" style="background:#9b2c2c;border-color:#9b2c2c">Eliminar usuario</button></div>`);
   $('#eu-no', m).onclick = cerrarModal;
@@ -616,7 +656,7 @@ function eliminarUsuario(u, lista) {
 }
 
 const NOMBRE_TABLA = { unidades: 'Unidad', historial: 'Avance', facturas: 'Facturación', fotos: 'Foto', perfiles: 'Usuario', piezas: 'Pieza', tickets: 'Compra', ordenes: 'Particular', agencias: 'Agencia', estatus: 'Estatus', config: 'Configuración', google: 'Google Drive' };
-const NOMBRE_ACCION = { INSERT: 'Alta', UPDATE: 'Cambio', DELETE: 'Eliminado', BORRADO: 'Borrado', AUTORIZAR: 'Autorización', DOS_PASOS: 'Quitó dos pasos', ELIMINAR_USUARIO: 'Usuario eliminado' };
+const NOMBRE_ACCION = { INSERT: 'Alta', UPDATE: 'Cambio', DELETE: 'Eliminado', BORRADO: 'Borrado', AUTORIZAR: 'Autorización', DOS_PASOS: 'Quitó dos pasos', CONTRASENA: 'Cambió una contraseña', ELIMINAR_USUARIO: 'Usuario eliminado' };
 const IGNORAR = new Set(['version', 'actualizado_en', 'actualizado_por', 'creado_en', 'creado_por']);
 function cambios(a) {
   if (a.accion === 'AUTORIZAR') return `Cuenta: ${esc(a.despues?.cuenta_google || '—')}`;
@@ -637,7 +677,7 @@ async function pintarBitacora(mas = false) {
     p.innerHTML = `<h2>Bitácora de cambios</h2><p class="alerta roja">No se pudo cargar: ${esc(err.message)}</p>`;
     return;
   }
-  const html = filas.map((a) => `<tr><td>${fechaHora(a.cuando)}</td><td>${esc(a.correo || (a.correo === null ? 'Sistema / migración' : ''))}</td><td>${esc(NOMBRE_ACCION[a.accion] || a.accion)} · ${esc(NOMBRE_TABLA[a.tabla] || a.tabla)}</td><td class="cambios">${cambios(a)}</td></tr>`).join('');
+  const html = filas.map((a) => `<tr><td>${fechaHora(a.cuando)}</td><td>${esc(cuentaDe(a) || (a.correo === null ? 'Sistema / migración' : ''))}</td><td>${esc(NOMBRE_ACCION[a.accion] || a.accion)} · ${esc(NOMBRE_TABLA[a.tabla] || a.tabla)}</td><td class="cambios">${cambios(a)}</td></tr>`).join('');
   if (filas.length) ultimoId = filas[filas.length - 1].id;
   if (mas) {
     p.querySelector('tbody').insertAdjacentHTML('beforeend', html);
@@ -696,7 +736,7 @@ function vistaPerfil() {
     </div>
     <form id="pf-form" class="separa">
       <label>Tu nombre<input id="pf-nombre" required minlength="2" maxlength="60" autocomplete="name" value="${esc(yo.nombre || '')}" placeholder="Cómo quieres que te saluden"></label>
-      <p class="tenue chica separa">Correo: ${esc(yo.correo || '')} · Permiso: ${esc(ROL_TXT[yo.rol] || yo.rol)}</p>
+      <p class="tenue chica separa">${sinCorreo(yo) ? 'Usuario' : 'Correo'}: ${esc(cuentaDe(yo))} · Permiso: ${esc(ROL_TXT[yo.rol] || yo.rol)}</p>
       <div class="fila fin separa"><button class="boton primario" id="pf-guardar">Guardar</button></div>
     </form></div>`;
   pinta();
