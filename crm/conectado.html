@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#7a1f2b">
   <meta name="referrer" content="no-referrer">
   <!-- Solo sus propios archivos y la base del negocio. -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://*.supabase.co; frame-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.supabase.co; frame-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'">
   <title>CRM</title>
   <link rel="icon" href="icono.svg">
   <link rel="stylesheet" href="estilos.css">
@@ -25,7 +25,13 @@
   <script src="../nube/config.js"></script>
   <script src="reloj.js"></script>
   <script src="reglas.js"></script>
+  <script src="datos.js"></script>
+  <script src="agente.js"></script>
+  <script src="flujo.js"></script>
+  <script src="puente.js"></script>
+  <script src="editor.js"></script>
   <script src="conectado.js"></script>
   <script src="diario.js"></script>
+  <script src="agente-real.js"></script>
 </body>
 </html>

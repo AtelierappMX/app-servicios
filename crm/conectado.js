@@ -84,14 +84,15 @@ async function cargar() {
   if (!yo?.activo || !ROLES[yo.rol]) { D = null; return; }
   const t = (ruta) => rest(ruta);
   const vivas = 'borrado=eq.false';
-  const [clientes, unidades, cobros, estatus, oportunidades, cotizaciones, actividades, pagos, enlaces, config, historial, catalogo, mensajes] = await Promise.all([
+  const [clientes, unidades, cobros, estatus, oportunidades, cotizaciones, actividades, pagos, enlaces, config, historial, catalogo, mensajes, flujoFilas] = await Promise.all([
     t(`clientes?select=*&${vivas}&order=nombre`), t(`unidades?select=id,folio,cliente_id,tipo,marca,modelo,estatus_id,fecha_promesa,trabajo&${vivas}`),
     t(`cobros?select=unidad_id,precio,anticipo,liquidado&${vivas}`), t('estatus?select=id,nombre,color,tipo'), t(`oportunidades?select=*&${vivas}&order=creado_en`),
     t(`cotizaciones?select=*&${vivas}&order=creado_en`), t(`actividades?select=*&${vivas}&order=vence`), t(`pagos?select=*&${vivas}&order=creado_en`),
-    t(`enlaces_seguimiento?select=*&${vivas}&order=creado_en`), t('config?select=clave,valor'), t(`historial?select=unidad_id,estatus_nombre,fecha,comentario,creado_en&${vivas}&order=creado_en`), t(`catalogo?select=*&${vivas}&order=nombre`), t(`mensajes?select=*&${vivas}&order=creado_en.desc&limit=600`),
+    t(`enlaces_seguimiento?select=*&${vivas}&order=creado_en`), t('config?select=clave,valor'), t(`historial?select=unidad_id,estatus_nombre,fecha,comentario,creado_en&${vivas}&order=creado_en`), t(`catalogo?select=*&${vivas}&order=nombre`), t(`mensajes?select=*&${vivas}&order=creado_en.desc,orden.desc&limit=600`), t(`flujo_versiones?select=*&${vivas}&order=n`),
   ]);
   mensajes.reverse(); // los 600 más recientes, en orden
-  D = { catalogo, mensajes, clientes, unidades, cobros, estatus, oportunidades, cotizaciones, actividades, pagos, enlaces, historial, config: Object.fromEntries(config.map((c) => [c.clave, c.valor])) };
+  D = { flujoFilas, catalogo, mensajes, clientes, unidades, cobros, estatus, oportunidades, cotizaciones, actividades, pagos, enlaces, historial, config: Object.fromEntries(config.map((c) => [c.clave, c.valor])) };
+  prepararMotor();
 }
 
 // ---------- cuentas ----------
@@ -175,7 +176,7 @@ function oportunidad(o) {
   const cots = D.cotizaciones.filter((q) => q.oportunidad_id === o.id);
   return `<section class="panel"><h2>${esc(o.pieza || 'Trato')} · ${esc(ETAPAS.find(([k]) => k === o.etapa)?.[1])}</h2>
     ${o.motivo_perdido ? `<p class="alerta">No compró: ${esc(o.motivo_perdido)}</p>` : ''}
-    ${cots.map((q) => `<p class="chica">Cotización ${dinero(q.total)} · vigente hasta ${fecha(q.vigente_hasta)} · ${vencida(q) ? '<b>vencida</b>' : esc(q.estado)}
+    ${cots.map((q) => `<p class="chica">Cotización ${dinero(q.total)} · vigente hasta ${fecha(q.vigente_hasta)} · ${vencida(q) ? '<b>vencida</b>' : esc(q.estado)}${q.anticipo_pct ? ` · anticipo ${q.anticipo_pct}% (${dinero(q.total * q.anticipo_pct / 100)})` : ''}
       ${vende() && q.estado === 'enviada' && !vencida(q) ? `<button type="button" class="boton chico verde" data-acepta="${q.id}">El cliente aceptó</button> <button type="button" class="boton chico" data-rechaza="${q.id}">No aceptó</button>` : ''}</p>`).join('')}
     ${bloqueAgenda(o, cots)}
     ${bloquePostventa(o)}
@@ -183,7 +184,7 @@ function oportunidad(o) {
       <label>Siguiente paso<input name="accion" value="${esc(o.siguiente_accion || '')}"></label><label>Para cuándo<input type="date" name="fecha" value="${esc(o.siguiente_fecha || '')}"></label>
       <label>Si no compró, motivo<input name="motivo" value="${esc(o.motivo_perdido || '')}"></label><button class="boton primario">Guardar</button></form>
     ${vende() && abierta(o) && !o.unidad_id ? `<form data-f="cotizar" data-o="${o.id}"><h3>Cotizar</h3><label>Precio real<input name="total" inputmode="decimal" required></label><label>Qué incluye<input name="servicios" placeholder="Ej. Cambio de asas"></label>
-      <label>Del catálogo<select name="catalogo"><option value="">—</option>${activos().map((s) => `<option value="${s.id}">${esc(s.nombre)} (desde ${dinero(s.desde)})</option>`).join('')}</select></label><p class="tenue chica desde-hint"></p>
+      <label>Del catálogo<select name="catalogo"><option value="">—</option>${activos().map((s) => `<option value="${s.id}">${esc(s.nombre)} (desde ${dinero(s.desde)})</option>`).join('')}</select></label><p class="tenue chica desde-hint"></p><label>Anticipo que se pide<select name="anticipo"><option value="">No se pide / sin decidir</option>${[30, 50, 100].map((n) => `<option value="${n}" ${conf('crm_anticipo_valor') === String(n) ? 'selected' : ''}>${n}%</option>`).join('')}</select></label>
       <label>Días de trabajo<input type="number" min="1" name="dias"></label><label>Vigencia (días)<input type="number" min="1" name="vigencia" value="${vigenciaDias()}" required></label><button class="boton">Guardar cotización</button></form>` : ''}</section>`;
 }
 // Cotización aceptada + envío o recepción agendado = pieza «Por recibir» en el taller (la crea la base, una sola vez).
@@ -264,8 +265,8 @@ function pintar() {
     return;
   }
   $('#negocio').textContent = D.config.nombre_taller || 'CRM';
-  $('#menu').innerHTML = [['#/', '', 'Hoy'], ['#/bandeja', 'bandeja', 'Bandeja'], ['#/clientes', 'clientes', 'Clientes'], ['#/embudo', 'embudo', 'Embudo'], ['#/catalogo', 'catalogo', 'Catálogo'], ['#/reportes', 'reportes', 'Reportes'], ...(yo.rol === 'admin' ? [['#/ajustes', 'ajustes', 'Ajustes']] : [])].map(([h, r, t]) => `<a href="${h}" class="${r === ruta || (ruta === 'cliente' && r === 'clientes') ? 'activo' : ''}">${t}</a>`).join('');
-  app.innerHTML = ruta === 'clientes' ? clientesVista() : ruta === 'cliente' ? ficha(id) : ruta === 'embudo' ? embudo() : ruta === 'bandeja' ? bandeja() : ruta === 'catalogo' ? catalogoVista() : ruta === 'reportes' ? reportes() : ruta === 'ajustes' ? ajustesVista() : hoyVista();
+  $('#menu').innerHTML = [['#/', '', 'Hoy'], ['#/bandeja', 'bandeja', 'Bandeja'], ['#/clientes', 'clientes', 'Clientes'], ['#/embudo', 'embudo', 'Embudo'], ['#/catalogo', 'catalogo', 'Catálogo'], ['#/reportes', 'reportes', 'Reportes'], ...(yo.rol === 'admin' ? [['#/auto', 'auto', 'Diagrama'], ['#/ajustes', 'ajustes', 'Configuración']] : [])].map(([h, r, t]) => `<a href="${h}" class="${r === ruta || (ruta === 'cliente' && r === 'clientes') ? 'activo' : ''}">${t}</a>`).join('');
+  app.innerHTML = ruta === 'clientes' ? clientesVista() : ruta === 'cliente' ? ficha(id) : ruta === 'embudo' ? embudo() : ruta === 'bandeja' ? bandeja() : ruta === 'catalogo' ? catalogoVista() : ruta === 'reportes' ? reportes() : ruta === 'ajustes' ? ajustesVista() : ruta === 'auto' && yo.rol === 'admin' ? CRM.editor.vista() : hoyVista();
   const chat = $('.chat-real'); if (chat) chat.scrollTop = chat.scrollHeight;
 }
 const sinSesion = () => { $('#menu').innerHTML = ''; app.innerHTML = '<div class="panel vacio">Entra primero en la app del taller con tu usuario. <a href="../nube/index.html">Iniciar sesión</a></div>'; };
@@ -303,7 +304,7 @@ document.addEventListener('submit', (ev) => {
     if (!(total > 0)) return avisar('Escribe el precio con números.', true);
     return hacer(async () => {
       await rest(`cotizaciones?oportunidad_id=eq.${o}&estado=eq.enviada`, { metodo: 'PATCH', cuerpo: { estado: 'reemplazada' } });
-      await alta('cotizaciones', { oportunidad_id: o, total, servicios: v.servicios.trim() ? [v.servicios.trim()] : [], dias_trabajo: Number(v.dias) || null, vigente_hasta: hoy(Number(v.vigencia) || 7) });
+      await alta('cotizaciones', { oportunidad_id: o, total, servicios: v.servicios.trim() ? [v.servicios.trim()] : [], dias_trabajo: Number(v.dias) || null, anticipo_pct: Number(v.anticipo) || null, vigente_hasta: hoy(Number(v.vigencia) || 7) });
       await cambia('oportunidades', `id=eq.${o}`, { etapa: 'cotizado', total, siguiente_accion: 'Confirmar si acepta la cotización', siguiente_fecha: hoy(2) });
     }, 'Cotización guardada. Envíasela al cliente.', b);
   }
@@ -351,5 +352,5 @@ document.addEventListener('input', (ev) => { if (ev.target.id === 'buscar') { fi
 window.addEventListener('hashchange', () => { window.scrollTo(0, 0); if (location.hash.startsWith('#seg=') || !D) refrescar(); else pintar(); });
 // Se pone al día solo (cada 20 s), sin interrumpir a quien está escribiendo.
 const escribiendo = () => document.activeElement?.matches?.('input, textarea, select') || [...document.querySelectorAll('#app textarea')].some((e) => e.value !== e.defaultValue) || [...document.querySelectorAll('#app form')].some((f) => [...f.elements].some((e) => e.type === 'checkbox' ? e.checked !== e.defaultChecked : e.tagName === 'INPUT' && e.value !== e.defaultValue));
-setInterval(() => { if (!document.hidden && D && !location.hash.startsWith('#seg=') && !escribiendo()) refrescar(); }, 20_000);
+setInterval(() => { if (!document.hidden && D && !location.hash.startsWith('#seg=') && !location.hash.startsWith('#/auto') && !escribiendo()) refrescar(); }, 20_000);
 window.addEventListener('DOMContentLoaded', refrescar); // cuando ya cargó diario.js

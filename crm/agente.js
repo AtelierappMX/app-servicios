@@ -183,8 +183,8 @@ globalThis.CRM = globalThis.CRM || {};
     // Preguntas sueltas: se contestan y el flujo se queda donde estaba.
     const suelta = nodo?.dato === 'horario' ? null
       : /precio|cu[aá]nto|costo|cotiz/i.test(texto) ? () => { const min = D.catalogo.reduce((a, b) => (b.desde < a.desde ? b : a)); return decir(servicio ? R.frasePrecio(servicio) : `Nuestros servicios van desde ${R.pesos(min.desde)}. El precio real lo confirma {especialista} al revisar tu pieza.`); }
-        : /env[ií]an|hacen env|paqueter|domicilio|otra ciudad|recogen/i.test(texto) && nodo?.dato !== 'opcion' ? () => decir('Sí, recibimos por paquetería y también puedes traerla al local.')
-          : /horario|a qu[eé] hora/i.test(texto) ? () => decir(`Atendemos de lunes a sábado, de ${D.ajustes.horario.desde}:00 a ${D.ajustes.horario.hasta}:00.`)
+        : /env[ií]an|hacen env|paqueter|domicilio|otra ciudad|recogen/i.test(texto) && nodo?.dato !== 'opcion' ? () => decir(D.ajustes.envios === 'no' ? 'Por ahora recibimos las piezas en el local.' : 'Sí, recibimos por paquetería y también puedes traerla al local.')
+          : /horario|a qu[eé] hora/i.test(texto) ? () => decir(`Atendemos ${['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'].filter((_, i) => D.ajustes.horario.dias.includes(i)).join(', ')}, de ${D.ajustes.horario.desde}:00 a ${D.ajustes.horario.hasta}:00.`)
             : /d[oó]nde (est[aá]n|quedan)|ubicaci|direcci/i.test(texto) ? () => pasarAPersona(D, id, 'Pregunta la dirección (no está en el catálogo)', '{especialista} te comparte la dirección.')
               : null;
     if (suelta) return suelta();

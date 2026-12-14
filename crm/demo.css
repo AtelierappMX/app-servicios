@@ -200,5 +200,6 @@ div.columna > a.tarjeta-lead { text-decoration: none; color: inherit; }
 .chat-real { max-height: 320px; overflow-y: auto; display: flex; flex-direction: column; gap: .4rem; margin: .5rem 0; }
 .burbuja { max-width: 85%; padding: .5rem .7rem; border-radius: 14px; background: #f1ede5; align-self: flex-start; white-space: pre-wrap; }
 .burbuja small { display: block; font-size: .7rem; }
+.burbuja img { display: block; max-width: 220px; max-height: 260px; border-radius: 8px; min-width: 120px; min-height: 60px; }
 .burbuja.de-persona, .burbuja.de-ia { align-self: flex-end; background: #efe1e3; }
 .burbuja.de-nota { align-self: center; background: #fbf3d9; font-style: italic; }

@@ -87,7 +87,7 @@ globalThis.CRM = globalThis.CRM || {};
   const salidas = (x) => (x.tipo === 'condicion' ? [x.si, x.no] : x.tipo === 'pregunta' ? (x.dato === 'opcion' ? x.opciones.map((o) => o.sig) : [x.sig]) : [x.sig]);
   function revisar(f, D) {
     const errores = [], n = f.nodos, nombre = (x) => `«${titulo(x)}»`;
-    const min = D.catalogo[0];
+    const min = D.catalogo[0] || { nombre: 'Servicio', desde: 0 };
     for (const x of Object.values(n)) {
       if (['mensaje', 'pregunta'].includes(x.tipo)) {
         if (!String(x.texto || '').trim()) errores.push(`Una cajita de ${TIPOS[x.tipo]} no tiene texto.`);
