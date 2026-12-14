@@ -1,0 +1,112 @@
+// Reglas con candado: no dependen del flujo ni de la pantalla, y el flujo no puede saltárselas.
+// Solo calculan (no guardan nada), para poder probarlas solas.
+'use strict';
+globalThis.CRM = globalThis.CRM || {};
+(() => {
+  const { HORA, DIA, habil, siguienteHabil } = CRM.reloj;
+  const VENTANA = 24 * HORA, HUMANO_REDES = 7 * DIA, MAX_RECORDATORIOS = 2;
+  const pesos = (n) => '$' + Number(n || 0).toLocaleString('es-MX', { maximumFractionDigits: 0 });
+
+  // ---------- semáforo: cuándo la IA se detiene y pasa a Jose ----------
+  const ROJO = [
+    [/queja|molest|reclam|enoj|furios|p[eé]sim|mal trabajo|mal hecho|fraude|estafa|demand|profeco/i, 'Cliente molesto o reclamo'],
+    [/autentic|es original|son originales|falsa|pirata|clon\b/i, 'Duda de autenticidad'],
+    [/muy caro|car[ií]simo|me l[oa] dejas?|menos precio|mejor precio|otro lado.*barat|negoci/i, 'Negociación de precio'],
+  ];
+  const AMARILLO = [
+    [/hablar con|una persona|asesor|humano|con jose/i, 'Pide hablar con una persona'],
+    [/descuento|rebaja|promoci[oó]n/i, 'Pide descuento'],
+    [/garant[ií]a/i, 'Garantía'],
+    [/reembols|devolu|regres(a|en) mi dinero/i, 'Reembolso o devolución'],
+    [/urge|para (el|este) (lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo|\d)|boda|para una fecha/i, 'Fecha especial'],
+  ];
+  function semaforo(texto, ajustes) {
+    const t = String(texto || '');
+    const rojo = ROJO.find(([re]) => re.test(t));
+    if (rojo) return { color: 'rojo', pasar: true, motivo: rojo[1] };
+    const alto = (ajustes.marcas_alto_valor || []).find((m) => t.toLowerCase().includes(m.toLowerCase()));
+    if (alto) return { color: 'rojo', pasar: true, motivo: `Pieza de alto valor (${alto})` };
+    const amarillo = AMARILLO.find(([re]) => re.test(t));
+    if (amarillo) return { color: 'amarillo', pasar: true, motivo: amarillo[1] };
+    const fuera = (ajustes.fuera_de_catalogo || []).find((p) => t.toLowerCase().includes(p.toLowerCase()));
+    if (fuera) return { color: 'amarillo', pasar: true, motivo: `Fuera de catálogo (${fuera})` };
+    return { color: 'verde', pasar: false, motivo: '' };
+  }
+  const esBaja = (t) => /^\s*(baja|stop)\s*[.!]*$|no me (escriban|manden|envíen)|dejen de (escribir|mandar)|no quiero (recibir )?(mensajes|recordatorios)/i.test(t);
+  const preguntaSiEsBot = (t) => /(eres|es esto|hablo con|estoy hablando con)\s+(un |una )?(bot|robot|m[aá]quina|ia\b|inteligencia artificial|programa|respuesta autom)|eres (una persona|real|humano)/i.test(t);
+
+  // ---------- lo que la IA tiene prohibido decir ----------
+  // `importes`: cantidades reales del sistema (cotización o saldo). `desde`: precios «desde» del catálogo.
+  function revisarMensajeIA(texto, { desde = [], importes = [], fechaDelSistema = false } = {}) {
+    const t = String(texto || ''), motivos = [];
+    for (const m of t.matchAll(/\$\s?(\d[\d,]*(?:\.\d+)?)|(\d[\d,]*(?:\.\d+)?)\s?(?:pesos|mxn)/gi)) {
+      const n = Number((m[1] || m[2]).replace(/,/g, ''));
+      if (importes.includes(n)) continue;
+      if (/desde\s*$/i.test(t.slice(0, m.index)) && desde.includes(n)) continue;
+      motivos.push(`Precio fijo o que no está en el catálogo (${pesos(n)})`);
+    }
+    if (/descuento|rebaja|te (lo|la) dejo|oferta|\d+\s?%/i.test(t)) motivos.push('Ofrece descuento');
+    if (!fechaDelSistema && /(estar[aá]|queda(r[aá])?|tendr[aá]s|entreg(amos|aremos)|lista)[^.?!]{0,30}\b(hoy|mañana|lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo|en \d+ (d[ií]as|semanas)|el \d{1,2} de)/i.test(t)) motivos.push('Promete una fecha');
+    if (/\bsoy (una )?(persona|human[oa]|real)\b|no soy (un )?(bot|robot|m[aá]quina)/i.test(t)) motivos.push('Afirma ser una persona');
+    return { ok: !motivos.length, motivos };
+  }
+  const frasePrecio = (s) => `${s.nombre} desde ${pesos(s.desde)}. El precio real lo confirma Jose al revisar tu pieza.`;
+
+  // ---------- reglas de Meta: qué se puede mandar y cómo ----------
+  // categoria: 'respuesta' | 'utilidad' (aviso de algo en curso) | 'recordatorio' | 'mercadotecnia'
+  // como: 'libre' (mensaje normal) | 'plantilla' | 'tarea' (lo atiende Jose) | 'no'
+  function politica({ canal, ultimoClienteEn, ahora, quien = 'ia', categoria = 'respuesta', consentimiento = false, baja = false }) {
+    const r = (como, motivo) => ({ como, motivo });
+    if (!ultimoClienteEn) return r('no', 'Solo se escribe a quien escribió primero');
+    if (baja && (categoria === 'recordatorio' || categoria === 'mercadotecnia')) return r('no', 'Pidió no recibir mensajes (BAJA)');
+    const pasado = ahora - ultimoClienteEn;
+    if (pasado < VENTANA) return r('libre', 'Dentro de la ventana de 24 horas');
+    if (canal === 'WhatsApp') {
+      if (consentimiento) return r('plantilla', 'Fuera de 24 horas: solo plantilla aprobada');
+      return r(categoria === 'utilidad' ? 'tarea' : 'no', 'Fuera de 24 horas y sin permiso para plantillas');
+    }
+    const aTiempo = pasado < HUMANO_REDES && categoria !== 'mercadotecnia';
+    if (quien === 'persona') return aTiempo ? r('libre', `${canal}: respuesta de una persona (hasta 7 días, sin promociones)`) : r('no', `${canal}: ya no se puede escribir`);
+    if (aTiempo || categoria === 'utilidad') return r('tarea', `${canal} fuera de 24 horas: nada automático, lo ve Jose`);
+    return r('no', `${canal} fuera de 24 horas: nada automático`);
+  }
+
+  // Momento del recordatorio gratuito: a las 16 h si es horario laboral; si no, entre 12 y 20 h;
+  // si tampoco, el último momento laboral antes de que cierre la ventana.
+  function momentoRecordatorio(ultimo, ajustes) {
+    const h = ajustes.horario, ideal = ultimo + ajustes.recordatorio_horas * HORA;
+    if (habil(ideal, h)) return ideal;
+    for (let n = 20; n >= 12; n--) if (habil(ultimo + n * HORA, h)) return ultimo + n * HORA;
+    for (let n = 23; n >= 4; n--) if (habil(ultimo + n * HORA, h)) return ultimo + n * HORA;
+    return null;
+  }
+
+  // Siguiente seguimiento de quien no contestó. `enviados`: recordatorios ya mandados [{clase}].
+  function siguienteSeguimiento({ canal, ultimoClienteEn, ahora, enviados = [], consentimiento, baja, tareaHecha, cotizado }, ajustes) {
+    const nada = (motivo) => ({ accion: 'nada', motivo });
+    if (!ultimoClienteEn) return nada('No ha escrito');
+    if (baja) return nada('Pidió no recibir mensajes');
+    if (enviados.length >= MAX_RECORDATORIOS || enviados.some((e) => e.clase === 'plantilla')) return nada('Ya no se le insiste');
+    const t1 = momentoRecordatorio(ultimoClienteEn, ajustes);
+    if (!enviados.length && t1 && ahora < ultimoClienteEn + VENTANA) return { accion: 'recordatorio', cuando: t1, motivo: 'Recordatorio dentro de 24 horas' };
+    const t2 = siguienteHabil(ultimoClienteEn + ajustes.plantilla_dias * DIA, ajustes.horario);
+    if (ahora > ultimoClienteEn + HUMANO_REDES) return nada('Pasaron más de 7 días');
+    if (canal !== 'WhatsApp') return tareaHecha ? nada('Ya quedó la tarea para Jose') : { accion: 'tarea', cuando: t2, motivo: `${canal}: solo Jose puede escribirle` };
+    if (!consentimiento) return nada('Sin permiso para plantillas');
+    return { accion: 'plantilla', cuando: t2, categoria: cotizado ? 'utilidad' : 'mercadotecnia', motivo: 'Plantilla aprobada a los 3 días' };
+  }
+
+  // Calificación de calidad simulada (la real la calcula Meta): bajas de los últimos 7 días.
+  function calidad(envios, ahora) {
+    const bajas = envios.filter((e) => e.clase === 'baja' && ahora - e.en < 7 * DIA).length;
+    return bajas >= 3 ? { nivel: 'Baja', color: '#b42318', bajas } : bajas ? { nivel: 'Media', color: '#b7791f', bajas } : { nivel: 'Alta', color: '#2f6b3a', bajas };
+  }
+
+  function anticipoDe(total, conf) {
+    const v = Number(conf?.valor);
+    if (!conf?.tipo || !(v > 0) || !total) return null; // sin decidir: no se asume nada
+    return Math.round(conf.tipo === 'porcentaje' ? total * Math.min(v, 100) / 100 : Math.min(v, total));
+  }
+
+  CRM.reglas = { VENTANA, MAX_RECORDATORIOS, pesos, semaforo, esBaja, preguntaSiEsBot, revisarMensajeIA, frasePrecio, politica, momentoRecordatorio, siguienteSeguimiento, calidad, anticipoDe };
+})();
