@@ -660,10 +660,11 @@ function eliminarUsuario(u, lista) {
 }
 
 const NOMBRE_TABLA = { unidades: 'Unidad', historial: 'Avance', facturas: 'Facturación', fotos: 'Foto', perfiles: 'Usuario', piezas: 'Pieza', tickets: 'Compra', ordenes: 'Particular', agencias: 'Agencia', estatus: 'Estatus', config: 'Configuración', google: 'Google Drive' };
-const NOMBRE_ACCION = { INSERT: 'Alta', UPDATE: 'Cambio', DELETE: 'Eliminado', BORRADO: 'Borrado', AUTORIZAR: 'Autorización', DOS_PASOS: 'Quitó dos pasos', CONTRASENA: 'Cambió una contraseña', ELIMINAR_USUARIO: 'Usuario eliminado' };
+const NOMBRE_ACCION = { INSERT: 'Alta', UPDATE: 'Cambio', DELETE: 'Eliminado', BORRADO: 'Borrado', AUTORIZAR: 'Autorización', DOS_PASOS: 'Quitó dos pasos', CONTRASENA: 'Cambió una contraseña', ELIMINAR_USUARIO: 'Usuario eliminado', RESPALDO: 'Respaldo manual' };
 const IGNORAR = new Set(['version', 'actualizado_en', 'actualizado_por', 'creado_en', 'creado_por']);
 function cambios(a) {
   if (a.accion === 'AUTORIZAR') return `Cuenta: ${esc(a.despues?.cuenta_google || '—')}`;
+  if (a.accion === 'RESPALDO') return `Archivo: ${esc(a.despues?.archivo || '—')}`;
   if (a.accion === 'DOS_PASOS') return `De: ${esc(a.despues?.de || '—')}`;
   if (a.accion === 'ELIMINAR_USUARIO') return `De: ${esc(a.despues?.de || '—')} · piezas pasadas: ${esc(String(a.despues?.piezas_pasadas ?? 0))}`;
   if (!a.antes || !a.despues) {
