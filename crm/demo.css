@@ -187,3 +187,7 @@ fieldset { min-width: 0; }
 .cual-flujo button { border: 0; background: none; font: inherit; font-size: .85rem; font-weight: 600; white-space: nowrap; border-radius: 999px; padding: .35rem .8rem; cursor: pointer; color: #4f453a; }
 .cual-flujo button.activo { background: var(--marca); color: #fff; }
 .errores { top: 4rem; }
+.atrasado { color: #b42318; font-weight: 600; }
+div.columna > a.tarjeta-lead { text-decoration: none; color: inherit; }
+#app form label { display: block; margin-bottom: .4rem; }
+#app form.escribir { display: flex; }

@@ -330,7 +330,8 @@ function pintarBarra(perfil) {
     ...(['supervisora', 'lector'].includes(perfil.rol) ? [['#/notificaciones', 'notificaciones', 'Notificaciones']] : []),
     ...(['admin', 'lector'].includes(perfil.rol) ? [['#/cobros', 'cobros', 'Por cobrar'], ['#/entregadas', 'entregadas', 'Entregadas'], ['#/compras', 'compras', 'Compras']] : []),
     ...(perfil.rol === 'admin' ? [['#/config', 'config', 'Configuración'], ['#/admin', 'admin', 'Administración']] : []),
-    // Demostración del CRM (datos inventados, carpeta aparte: ../crm/): por ahora solo la ve el administrador.
+    // CRM conectado a la base del taller (../crm/conectado.html): administrador y recepción. La demostración, con datos inventados, solo el administrador.
+    ...(['admin', 'lector'].includes(perfil.rol) ? [['../crm/conectado.html', 'crm', 'CRM']] : []),
     ...(perfil.rol === 'admin' ? [['../crm/index.html', 'crm', 'CRM (demo)']] : []),
     ['#/perfil', 'perfil', 'Mi perfil'],
   ].map(([h, r, t]) => `<a href="${h}" data-ruta="${r}">${t}</a>`).join('') : '';

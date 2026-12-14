@@ -1,0 +1,273 @@
+// CRM conectado a la base del taller. Usa la sesión con la que ya entraste en la app: un solo acceso, un solo
+// cliente y un solo folio. Lo que cada quien puede ver o cambiar lo decide el servidor (RLS); aquí solo se ocultan
+// los botones que de todos modos rechazaría. Con «#seg=código» es la página de seguimiento del cliente (sin sesión).
+'use strict';
+
+const { url: SB, llave: LLAVE, app: APP } = window.TALLER_NUBE || {};
+const CLAVE_SESION = String(APP || 'servicios').replace(/[^\w-]/g, '') + '-sesion';
+const $ = (s, el = document) => el.querySelector(s);
+const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const dinero = (n) => Number(n || 0).toLocaleString('es-MX', { style: 'currency', currency: 'MXN', maximumFractionDigits: 2 });
+const hoy = (mas = 0) => { const d = new Date(Date.now() + mas * 864e5); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const fecha = (iso) => (iso ? new Date(String(iso).slice(0, 10) + 'T12:00:00').toLocaleDateString('es-MX', { day: 'numeric', month: 'short' }) : '—');
+const tel10 = (t) => { const d = String(t || '').replace(/\D/g, ''); return d.length >= 10 ? d.slice(-10) : ''; };
+const app = $('#app');
+const ETAPAS = [['nuevo', 'Nuevo'], ['calificado', 'Calificado'], ['por_cotizar', 'Por cotizar'], ['cotizado', 'Cotizado'], ['aceptado', 'Aceptado'], ['en_taller', 'En taller'], ['entregado', 'Entregado'], ['postventa', 'Postventa']];
+const ROLES = { admin: 'Administrador', ventas: 'Ventas / especialista', lector: 'Recepción' };
+const FORMAS = ['Efectivo', 'Transferencia', 'Tarjeta'];
+const CERRADAS = ['entregado', 'postventa'];
+
+let sesion = null, yo = null, D = null, filtro = '';
+const vende = () => ['admin', 'ventas'].includes(yo?.rol);
+const cobra = () => ['admin', 'lector'].includes(yo?.rol);
+
+const avisar = (t, mal = false) => {
+  document.querySelectorAll('.aviso-demo').forEach((x) => x.remove());
+  const d = document.createElement('div');
+  d.className = 'alerta aviso-demo' + (mal ? ' roja' : '');
+  d.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);bottom:24px;z-index:200;max-width:90%;box-shadow:0 8px 24px rgba(0,0,0,.2)';
+  d.textContent = t;
+  document.body.append(d);
+  setTimeout(() => d.remove(), 4000);
+};
+
+// ---------- conexión ----------
+async function pedir(ruta, { metodo = 'GET', cuerpo, token, prefer } = {}) {
+  let r;
+  try {
+    r = await fetch(SB + ruta, {
+      method: metodo,
+      headers: { apikey: LLAVE, 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(prefer ? { Prefer: prefer } : {}) },
+      body: cuerpo === undefined ? undefined : JSON.stringify(cuerpo),
+      signal: AbortSignal.timeout(20_000),
+    });
+  } catch { throw new Error('No hay conexión. El CRM necesita internet.'); }
+  const texto = await r.text();
+  const datos = texto ? JSON.parse(texto) : null;
+  if (!r.ok) {
+    const e = new Error(/row-level security|permission denied/i.test(datos?.message || '') ? 'Tu usuario no tiene permiso para eso.' : datos?.message || datos?.msg || `No se pudo (${r.status}).`);
+    e.status = r.status;
+    throw e;
+  }
+  return datos;
+}
+const leerSesion = () => { try { return JSON.parse(localStorage.getItem(CLAVE_SESION)); } catch { return null; } };
+let renovando = null;
+async function token() {
+  // La app del taller puede haber renovado la sesión en otra pestaña: siempre se lee la guardada.
+  sesion = leerSesion();
+  if (!sesion) throw Object.assign(new Error('Sin sesión'), { status: 401 });
+  if (sesion.expires_at - 60 > Date.now() / 1000) return sesion.access_token;
+  renovando ||= pedir('/auth/v1/token?grant_type=refresh_token', { metodo: 'POST', cuerpo: { refresh_token: sesion.refresh_token } })
+    .then((s) => {
+      sesion = { access_token: s.access_token, refresh_token: s.refresh_token, expires_at: s.expires_at || Math.floor(Date.now() / 1000) + Number(s.expires_in || 3600), user: s.user || sesion.user };
+      localStorage.setItem(CLAVE_SESION, JSON.stringify(sesion));
+    })
+    .catch((e) => { throw Object.assign(e, { status: e.status ? 401 : undefined }); })
+    .finally(() => { renovando = null; });
+  await renovando;
+  return sesion.access_token;
+}
+const rest = async (ruta, opciones = {}) => pedir('/rest/v1/' + ruta, { ...opciones, token: await token() });
+const alta = async (tabla, fila) => (await rest(tabla, { metodo: 'POST', cuerpo: fila, prefer: 'return=representation' }))[0];
+const cambia = async (tabla, filtroRuta, cambios) => {
+  const r = await rest(`${tabla}?${filtroRuta}`, { metodo: 'PATCH', cuerpo: cambios, prefer: 'return=representation' });
+  if (!r?.length) throw new Error('Tu usuario no tiene permiso para eso.');
+  return r;
+};
+const quienSoy = () => { try { return JSON.parse(atob(sesion.access_token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).sub; } catch { return sesion.user?.id; } };
+
+async function cargar() {
+  await token();
+  const id = sesion.user?.id || quienSoy();
+  [yo] = await rest(`perfiles?select=id,nombre,correo,rol,activo&id=eq.${encodeURIComponent(id)}`);
+  if (!yo?.activo || !ROLES[yo.rol]) { D = null; return; }
+  const t = (ruta) => rest(ruta);
+  const vivas = 'borrado=eq.false';
+  const [clientes, unidades, cobros, estatus, oportunidades, cotizaciones, actividades, pagos, enlaces, config] = await Promise.all([
+    t(`clientes?select=*&${vivas}&order=nombre`), t(`unidades?select=id,folio,cliente_id,tipo,marca,modelo,estatus_id,fecha_promesa,trabajo&${vivas}`),
+    t(`cobros?select=unidad_id,precio,anticipo,liquidado&${vivas}`), t('estatus?select=id,nombre,color,tipo'), t(`oportunidades?select=*&${vivas}&order=creado_en`),
+    t(`cotizaciones?select=*&${vivas}&order=creado_en`), t(`actividades?select=*&${vivas}&order=vence`), t(`pagos?select=*&${vivas}&order=creado_en`),
+    t(`enlaces_seguimiento?select=*&${vivas}&order=creado_en`), t('config?select=clave,valor'),
+  ]);
+  D = { clientes, unidades, cobros, estatus, oportunidades, cotizaciones, actividades, pagos, enlaces, config: Object.fromEntries(config.map((c) => [c.clave, c.valor])) };
+}
+
+// ---------- cuentas ----------
+const cliente = (id) => D.clientes.find((c) => c.id === id);
+const piezasDe = (id) => D.unidades.filter((u) => u.cliente_id === id);
+const estatusDe = (u) => D.estatus.find((e) => e.id === u.estatus_id);
+const pagadoDe = (uid) => D.pagos.filter((p) => p.unidad_id === uid).reduce((s, p) => s + Number(p.monto), 0);
+const precioDe = (uid) => Number(D.cobros.find((c) => c.unidad_id === uid)?.precio || 0);
+const saldoDe = (uid) => Math.max(0, precioDe(uid) - pagadoDe(uid));
+const saldoCliente = (id) => piezasDe(id).reduce((s, u) => s + saldoDe(u.id), 0);
+const nombrePieza = (u) => [u.tipo, u.marca, u.modelo].filter(Boolean).join(' ');
+const abierta = (o) => !o.motivo_perdido && !CERRADAS.includes(o.etapa);
+const atrasada = (o) => abierta(o) && o.siguiente_fecha && o.siguiente_fecha < hoy();
+const dups = (c) => (tel10(c.telefono) ? D.clientes.filter((x) => x.id !== c.id && tel10(x.telefono) === tel10(c.telefono)) : []);
+const enlaceCliente = (codigo) => new URL(`conectado.html#seg=${codigo}`, location.href).href;
+
+// ---------- pantallas ----------
+const filaCliente = (c, extra) => `<a class="opcion" href="#/cliente/${c.id}"><span><b>${esc(c.nombre)}</b><br><span class="tenue chica">${esc(extra ?? (c.telefono || 'Sin teléfono'))}</span></span><span class="chica">${cobraOVende() && saldoCliente(c.id) ? 'Debe ' + dinero(saldoCliente(c.id)) : ''}</span></a>`;
+const cobraOVende = () => cobra() || vende();
+function hoyVista() {
+  const pendientes = D.actividades.filter((a) => !a.hecha && (!a.vence || a.vence <= hoy()));
+  const frias = D.oportunidades.filter((o) => abierta(o) && o.siguiente_fecha && o.siguiente_fecha <= hoy());
+  const vencidas = D.cotizaciones.filter((q) => q.estado === 'enviada' && q.vigente_hasta < hoy());
+  const deben = D.clientes.filter((c) => saldoCliente(c.id) > 0).sort((a, b) => saldoCliente(b.id) - saldoCliente(a.id));
+  const total = deben.reduce((s, c) => s + saldoCliente(c.id), 0);
+  const opo = (o, t) => (cliente(o.cliente_id) ? filaCliente(cliente(o.cliente_id), t) : '');
+  return `<section class="portada"><div class="portada-cab"><div><div class="portada-saludo">Hola, ${esc(yo.nombre || ROLES[yo.rol])}</div><h1>${esc(D.config.nombre_taller || 'Mi negocio')}</h1></div></div>
+      <div class="portada-cifras"><a href="#/clientes"><b>${D.clientes.length}</b><span>clientes</span></a><a href="#/embudo"><b>${D.oportunidades.filter(abierta).length}</b><span>tratos abiertos</span></a><a href="#/"><b>${pendientes.length + frias.length}</b><span>para hoy</span></a><a href="#/clientes"><b>${dinero(total)}</b><span>por cobrar</span></a></div></section>
+    <div class="rejilla-kpi">
+      <section class="panel"><h2>Tareas</h2>${pendientes.map((a) => `<div class="opcion"><a href="#/cliente/${a.cliente_id}"><b>${esc(cliente(a.cliente_id)?.nombre)}</b><br><span class="tenue chica">${esc(a.texto)} · ${fecha(a.vence)}</span></a><button type="button" class="boton chico" data-hecha="${a.id}">Hecha</button></div>`).join('') || '<p class="tenue">Nada pendiente.</p>'}</section>
+      <section class="panel"><h2>Siguiente paso</h2>${frias.map((o) => opo(o, `${atrasada(o) ? 'Atrasado: ' : ''}${o.siguiente_accion || 'Dar seguimiento'} · ${fecha(o.siguiente_fecha)}`)).join('') || '<p class="tenue">Ningún trato pide atención hoy.</p>'}</section>
+      <section class="panel"><h2>Cotizaciones vencidas</h2>${vencidas.map((q) => { const o = D.oportunidades.find((x) => x.id === q.oportunidad_id); return o ? opo(o, `${dinero(q.total)} · venció ${fecha(q.vigente_hasta)}`) : ''; }).join('') || '<p class="tenue">Ninguna.</p>'}</section>
+      <section class="panel"><h2>Por cobrar</h2>${deben.slice(0, 6).map((c) => filaCliente(c)).join('') || '<p class="tenue">Sin saldos.</p>'}</section>
+    </div>`;
+}
+function listaClientes() {
+  const q = filtro.trim().toLowerCase(), num = q.replace(/\D/g, '');
+  const l = D.clientes.filter((c) => !q || [c.nombre, c.telefono, ...(c.etiquetas || []), ...piezasDe(c.id).map((u) => u.folio)].join(' ').toLowerCase().includes(q) || (num.length >= 4 && tel10(c.telefono).includes(num)));
+  return `<p class="tenue">${l.length} ${l.length === 1 ? 'cliente' : 'clientes'}${q ? ' que coinciden' : ''}</p><section class="panel">${l.slice(0, 100).map((c) => filaCliente(c, [c.telefono || 'Sin teléfono', ...piezasDe(c.id).map((u) => 'folio ' + u.folio)].join(' · '))).join('') || '<p class="tenue">Sin resultados.</p>'}</section>`;
+}
+const clientesVista = () => `<h1>Clientes</h1><input type="search" id="buscar" class="separa" placeholder="Nombre, teléfono, folio o etiqueta" value="${esc(filtro)}" autocomplete="off"><div id="lista">${listaClientes()}</div>
+  <section class="panel separa"><h2>Cliente nuevo</h2><form data-f="cliente"><label>Nombre<input name="nombre" required maxlength="80"></label><label>Teléfono<input name="telefono" inputmode="tel"></label>
+  <label>Cómo llegó<select name="origen">${['whatsapp', 'instagram', 'facebook', 'anuncio', 'recomendacion', 'local'].map((o) => `<option>${o}</option>`).join('')}</select></label><button class="boton primario">Guardar cliente</button></form></section>`;
+
+function tarjetaPieza(u) {
+  const e = estatusDe(u), saldo = saldoDe(u.id), pagos = D.pagos.filter((p) => p.unidad_id === u.id);
+  const enlaces = D.enlaces.filter((l) => l.unidad_id === u.id && !l.revocado && new Date(l.vence_en) > new Date());
+  return `<section class="panel tarjeta-pieza"><h2>Folio <span class="mono">${esc(u.folio)}</span> · ${esc(nombrePieza(u))}</h2>
+    <p>${e ? `<span class="etiqueta-est" style="--c:${esc(e.color)}">${esc(e.nombre)}</span>` : ''} ${u.fecha_promesa ? `<span class="tenue chica">Entrega: ${fecha(u.fecha_promesa)}</span>` : ''}</p>
+    <dl class="datos"><div><dt>Precio</dt><dd>${dinero(precioDe(u.id))}</dd></div><div><dt>Pagado</dt><dd>${dinero(pagadoDe(u.id))}</dd></div><div><dt>Saldo</dt><dd>${dinero(saldo)}</dd></div></dl>
+    ${pagos.map((p) => `<p class="tenue chica">${fecha(p.fecha)} · ${dinero(p.monto)} · ${esc(p.forma || (p.origen === 'taller' ? 'taller' : ''))}${p.referencia ? ' · ' + esc(p.referencia) : ''}</p>`).join('')}
+    ${cobra() && saldo > 0 ? `<form data-f="pago" data-u="${u.id}"><h3>Registrar pago</h3><label>Cantidad<input name="monto" inputmode="decimal" required></label><label>Forma<select name="forma">${FORMAS.map((f) => `<option>${f}</option>`).join('')}</select></label><label>Referencia o comprobante<input name="referencia"></label><button class="boton verde">Registrar pago</button></form>` : ''}
+    <div class="fila separa"><a class="boton" href="../nube/index.html#/pieza/${u.id}">Abrir en el taller</a><button type="button" class="boton" data-enlace="${u.id}">${enlaces.length ? 'Crear otro enlace' : 'Crear enlace para el cliente'}</button></div>
+    ${enlaces.map((l) => `<p class="chica">Enlace hasta el ${fecha(l.vence_en)}: <button type="button" class="boton chico" data-copiar="${esc(enlaceCliente(l.codigo))}">Copiar</button> <button type="button" class="boton chico peligro" data-apagar="${l.id}">Apagar</button></p>`).join('')}</section>`;
+}
+function oportunidad(o) {
+  const cots = D.cotizaciones.filter((q) => q.oportunidad_id === o.id);
+  return `<section class="panel"><h2>${esc(o.pieza || 'Trato')} · ${esc(ETAPAS.find(([k]) => k === o.etapa)?.[1])}</h2>
+    ${o.motivo_perdido ? `<p class="alerta">No compró: ${esc(o.motivo_perdido)}</p>` : ''}
+    ${cots.map((q) => `<p class="chica">Cotización ${dinero(q.total)} · vigente hasta ${fecha(q.vigente_hasta)} · ${q.estado === 'enviada' && q.vigente_hasta < hoy() ? 'vencida' : esc(q.estado)}</p>`).join('')}
+    <form data-f="paso" data-o="${o.id}"><label>Etapa<select name="etapa">${ETAPAS.map(([k, t]) => `<option value="${k}" ${k === o.etapa ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+      <label>Siguiente paso<input name="accion" value="${esc(o.siguiente_accion || '')}"></label><label>Para cuándo<input type="date" name="fecha" value="${esc(o.siguiente_fecha || '')}"></label>
+      <label>Si no compró, motivo<input name="motivo" value="${esc(o.motivo_perdido || '')}"></label><button class="boton primario">Guardar</button></form>
+    ${vende() && abierta(o) ? `<form data-f="cotizar" data-o="${o.id}"><h3>Cotizar</h3><label>Precio real<input name="total" inputmode="decimal" required></label><label>Qué incluye<input name="servicios" placeholder="Ej. Cambio de asas"></label>
+      <label>Días de trabajo<input type="number" min="1" name="dias"></label><label>Vigencia (días)<input type="number" min="1" name="vigencia" value="7" required></label><button class="boton">Guardar cotización</button></form>` : ''}</section>`;
+}
+function ficha(id) {
+  const c = cliente(id);
+  if (!c) return '<div class="panel vacio">No existe. <a href="#/clientes">Ir a clientes</a></div>';
+  const ops = D.oportunidades.filter((o) => o.cliente_id === id).slice().reverse(), dup = dups(c);
+  const tareas = D.actividades.filter((a) => a.cliente_id === id && !a.hecha);
+  return `<a href="#/clientes" class="tenue">← Clientes</a><h1 class="separa">${esc(c.nombre)}</h1>
+    ${dup.length ? `<p class="alerta">Este teléfono también es de: ${dup.map((x) => `<a href="#/cliente/${x.id}">${esc(x.nombre)}</a>`).join(', ')}</p>` : ''}
+    <div class="columnas"><div>
+      <section class="panel"><h2>Datos</h2><form data-f="datos" data-c="${id}"><label>Nombre<input name="nombre" value="${esc(c.nombre)}" required></label><label>Teléfono<input name="telefono" value="${esc(c.telefono || '')}" inputmode="tel"></label>
+        <label>Etiquetas (con comas)<input name="etiquetas" value="${esc((c.etiquetas || []).join(', '))}"></label>
+        <label class="check"><input type="checkbox" name="avisos" ${c.permiso_avisos ? 'checked' : ''}> Aceptó recibir avisos de su pieza</label>
+        <label class="check"><input type="checkbox" name="promos" ${c.permiso_promos ? 'checked' : ''}> Aceptó recibir promociones</label>
+        <label class="check"><input type="checkbox" name="baja" ${c.baja ? 'checked' : ''}> Pidió la BAJA (no escribirle)</label><button class="boton primario">Guardar datos</button></form></section>
+      ${ops.map(oportunidad).join('')}
+      <section class="panel"><h2>Nuevo trato</h2><form data-f="trato" data-c="${id}"><label>Pieza<input name="pieza" required></label><label>Siguiente paso<input name="accion" value="Pedir fotos" required></label><label>Para cuándo<input type="date" name="fecha" value="${hoy(1)}" required></label><button class="boton">Crear trato</button></form></section>
+      ${piezasDe(id).map(tarjetaPieza).join('')}</div>
+    <div><section class="panel"><h2>Tareas</h2>${tareas.map((a) => `<div class="opcion"><span>${esc(a.texto)}<br><span class="tenue chica">${fecha(a.vence)}</span></span><button type="button" class="boton chico" data-hecha="${a.id}">Hecha</button></div>`).join('') || '<p class="tenue">Sin tareas.</p>'}
+        <form data-f="tarea" data-c="${id}"><label>Tarea<input name="texto" required></label><label>Para cuándo<input type="date" name="fecha" value="${hoy()}"></label><button class="boton">Agregar tarea</button></form></section>
+      <section class="panel"><h2>Notas internas</h2><p class="nota-interna" style="white-space:pre-wrap">${esc(c.notas || 'Sin notas.')}</p><form data-f="nota" data-c="${id}" class="escribir"><input name="texto" placeholder="Nota (el cliente no la ve)" required autocomplete="off"><button class="boton">Guardar</button></form></section></div></div>`;
+}
+function embudo() {
+  return `<h1>Embudo de ventas</h1><p class="tenue">Cada trato tiene su siguiente paso; en rojo, los atrasados.</p><div class="tablero separa">${ETAPAS.map(([k, t]) => {
+    const l = D.oportunidades.filter((o) => o.etapa === k && !o.motivo_perdido);
+    return `<section class="columna ${l.length ? '' : 'sin-piezas'}"><header>${t}<span class="cuenta">${l.length}</span></header>${l.map((o) => `<a class="tarjeta-lead" href="#/cliente/${o.cliente_id}"><b>${esc(cliente(o.cliente_id)?.nombre)}</b><div class="chica">${esc(o.pieza || '')}${o.total ? ' · ' + dinero(o.total) : ''}</div>
+      <div class="chica ${atrasada(o) ? 'atrasado' : 'tenue'}">${esc(o.siguiente_accion || '')} ${o.siguiente_fecha ? fecha(o.siguiente_fecha) : ''}</div></a>`).join('') || '<div class="vacia">—</div>'}</section>`;
+  }).join('')}</div>`;
+}
+
+// ---------- seguimiento del cliente (sin sesión) ----------
+async function seguimiento(codigo) {
+  $('#menu').innerHTML = '';
+  $('#volver').hidden = true;
+  $('#negocio').textContent = 'Tu pieza';
+  const d = /^[0-9a-f]{64}$/.test(codigo) ? await pedir('/rest/v1/rpc/seguimiento_publico', { metodo: 'POST', cuerpo: { p_codigo: codigo } }) : null;
+  app.innerHTML = d ? `<section class="portada"><div class="portada-cab"><div><div class="portada-saludo">Folio ${esc(d.folio)}</div><h1>${esc(d.estatus || 'Recibida')}</h1></div></div><p>${esc(d.pieza)}</p></section>
+    <section class="panel separa"><dl class="datos"><div><dt>Entrega estimada</dt><dd>${fecha(d.entrega_estimada)}</dd></div><div><dt>Saldo pendiente</dt><dd>${dinero(d.saldo)}</dd></div></dl></section>`
+    : '<div class="panel vacio">Este enlace ya no está disponible. Pide uno nuevo en el negocio.</div>';
+}
+
+// ---------- rutas ----------
+function pintar() {
+  const [, ruta = '', id] = location.hash.slice(1).split('/');
+  if (!D) {
+    app.innerHTML = '<div class="panel vacio">Tu usuario no tiene acceso al CRM. <a href="../nube/index.html">Ir al taller</a></div>';
+    $('#menu').innerHTML = '';
+    return;
+  }
+  $('#negocio').textContent = D.config.nombre_taller || 'CRM';
+  $('#menu').innerHTML = [['#/', '', 'Hoy'], ['#/clientes', 'clientes', 'Clientes'], ['#/embudo', 'embudo', 'Embudo']].map(([h, r, t]) => `<a href="${h}" class="${r === ruta || (ruta === 'cliente' && r === 'clientes') ? 'activo' : ''}">${t}</a>`).join('');
+  app.innerHTML = ruta === 'clientes' ? clientesVista() : ruta === 'cliente' ? ficha(id) : ruta === 'embudo' ? embudo() : hoyVista();
+}
+const sinSesion = () => { $('#menu').innerHTML = ''; app.innerHTML = '<div class="panel vacio">Entra primero en la app del taller con tu usuario. <a href="../nube/index.html">Iniciar sesión</a></div>'; };
+async function refrescar() {
+  if (location.hash.startsWith('#seg=')) return seguimiento(location.hash.slice(5));
+  try { await cargar(); pintar(); } catch (e) { if (e.status === 401) sinSesion(); else avisar(e.message, true); }
+}
+// Cada acción: guarda en el servidor, vuelve a leer y redibuja. Si el servidor dice que no, se avisa y no cambia nada.
+async function hacer(accion, listo, boton) {
+  if (boton) boton.disabled = true;
+  try { await accion(); await cargar(); pintar(); if (listo) avisar(listo); } catch (e) { if (e.status === 401) sinSesion(); else avisar(e.message, true); }
+  if (boton) boton.disabled = false;
+}
+const numero = (t) => Number(String(t || '').replace(/[$,\s]/g, ''));
+
+document.addEventListener('submit', (ev) => {
+  ev.preventDefault();
+  const f = ev.target, v = Object.fromEntries(new FormData(f)), b = f.querySelector('button'), { c, o, u } = f.dataset;
+  const tipo = f.dataset.f;
+  if (tipo === 'cliente') return hacer(async () => { const nuevo = await alta('clientes', { nombre: v.nombre.trim(), telefono: v.telefono.trim() || null, origen: v.origen }); location.hash = '#/cliente/' + nuevo.id; }, 'Cliente guardado.', b);
+  if (tipo === 'datos') {
+    const antes = cliente(c), permiso = (v.avisos && !antes.permiso_avisos) || (v.promos && !antes.permiso_promos);
+    return hacer(() => cambia('clientes', `id=eq.${c}`, { nombre: v.nombre.trim(), telefono: v.telefono.trim() || null, etiquetas: v.etiquetas.split(',').map((x) => x.trim()).filter(Boolean), permiso_avisos: !!v.avisos && !v.baja, permiso_promos: !!v.promos && !v.baja, baja: !!v.baja,
+      ...(permiso ? { permiso_en: new Date().toISOString(), permiso_texto: `Registrado por ${yo.nombre || ROLES[yo.rol]}` } : {}), ...(v.baja && !antes.baja ? { baja_en: new Date().toISOString() } : {}) }), 'Datos guardados.', b);
+  }
+  if (tipo === 'nota') return hacer(() => cambia('clientes', `id=eq.${c}`, { notas: [cliente(c).notas, `${fecha(hoy())} ${yo.nombre || ''}: ${v.texto.trim()}`].filter(Boolean).join('\n') }), 'Nota guardada.', b);
+  if (tipo === 'trato') return hacer(() => alta('oportunidades', { cliente_id: c, etapa: 'nuevo', pieza: v.pieza.trim(), siguiente_accion: v.accion.trim(), siguiente_fecha: v.fecha }), 'Trato creado.', b);
+  if (tipo === 'paso') {
+    if (!CERRADAS.includes(v.etapa) && !v.motivo.trim() && !v.fecha) return avisar('Pon para cuándo es el siguiente paso.', true);
+    if (['cotizado', 'aceptado', 'en_taller'].includes(v.etapa) && !(Number(D.oportunidades.find((x) => x.id === o)?.total) > 0)) return avisar('Primero guarda la cotización con su precio.', true);
+    return hacer(() => cambia('oportunidades', `id=eq.${o}`, { etapa: v.etapa, siguiente_accion: v.accion.trim() || null, siguiente_fecha: v.fecha || null, motivo_perdido: v.motivo.trim() || null }), 'Guardado.', b);
+  }
+  if (tipo === 'cotizar') {
+    const total = numero(v.total);
+    if (!(total > 0)) return avisar('Escribe el precio con números.', true);
+    return hacer(async () => {
+      await rest(`cotizaciones?oportunidad_id=eq.${o}&estado=eq.enviada`, { metodo: 'PATCH', cuerpo: { estado: 'reemplazada' } });
+      await alta('cotizaciones', { oportunidad_id: o, total, servicios: v.servicios.trim() ? [v.servicios.trim()] : [], dias_trabajo: Number(v.dias) || null, vigente_hasta: hoy(Number(v.vigencia) || 7) });
+      await cambia('oportunidades', `id=eq.${o}`, { etapa: 'cotizado', total, siguiente_accion: 'Confirmar si acepta la cotización', siguiente_fecha: hoy(2) });
+    }, 'Cotización guardada. Envíasela al cliente.', b);
+  }
+  if (tipo === 'pago') {
+    const monto = numero(v.monto);
+    if (!(monto > 0)) return avisar('Escribe la cantidad con números.', true);
+    if (monto > saldoDe(u) + 0.001) return avisar(`Es más que el saldo (${dinero(saldoDe(u))}).`, true);
+    if (!confirm(`¿Registrar un pago de ${dinero(monto)} (${v.forma})?`)) return;
+    return hacer(() => alta('pagos', { unidad_id: u, monto, forma: v.forma, referencia: v.referencia.trim() || null }), 'Pago registrado.', b);
+  }
+  if (tipo === 'tarea') return hacer(() => alta('actividades', { cliente_id: c, tipo: 'tarea', texto: v.texto.trim(), vence: v.fecha || null }), 'Tarea agregada.', b);
+});
+document.addEventListener('click', (ev) => {
+  const t = ev.target.closest('button');
+  if (!t) return;
+  const { hecha, enlace, apagar, copiar } = t.dataset;
+  if (hecha) return hacer(() => cambia('actividades', `id=eq.${hecha}`, { hecha: true }), 'Tarea hecha.', t);
+  if (enlace) return hacer(() => alta('enlaces_seguimiento', { unidad_id: enlace }), 'Enlace creado. Cópialo y envíaselo.', t);
+  if (apagar) return hacer(() => cambia('enlaces_seguimiento', `id=eq.${apagar}`, { revocado: true }), 'Enlace apagado.', t);
+  if (copiar) navigator.clipboard?.writeText(copiar).then(() => avisar('Enlace copiado.'), () => prompt('Copia el enlace:', copiar));
+});
+document.addEventListener('input', (ev) => { if (ev.target.id === 'buscar') { filtro = ev.target.value; $('#lista').innerHTML = listaClientes(); } });
+window.addEventListener('hashchange', () => { window.scrollTo(0, 0); if (location.hash.startsWith('#seg=') || !D) refrescar(); else pintar(); });
+// Se pone al día solo (cada 20 s), sin interrumpir a quien está escribiendo.
+const escribiendo = () => document.activeElement?.matches?.('input, textarea, select') || [...document.querySelectorAll('#app form')].some((f) => [...f.elements].some((e) => e.type === 'checkbox' ? e.checked !== e.defaultChecked : e.tagName === 'INPUT' && e.value !== e.defaultValue));
+setInterval(() => { if (!document.hidden && D && !location.hash.startsWith('#seg=') && !escribiendo()) refrescar(); }, 20_000);
+refrescar();
