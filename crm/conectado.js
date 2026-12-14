@@ -84,13 +84,14 @@ async function cargar() {
   if (!yo?.activo || !ROLES[yo.rol]) { D = null; return; }
   const t = (ruta) => rest(ruta);
   const vivas = 'borrado=eq.false';
-  const [clientes, unidades, cobros, estatus, oportunidades, cotizaciones, actividades, pagos, enlaces, config, historial] = await Promise.all([
+  const [clientes, unidades, cobros, estatus, oportunidades, cotizaciones, actividades, pagos, enlaces, config, historial, catalogo, mensajes] = await Promise.all([
     t(`clientes?select=*&${vivas}&order=nombre`), t(`unidades?select=id,folio,cliente_id,tipo,marca,modelo,estatus_id,fecha_promesa,trabajo&${vivas}`),
     t(`cobros?select=unidad_id,precio,anticipo,liquidado&${vivas}`), t('estatus?select=id,nombre,color,tipo'), t(`oportunidades?select=*&${vivas}&order=creado_en`),
     t(`cotizaciones?select=*&${vivas}&order=creado_en`), t(`actividades?select=*&${vivas}&order=vence`), t(`pagos?select=*&${vivas}&order=creado_en`),
-    t(`enlaces_seguimiento?select=*&${vivas}&order=creado_en`), t('config?select=clave,valor'), t(`historial?select=unidad_id,estatus_nombre,fecha,comentario,creado_en&${vivas}&order=creado_en`),
+    t(`enlaces_seguimiento?select=*&${vivas}&order=creado_en`), t('config?select=clave,valor'), t(`historial?select=unidad_id,estatus_nombre,fecha,comentario,creado_en&${vivas}&order=creado_en`), t(`catalogo?select=*&${vivas}&order=nombre`), t(`mensajes?select=*&${vivas}&order=creado_en.desc&limit=600`),
   ]);
-  D = { clientes, unidades, cobros, estatus, oportunidades, cotizaciones, actividades, pagos, enlaces, historial, config: Object.fromEntries(config.map((c) => [c.clave, c.valor])) };
+  mensajes.reverse(); // los 600 más recientes, en orden
+  D = { catalogo, mensajes, clientes, unidades, cobros, estatus, oportunidades, cotizaciones, actividades, pagos, enlaces, historial, config: Object.fromEntries(config.map((c) => [c.clave, c.valor])) };
 }
 
 // ---------- cuentas ----------
@@ -146,7 +147,7 @@ function hoyVista() {
       <section class="panel"><h2>Siguiente paso</h2>${frias.map((o) => opo(o, `${atrasada(o) ? 'Atrasado: ' : ''}${o.siguiente_accion || 'Dar seguimiento'} · ${fecha(o.siguiente_fecha)}`)).join('') || '<p class="tenue">Ningún trato pide atención hoy.</p>'}</section>
       <section class="panel"><h2>Cotizaciones vencidas</h2>${vencidas.map((q) => { const o = D.oportunidades.find((x) => x.id === q.oportunidad_id); return o ? opo(o, `${dinero(q.total)} · venció ${fecha(q.vigente_hasta)}`) : ''; }).join('') || '<p class="tenue">Ninguna.</p>'}</section>
       <section class="panel"><h2>Por cobrar</h2>${deben.slice(0, 6).map((c) => filaCliente(c)).join('') || '<p class="tenue">Sin saldos.</p>'}</section>
-    </div>${ajustesCamino()}`;
+    </div>`;
 }
 function listaClientes() {
   const q = filtro.trim().toLowerCase(), num = q.replace(/\D/g, '');
@@ -182,7 +183,8 @@ function oportunidad(o) {
       <label>Siguiente paso<input name="accion" value="${esc(o.siguiente_accion || '')}"></label><label>Para cuándo<input type="date" name="fecha" value="${esc(o.siguiente_fecha || '')}"></label>
       <label>Si no compró, motivo<input name="motivo" value="${esc(o.motivo_perdido || '')}"></label><button class="boton primario">Guardar</button></form>
     ${vende() && abierta(o) && !o.unidad_id ? `<form data-f="cotizar" data-o="${o.id}"><h3>Cotizar</h3><label>Precio real<input name="total" inputmode="decimal" required></label><label>Qué incluye<input name="servicios" placeholder="Ej. Cambio de asas"></label>
-      <label>Días de trabajo<input type="number" min="1" name="dias"></label><label>Vigencia (días)<input type="number" min="1" name="vigencia" value="7" required></label><button class="boton">Guardar cotización</button></form>` : ''}</section>`;
+      <label>Del catálogo<select name="catalogo"><option value="">—</option>${activos().map((s) => `<option value="${s.id}">${esc(s.nombre)} (desde ${dinero(s.desde)})</option>`).join('')}</select></label><p class="tenue chica desde-hint"></p>
+      <label>Días de trabajo<input type="number" min="1" name="dias"></label><label>Vigencia (días)<input type="number" min="1" name="vigencia" value="${vigenciaDias()}" required></label><button class="boton">Guardar cotización</button></form>` : ''}</section>`;
 }
 // Cotización aceptada + envío o recepción agendado = pieza «Por recibir» en el taller (la crea la base, una sola vez).
 function bloqueAgenda(o, cots) {
@@ -221,6 +223,7 @@ function ficha(id) {
     ${dup.length ? `<p class="alerta">Este teléfono también es de: ${dup.map((x) => `<a href="#/cliente/${x.id}">${esc(x.nombre)}</a>`).join(', ')}</p>` : ''}
     ${avisos.length ? `<section class="panel"><h2>Avisos por enviar (${avisos.length})</h2>${avisos.map((a) => renglonAviso(a, false)).join('')}</section>` : ''}
     <div class="columnas"><div>
+      ${conversacion(c)}
       <section class="panel"><h2>Datos</h2><form data-f="datos" data-c="${id}"><label>Nombre<input name="nombre" value="${esc(c.nombre)}" required></label><label>Teléfono<input name="telefono" value="${esc(c.telefono || '')}" inputmode="tel"></label>
         <label>Etiquetas (con comas)<input name="etiquetas" value="${esc((c.etiquetas || []).join(', '))}"></label>
         <label class="check"><input type="checkbox" name="avisos" ${c.permiso_avisos ? 'checked' : ''}> Aceptó recibir avisos de su pieza</label>
@@ -261,8 +264,9 @@ function pintar() {
     return;
   }
   $('#negocio').textContent = D.config.nombre_taller || 'CRM';
-  $('#menu').innerHTML = [['#/', '', 'Hoy'], ['#/clientes', 'clientes', 'Clientes'], ['#/embudo', 'embudo', 'Embudo']].map(([h, r, t]) => `<a href="${h}" class="${r === ruta || (ruta === 'cliente' && r === 'clientes') ? 'activo' : ''}">${t}</a>`).join('');
-  app.innerHTML = ruta === 'clientes' ? clientesVista() : ruta === 'cliente' ? ficha(id) : ruta === 'embudo' ? embudo() : hoyVista();
+  $('#menu').innerHTML = [['#/', '', 'Hoy'], ['#/bandeja', 'bandeja', 'Bandeja'], ['#/clientes', 'clientes', 'Clientes'], ['#/embudo', 'embudo', 'Embudo'], ['#/catalogo', 'catalogo', 'Catálogo'], ['#/reportes', 'reportes', 'Reportes'], ...(yo.rol === 'admin' ? [['#/ajustes', 'ajustes', 'Ajustes']] : [])].map(([h, r, t]) => `<a href="${h}" class="${r === ruta || (ruta === 'cliente' && r === 'clientes') ? 'activo' : ''}">${t}</a>`).join('');
+  app.innerHTML = ruta === 'clientes' ? clientesVista() : ruta === 'cliente' ? ficha(id) : ruta === 'embudo' ? embudo() : ruta === 'bandeja' ? bandeja() : ruta === 'catalogo' ? catalogoVista() : ruta === 'reportes' ? reportes() : ruta === 'ajustes' ? ajustesVista() : hoyVista();
+  const chat = $('.chat-real'); if (chat) chat.scrollTop = chat.scrollHeight;
 }
 const sinSesion = () => { $('#menu').innerHTML = ''; app.innerHTML = '<div class="panel vacio">Entra primero en la app del taller con tu usuario. <a href="../nube/index.html">Iniciar sesión</a></div>'; };
 async function refrescar() {
@@ -346,6 +350,6 @@ document.addEventListener('click', (ev) => {
 document.addEventListener('input', (ev) => { if (ev.target.id === 'buscar') { filtro = ev.target.value; $('#lista').innerHTML = listaClientes(); } });
 window.addEventListener('hashchange', () => { window.scrollTo(0, 0); if (location.hash.startsWith('#seg=') || !D) refrescar(); else pintar(); });
 // Se pone al día solo (cada 20 s), sin interrumpir a quien está escribiendo.
-const escribiendo = () => document.activeElement?.matches?.('input, textarea, select') || [...document.querySelectorAll('#app form')].some((f) => [...f.elements].some((e) => e.type === 'checkbox' ? e.checked !== e.defaultChecked : e.tagName === 'INPUT' && e.value !== e.defaultValue));
+const escribiendo = () => document.activeElement?.matches?.('input, textarea, select') || [...document.querySelectorAll('#app textarea')].some((e) => e.value !== e.defaultValue) || [...document.querySelectorAll('#app form')].some((f) => [...f.elements].some((e) => e.type === 'checkbox' ? e.checked !== e.defaultChecked : e.tagName === 'INPUT' && e.value !== e.defaultValue));
 setInterval(() => { if (!document.hidden && D && !location.hash.startsWith('#seg=') && !escribiendo()) refrescar(); }, 20_000);
-refrescar();
+window.addEventListener('DOMContentLoaded', refrescar); // cuando ya cargó diario.js
