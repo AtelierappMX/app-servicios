@@ -84,14 +84,16 @@ async function cargar() {
   if (!yo?.activo || !ROLES[yo.rol]) { D = null; return; }
   const t = (ruta) => rest(ruta);
   const vivas = 'borrado=eq.false';
-  const [clientes, unidades, cobros, estatus, oportunidades, cotizaciones, actividades, pagos, enlaces, config, historial, catalogo, mensajes, flujoFilas] = await Promise.all([
+  const [clientes, unidades, cobros, estatus, oportunidades, cotizaciones, actividades, pagos, enlaces, config, historial, catalogo, mensajes, flujoFilas, conocimiento, dudas, bitacora, iaUso] = await Promise.all([
     t(`clientes?select=*&${vivas}&order=nombre`), t(`unidades?select=id,folio,cliente_id,tipo,marca,modelo,estatus_id,fecha_promesa,trabajo&${vivas}`),
     t(`cobros?select=unidad_id,precio,anticipo,liquidado&${vivas}`), t('estatus?select=id,nombre,color,tipo'), t(`oportunidades?select=*&${vivas}&order=creado_en`),
     t(`cotizaciones?select=*&${vivas}&order=creado_en`), t(`actividades?select=*&${vivas}&order=vence`), t(`pagos?select=*&${vivas}&order=creado_en`),
     t(`enlaces_seguimiento?select=*&${vivas}&order=creado_en`), t('config?select=clave,valor'), t(`historial?select=unidad_id,estatus_nombre,fecha,comentario,creado_en&${vivas}&order=creado_en`), t(`catalogo?select=*&${vivas}&order=nombre`), t(`mensajes?select=*&${vivas}&order=creado_en.desc,orden.desc&limit=600`), t(`flujo_versiones?select=*&${vivas}&order=n`),
+    t(`crm_conocimiento?select=*&${vivas}&order=creado_en.desc`), t('crm_dudas?select=*&order=creado_en.desc&limit=200'), t('crm_agente_log?select=*&order=creado_en.desc&limit=200'),
+    t(`crm_ia_uso?select=cliente_id,costo_usd,aceptada,creado_en&creado_en=gte.${new Date().toISOString().slice(0, 7)}-01`),
   ]);
   mensajes.reverse(); // los 600 más recientes, en orden
-  D = { flujoFilas, catalogo, mensajes, clientes, unidades, cobros, estatus, oportunidades, cotizaciones, actividades, pagos, enlaces, historial, config: Object.fromEntries(config.map((c) => [c.clave, c.valor])) };
+  D = { conocimiento, dudas, bitacora, iaUso, flujoFilas, catalogo, mensajes, clientes, unidades, cobros, estatus, oportunidades, cotizaciones, actividades, pagos, enlaces, historial, config: Object.fromEntries(config.map((c) => [c.clave, c.valor])) };
   prepararMotor();
 }
 
@@ -265,8 +267,8 @@ function pintar() {
     return;
   }
   $('#negocio').textContent = D.config.nombre_taller || 'CRM';
-  $('#menu').innerHTML = [['#/', '', 'Hoy'], ['#/bandeja', 'bandeja', 'Bandeja'], ['#/clientes', 'clientes', 'Clientes'], ['#/embudo', 'embudo', 'Embudo'], ['#/catalogo', 'catalogo', 'Catálogo'], ['#/reportes', 'reportes', 'Reportes'], ...(yo.rol === 'admin' ? [['#/auto', 'auto', 'Diagrama'], ['#/ajustes', 'ajustes', 'Configuración']] : [])].map(([h, r, t]) => `<a href="${h}" class="${r === ruta || (ruta === 'cliente' && r === 'clientes') ? 'activo' : ''}">${t}</a>`).join('');
-  app.innerHTML = ruta === 'clientes' ? clientesVista() : ruta === 'cliente' ? ficha(id) : ruta === 'embudo' ? embudo() : ruta === 'bandeja' ? bandeja() : ruta === 'catalogo' ? catalogoVista() : ruta === 'reportes' ? reportes() : ruta === 'ajustes' ? ajustesVista() : ruta === 'auto' && yo.rol === 'admin' ? CRM.editor.vista() : hoyVista();
+  $('#menu').innerHTML = [['#/', '', 'Hoy'], ['#/resumen', 'resumen', 'Resumen'], ['#/buscar', 'buscar', 'Buscar'], ['#/bandeja', 'bandeja', 'Bandeja'], ['#/clientes', 'clientes', 'Clientes'], ['#/embudo', 'embudo', 'Embudo'], ['#/catalogo', 'catalogo', 'Catálogo'], ['#/reportes', 'reportes', 'Reportes'], ['#/conocimiento', 'conocimiento', 'Conocimiento'], ['#/bitacora', 'bitacora', 'Bitácora'], ...(yo.rol === 'admin' ? [['#/auto', 'auto', 'Diagrama'], ['#/ajustes', 'ajustes', 'Configuración']] : [])].map(([h, r, t]) => `<a href="${h}" class="${r === ruta || (ruta === 'cliente' && r === 'clientes') ? 'activo' : ''}">${t}</a>`).join('');
+  app.innerHTML = ruta === 'clientes' ? clientesVista() : ruta === 'cliente' ? ficha(id) : ruta === 'embudo' ? embudo() : ruta === 'bandeja' ? bandeja() : ruta === 'catalogo' ? catalogoVista() : ruta === 'reportes' ? reportes() : ruta === 'ajustes' ? ajustesVista() : ruta === 'auto' && yo.rol === 'admin' ? CRM.editor.vista() : ruta === 'resumen' ? resumenVista() : ruta === 'buscar' ? buscarVista() : ruta === 'bitacora' ? bitacoraVista() : ruta === 'conocimiento' ? conocimientoVista() : hoyVista();
   const chat = $('.chat-real'); if (chat) chat.scrollTop = chat.scrollHeight;
 }
 const sinSesion = () => { $('#menu').innerHTML = ''; app.innerHTML = '<div class="panel vacio">Entra primero en la app del taller con tu usuario. <a href="../nube/index.html">Iniciar sesión</a></div>'; };

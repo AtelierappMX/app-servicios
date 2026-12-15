@@ -75,16 +75,27 @@ globalThis.CRM = globalThis.CRM || {};
   }
 
   // Contestar un mensaje que acaba de llegar (ya está incluido en d.mensajes).
-  function contestar(d, texto) {
+  function contestar(d, texto, plan = { ruta: 'diagrama' }) {
     const m = mundo(d), { x } = m, id = d.cliente.id, c = x.clientes[0], antes = x.mensajes.length, cot = pendientes(x);
     if (/📷/.test(texto)) c.fotos += 1;
     c.tareaSeguimiento = false; c.recordatorios = []; // ya contestó: se reinicia la cuenta de recordatorios
     const sinDato = (/horario|a qu[eé] hora/i.test(texto) && !x.ajustes.horario.definido) ? 'Pregunta el horario y no está capturado'
       : (/env[ií]an|hacen env|paqueter|domicilio|otra ciudad|recogen/i.test(texto) && !x.ajustes.envios) ? 'Pregunta por envíos y no está capturado'
         : !x.catalogo.length && !CRM.reglas.esBaja(texto) ? 'El catálogo todavía no tiene precios' : '';
-    if (sinDato && !c.persona) CRM.motor.pasarAPersona(x, id, sinDato, 'Déjame confirmarlo con {especialista}.');
+    const atendia = !c.persona, pasar = (motivo) => CRM.motor.pasarAPersona(x, id, motivo, 'Déjame confirmarlo con {especialista}.');
+    let fuente = 'diagrama';
+    if (atendia && plan.ruta === 'humano') { pasar(plan.motivo); fuente = 'reglas'; }
+    else if (atendia && plan.respuesta) { CRM.motor.enviar(x, id, plan.respuesta); fuente = plan.ruta; }
+    else if (sinDato && atendia) { pasar(sinDato); fuente = 'reglas'; }
     else CRM.motor.contestar(x, id, texto);
-    return cambios(m, antes, cot);
+    const r = cambios(m, antes, cot), paso = atendia && c.persona, contesto = r.mensajes.some((q) => q.de === 'ia');
+    const motivo = paso ? (x.tareas.at(-1)?.texto || '').split('.')[0] : '';
+    r.log = atendia ? [{ fuente: paso && fuente === 'diagrama' ? 'reglas' : fuente, accion: paso ? 'Pasó a una persona' : contesto ? 'Contestó' : 'No contestó', detalle: paso ? `${motivo}. Preguntó: «${texto.slice(0, 160)}»` : `«${texto.slice(0, 80)}» → ${(r.mensajes.find((q) => q.de === 'ia')?.texto || '').slice(0, 160)}` }] : [];
+    // Lo que resolvió la IA o no se pudo contestar queda para que la especialista lo apruebe.
+    r.duda = !atendia || !CRM.ia.esDuda(texto) ? null
+      : fuente === 'gemini' ? { pregunta: texto, propuesta: plan.respuesta, motivo: 'La contestó la IA', origen: 'gemini' }
+        : paso ? { pregunta: texto, propuesta: plan.propuesta || null, motivo: plan.motivo || motivo, origen: 'sin_respuesta' } : null;
+    return r;
   }
 
   // Lo que toca con el paso del tiempo: recordatorios, cotizaciones vencidas y reactivación.
@@ -111,5 +122,13 @@ globalThis.CRM = globalThis.CRM || {};
   // Los recordatorios ya enviados no deben olvidar las reactivaciones hechas.
   const conReactivados = (cambio, cliente) => { cambio.cliente.agente.reactivados ||= cliente.agente?.reactivados || []; return cambio; };
 
-  CRM.puente = { ETAPAS, ajustes, catalogo, flujo, mundo, contestar: (d, texto) => conReactivados(contestar(d, texto), d.cliente), seguir };
+  // Qué camino toca antes de contestar: diagrama, conocimiento aprobado, Gemini o una persona.
+  function planear(d, texto) {
+    const { x } = mundo(d), c = x.clientes[0], e = c.flujo, nodo = e?.esperando && CRM.flujo.activo(x).nodos[e.nodo];
+    if (c.persona) return { ruta: 'diagrama', ajustes: x.ajustes };
+    const R = CRM.reglas;
+    return { ...CRM.ia.plan({ texto, ajustes: x.ajustes, conocimiento: d.conocimiento, esperaDato: nodo?.dato, semaforo: R.semaforo(texto, x.ajustes), servicio: x.catalogo.some((s) => new RegExp(s.claves, 'i').test(texto)), esBaja: R.esBaja(texto), esBot: R.preguntaSiEsBot(texto) }), ajustes: x.ajustes };
+  }
+
+  CRM.puente = { planear, ETAPAS, ajustes, catalogo, flujo, mundo, contestar: (d, texto, plan) => conReactivados(contestar(d, texto, plan), d.cliente), seguir };
 })();

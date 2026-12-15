@@ -1,0 +1,107 @@
+// Respaldo con Gemini: cuándo se puede usar, con qué fuentes y el filtro que revisa lo que contesta.
+// Primero van el diagrama y las reglas; luego el conocimiento aprobado; Gemini solo para dudas libres. Sin llaves aquí.
+'use strict';
+globalThis.CRM = globalThis.CRM || {};
+(() => {
+  const limpio = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+  const VACIAS = new Set('que como cual cuando cuanto donde para por con los las una uno unos unas del mis sus tienen hacen puedo puede pueden quiero saber hola buenas buenos dias favor ustedes tambien este esta eso pieza bolsa'.split(' '));
+  const palabras = (t) => [...new Set(limpio(t).match(/[a-z0-9ñ]{3,}/g) || [])].filter((p) => !VACIAS.has(p)).map((p) => p.replace(/(es|s)$/, ''));
+
+  const esDuda = (t) => /[?¿]/.test(t) || /^\s*(c[oó]mo|cu[aá]l|qu[eé]|hacen|tienen|puedo|se puede|d[oó]nde|cu[aá]ndo|cu[aá]nto|aceptan|trabajan|manejan|sirven)(\s|$)/i.test(t);
+  function tema(texto) {
+    const t = limpio(texto);
+    if (/garantia/.test(t)) return 'garantia';
+    if (/descuento|rebaja|promocion/.test(t)) return 'descuento';
+    if (/cuanto (se )?(tarda|demora)|tiempo|cuando (estaria|queda|esta lista)|dias (tarda|toma)/.test(t)) return 'tiempo';
+    if (/anticipo|deposito|adelanto|cuanto (se )?(deja|da) para/.test(t)) return 'anticipo';
+    if (/horario|a que hora|que dias/.test(t)) return 'horario';
+    if (/envio|envian|paqueter|domicilio|otra ciudad|recogen/.test(t)) return 'envio';
+    return null;
+  }
+
+  // Conocimiento aprobado: la entrada que más se parece (al menos dos palabras, o la única que tiene la duda).
+  function buscar(conocimiento, texto) {
+    const q = palabras(texto);
+    let mejor = null, puntos = 0;
+    for (const k of conocimiento) {
+      const p = palabras(k.pregunta), comunes = q.filter((x) => p.includes(x)).length;
+      const nota = comunes >= 2 || (comunes === 1 && q.length === 1) ? comunes / Math.max(q.length, p.length, 1) : 0;
+      if (nota > puntos) { mejor = k; puntos = nota; }
+    }
+    return puntos >= 0.34 ? mejor : null;
+  }
+
+  // Qué hacer con un mensaje ANTES de correr el diagrama.
+  // d = { texto, ajustes, conocimiento, esperaDato (dato que pide el diagrama), semaforo, esBaja, esBot }
+  function plan(d) {
+    const t = d.texto, asunto = tema(t);
+    if (d.esBaja || d.esBot || d.semaforo.pasar || !esDuda(t) || !palabras(t).length) return { ruta: 'diagrama' };
+    const k = buscar(d.conocimiento, t);
+    if (k) return { ruta: 'conocimiento', respuesta: k.respuesta };
+    if (asunto === 'garantia' || asunto === 'descuento') return { ruta: 'diagrama' };
+    if (asunto === 'tiempo') return { ruta: 'humano', motivo: 'Pregunta por tiempos: pendiente de confirmar' };
+    if (asunto === 'anticipo') {
+      const a = d.ajustes.anticipo;
+      if (a.tipo === 'porcentaje' && a.valor) return { ruta: 'conocimiento', respuesta: `El anticipo es del ${a.valor}%. {especialista} te confirma el monto.` };
+      return { ruta: 'humano', motivo: 'Pregunta por el anticipo: pendiente de confirmar' };
+    }
+    if (asunto === 'horario') return d.ajustes.horario.definido ? { ruta: 'diagrama' } : { ruta: 'humano', motivo: 'Pregunta el horario: pendiente de confirmar' };
+    if (asunto === 'envio') return d.ajustes.envios ? { ruta: 'diagrama' } : { ruta: 'humano', motivo: 'Pregunta por envíos: pendiente de confirmar' };
+    // El precio, el saldo y el estado de la pieza salen del catálogo y del sistema, nunca de la IA.
+    if (/precio|cu[aá]nto (cuesta|cobran|sale|es|debo|me falta)|costo|cotiz|saldo|c[oó]mo va|estatus|avance|ya (est[aá]|qued)|mi (bolsa|pieza)/i.test(t)) return { ruta: 'diagrama' };
+    // Si nombra un servicio del catálogo, el diagrama ya sabe qué hacer.
+    if (d.esperaDato === 'horario' || d.servicio) return { ruta: 'diagrama' };
+    return { ruta: 'gemini' };
+  }
+
+  function fuentes({ catalogo, conocimiento, ajustes }) {
+    const dias = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'], h = ajustes.horario;
+    const f = conocimiento.slice(0, 40).map((k, i) => ({ id: `K${i + 1}`, texto: `${k.pregunta} → ${k.respuesta}` }));
+    catalogo.forEach((s, i) => f.push({ id: `C${i + 1}`, texto: `Servicio «${s.nombre}»: desde $${Number(s.desde)}` }));
+    if (h.definido) f.push({ id: 'H', texto: `Atienden ${dias.filter((_, i) => h.dias.includes(i)).join(', ')}, de ${h.desde}:00 a ${h.hasta}:00` });
+    if (ajustes.envios) f.push({ id: 'E', texto: ajustes.envios === 'no' ? 'Las piezas solo se reciben en el local' : 'Reciben por paquetería y en el local' });
+    return f;
+  }
+
+  // Nada que no esté en las fuentes: ni cifras, ni fechas, ni promesas.
+  function validar(respuesta, lista) {
+    const r = String(respuesta || '').trim(), base = limpio(lista.map((x) => x.texto).join(' ')), t = limpio(r);
+    const no = (motivo) => ({ ok: false, motivo });
+    if (!r || r.length > 600) return no('Respuesta vacía o demasiado larga');
+    if (/descuento|rebaja|promocion|gratis|sin costo|garant|promet|te asegur|como nuev|ya esta list|en reparacion|en limpieza|entregad/.test(t)) return no('Promete algo que no puede prometer');
+    const cifras = (x) => (x.replace(/(\d),(\d{3})/g, '$1$2').match(/\d+/g) || []);
+    const conocidas = new Set(cifras(base));
+    if (cifras(t).some((n) => !conocidas.has(n))) return no('Dice una cifra que no está en las fuentes');
+    for (const m of t.replace(/(\d),(\d{3})/g, '$1$2').matchAll(/(\$\s*\d+|\d+\s*pesos)/g)) {
+      if (!/desde/.test(t.replace(/(\d),(\d{3})/g, '$1$2').slice(Math.max(0, m.index - 24), m.index))) return no('Da un precio sin «desde»');
+    }
+    const tiempos = t.match(/lunes|martes|miercoles|jueves|viernes|sabado|domingo|manana|\bhoy\b|semana|\bdias?\b|\bhoras?\b|\bmes(es)?\b|quincena/g) || [];
+    if (tiempos.some((p) => !base.includes(p))) return no('Habla de fechas o tiempos que no están en las fuentes');
+    return { ok: true, motivo: '' };
+  }
+
+  const costo = (entrada, salida, precios) => (entrada * precios.entrada + salida * precios.salida) / 1e6;
+
+  // Llamada a Gemini. Solo viaja la pregunta y las fuentes: nunca nombre ni teléfono del cliente.
+  async function pedir({ llave, modelo, pregunta, lista, especialista, ir = fetch }) {
+    const sistema = `Eres el asistente automático de un negocio. Contesta en español, breve y amable, SOLO con lo que dicen las FUENTES. No inventes precios, fechas, tiempos, estados, descuentos ni promesas. A quien atiende llámale «${especialista}». Si las fuentes no bastan, puede=false.\nResponde JSON: {"puede": boolean, "respuesta": string, "fuentes": [ids usados]}`;
+    const r = await ir(`https://generativelanguage.googleapis.com/v1beta/models/${modelo}:generateContent`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': llave }, signal: AbortSignal.timeout(12_000),
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: sistema }] },
+        contents: [{ role: 'user', parts: [{ text: `FUENTES:\n${lista.map((f) => `[${f.id}] ${f.texto}`).join('\n') || '(ninguna)'}\n\nPREGUNTA DEL CLIENTE:\n${String(pregunta).slice(0, 500)}` }] }],
+        generationConfig: { responseMimeType: 'application/json', maxOutputTokens: 2048, thinkingConfig: { thinkingLevel: 'LOW' } },
+      }),
+    });
+    if (!r.ok) throw new Error(`Gemini respondió ${r.status}`);
+    const j = await r.json(), u = j.usageMetadata || {};
+    const uso = { entrada: u.promptTokenCount || 0, salida: (u.candidatesTokenCount || 0) + (u.thoughtsTokenCount || 0) };
+    let x = null;
+    try { x = JSON.parse((j.candidates?.[0]?.content?.parts || []).map((p) => p.text || '').join('')); } catch { /* sin JSON: no sirve */ }
+    const ids = new Set(lista.map((f) => f.id));
+    const apoyada = !!x?.puede && Array.isArray(x.fuentes) && x.fuentes.length > 0 && x.fuentes.every((i) => ids.has(i));
+    return { puede: apoyada, respuesta: String(x?.respuesta || ''), uso };
+  }
+
+  CRM.ia = { esDuda, tema, buscar, plan, fuentes, validar, costo, pedir };
+})();

@@ -517,6 +517,11 @@ async function pintarUsuarios() {
     p.innerHTML = `<h2>Usuarios</h2><p class="alerta roja">No se pudo cargar: ${esc(err.message)}</p>`;
     return;
   }
+  // Quién tiene dos pasos: se lee de la base (la lista del servidor de cuentas no trae ese dato).
+  try {
+    const con = await rest('/rpc/crm_usuarios_dos_pasos', { method: 'POST', body: '{}' });
+    for (const u of lista) if (con.includes(u.id)) u.dos_pasos = true;
+  } catch { /* sin la función se muestra lo que diga el servidor */ }
   // Quien entra sin correo no puede tocar a otros administradores (el servidor también lo impide).
   const limitado = sinCorreo(yo);
   const opcionesRol = (actual) => Object.keys(ROL_TXT).filter((r) => !limitado || r !== 'admin' || actual === 'admin').map((r) => `<option value="${r}" ${r === actual ? 'selected' : ''}>${ROL_TXT[r]}</option>`).join('');
