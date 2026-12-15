@@ -5,7 +5,8 @@
 
 const R = CRM.reglas;
 const conf = (k, porDefecto = '') => D.config[k] ?? porDefecto;
-const especialista = () => conf('crm_especialista') || 'nuestra especialista';
+const especialista = () => conf('crm_especialista') || 'nuestra especialista en restauración';
+const CATEGORIAS = [['bolsas', 'Bolsas'], ['calzado', 'Calzado'], ['alta_gama', 'Alta gama'], ['otra', 'Otra']];
 const vigenciaDias = () => Number(conf('crm_vigencia_dias')) || 7;
 const anticipoConf = () => ({ tipo: conf('crm_anticipo_tipo'), valor: conf('crm_anticipo_valor') });
 const activos = () => D.catalogo.filter((s) => s.activo);
@@ -39,12 +40,15 @@ function bandeja() {
 
 function catalogoVista() {
   const admin = yo.rol === 'admin';
-  const fila = (s) => admin ? `<form data-f="servicio" data-id="${s.id}" class="panel separa"><label>Servicio<input name="nombre" value="${esc(s.nombre)}" required></label><label>Precio «desde»<input name="desde" inputmode="decimal" value="${Number(s.desde)}" required></label>
+  const cat = (s) => `<label>Categoría<select name="categoria">${CATEGORIAS.map(([k, n]) => `<option value="${k}" ${(s?.categoria || 'bolsas') === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label>`;
+  const fila = (s) => admin ? `<form data-f="servicio" data-id="${s.id}" class="panel separa"><label>Servicio<input name="nombre" value="${esc(s.nombre)}" required></label>${cat(s)}<label>Precio «desde»<input name="desde" inputmode="decimal" value="${Number(s.desde)}" required></label>
       <label>También se dice (con comas)<input name="sinonimos" value="${esc(s.sinonimos.join(', '))}"></label><label class="check"><input type="checkbox" name="activo" ${s.activo ? 'checked' : ''}> Activo</label><button class="boton">Guardar</button></form>`
     : `<div class="opcion"><span><b>${esc(s.nombre)}</b></span><span>desde ${dinero(s.desde)}</span></div>`;
-  return `<h1>Catálogo</h1><p class="tenue">Escribe tus servicios y precios: con esto contesta el asistente, siempre como precio «desde». El precio real lo pone una persona al cotizar. «También se dice» son las palabras con las que el cliente lo pide.</p>
-    ${admin ? D.catalogo.map(fila).join('') : `<section class="panel">${activos().map(fila).join('')}</section>`}
-    ${admin ? '<form data-f="servicio" class="panel separa"><h2>Servicio nuevo</h2><label>Servicio<input name="nombre" required></label><label>Precio «desde»<input name="desde" inputmode="decimal" required></label><label>También se dice (con comas)<input name="sinonimos"></label><button class="boton primario">Agregar</button></form>' : ''}`;
+  const lista = admin ? D.catalogo : activos();
+  const grupos = CATEGORIAS.map(([k, n]) => [n, lista.filter((s) => (s.categoria || 'otra') === k)]).filter(([, l]) => l.length);
+  return `<h1>Catálogo</h1><p class="tenue">Escribe tus servicios y precios: con esto contesta el asistente, siempre como precio «desde». El precio real lo pone una persona al cotizar. «También se dice» son las palabras con las que el cliente lo pide. El catálogo vive aquí y sirve para todos los canales.</p>
+    ${grupos.map(([n, l]) => `<h2 class="separa">${n} (${l.length})</h2>${admin ? l.map(fila).join('') : `<section class="panel">${l.map(fila).join('')}</section>`}`).join('') || '<p class="tenue">Todavía no hay servicios.</p>'}
+    ${admin ? `<form data-f="servicio" class="panel separa"><h2>Servicio nuevo</h2><label>Servicio<input name="nombre" required></label>${cat()}<label>Precio «desde»<input name="desde" inputmode="decimal" required></label><label>También se dice (con comas)<input name="sinonimos"></label><button class="boton primario">Agregar</button></form>` : ''}`;
 }
 
 async function estadoWhatsApp() {
@@ -111,7 +115,7 @@ document.addEventListener('submit', (ev) => {
   if (tipo === 'nota-chat') return hacer(() => alta('mensajes', { cliente_id: c, de: 'nota', canal: 'simulado', texto: v.texto.trim() }), 'Nota guardada.', b);
   if (tipo === 'entrante') return hacer(() => funcionAgente({ accion: 'entrante', cliente_id: c, texto: v.texto.trim() }).then(() => f.reset()), 'Mensaje de prueba recibido.', b);
   if (tipo === 'servicio') {
-    const fila = { nombre: v.nombre.trim(), desde: numero(v.desde), sinonimos: v.sinonimos.split(',').map((x) => x.trim().toLowerCase()).filter(Boolean) };
+    const fila = { nombre: v.nombre.trim(), desde: numero(v.desde), sinonimos: v.sinonimos.split(',').map((x) => x.trim().toLowerCase()).filter(Boolean), categoria: v.categoria || 'otra' };
     if (!(fila.desde > 0)) return avisar('Escribe el precio con números.', true);
     return hacer(() => (f.dataset.id ? cambia('catalogo', `id=eq.${f.dataset.id}`, { ...fila, activo: !!v.activo }) : alta('catalogo', fila)), 'Catálogo guardado.', b);
   }
@@ -127,6 +131,14 @@ document.addEventListener('submit', (ev) => {
   }
 });
 document.addEventListener('click', (ev) => {
+  const env = ev.target.closest('[data-enviada]');
+  if (env) {
+    const op = D.oportunidades.filter((o) => o.unidad_id === env.dataset.enviada).at(-1);
+    if (!op) return avisar('Esta pieza no viene del CRM: no hay a quién avisar desde aquí.', true);
+    const quitar = !!env.dataset.quitar;
+    if (!confirm(quitar ? '¿Quitar la marca de enviada?' : '¿Marcar esta pieza como enviada de regreso? Se avisará a la clienta.')) return;
+    return hacer(() => cambia('oportunidades', `id=eq.${op.id}`, { enviada_en: quitar ? null : new Date().toISOString() }), quitar ? 'Listo.' : 'Marcada como enviada. El aviso sale en unos minutos.');
+  }
   const id = ev.target.closest('[data-atiende]')?.dataset.atiende;
   if (id) hacer(() => cambia('clientes', `id=eq.${id}`, { con_persona: !cliente(id).con_persona }), 'Listo.');
 });

@@ -14,7 +14,7 @@ globalThis.CRM = globalThis.CRM || {};
     [/muy caro|car[ií]simo|me l[oa] dejas?|menos precio|mejor precio|otro lado.*barat|negoci/i, 'Negociación de precio'],
   ];
   const AMARILLO = [
-    [/hablar con|una persona|asesor|humano|con (la |el |una |un )?(especialista|encargad)/i, 'Pide hablar con una persona'],
+    [/hablar con|una persona|alguien|asesor|humano|llamada|llamar(me|nos)?\b|me (pueden )?marcar|con (la |el |una |un )?(especialista|encargad)/i, 'Pide hablar con una persona'],
     [/descuento|rebaja|promoci[oó]n/i, 'Pide descuento'],
     [/garant[ií]a/i, 'Garantía'],
     [/reembols|devolu|regres(a|en) mi dinero/i, 'Reembolso o devolución'],
@@ -54,7 +54,27 @@ globalThis.CRM = globalThis.CRM || {};
   const conEspecialista = (texto, nombre) => String(texto).replace(/(^|[.!?¡¿]\s*)?\{especialista\}/g, (_, inicio) => (inicio === undefined ? nombre : inicio + nombre.charAt(0).toUpperCase() + nombre.slice(1)));
   // Palabras de «También se dice» → la forma de buscarlas: al inicio de palabra, en singular o plural.
   const clavesDe = (palabras) => '(?<![a-záéíóúñ])(' + palabras.map((w) => w.trim().toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).filter(Boolean).join('|') + ')(s|es)?(?![a-záéíóúñ])';
-  const frasePrecio = (s) => `${s.nombre} desde ${pesos(s.desde)}. El precio real lo confirma {especialista} al revisar tu pieza.`;
+  const frasePrecio = (s) => `${s.nombre} desde ${pesos(s.desde)}. El precio final lo confirmará {especialista} tras la valoración de su pieza.`;
+
+  // ---------- nombre, saludo y horario (para hablarle a la clienta con respeto) ----------
+  const sinAcentos = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const GENERICOS = new Set('cliente whatsapp usuario user mama papa amor cel celular telefono hola nombre prueba test na sin desconocido nena nene bebe gordo gorda corazon tia tio senora senor sr sra lic dr dra phone iphone android mi movil'.split(' '));
+  // ¿Se ve un nombre de verdad? Sin números, emojis ni símbolos, y que no sea un apodo o una palabra genérica.
+  function nombreClaro(nombre) {
+    const t = String(nombre || '').trim();
+    if (t.length < 2 || t.length > 60 || !/^\p{L}[\p{L} .'’-]*$/u.test(t)) return false;
+    const p = sinAcentos(t).split(/\s+/).filter(Boolean);
+    return !(p.some((w) => GENERICOS.has(w.replace(/[.'’-]/g, ''))) || /^(.)\1+$/.test(p[0]) || p[0].replace(/\W/g, '').length < 2);
+  }
+  const mayus = (w) => (w === w.toLowerCase() || w === w.toUpperCase() ? w.charAt(0).toUpperCase() + w.slice(1).toLowerCase() : w);
+  const primerNombre = (n) => mayus(String(n || '').trim().split(/\s+/)[0] || '');
+  const saludoHora = (ms) => { const h = new Date(ms).getHours(); return h >= 5 && h < 12 ? 'Buenos días' : h >= 12 && h < 19 ? 'Buenas tardes' : 'Buenas noches'; };
+  const NOMBRES_DIA = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+  function horarioTexto(h) {
+    const dias = [...h.dias].sort((a, b) => a - b), seguidos = dias.every((d, i) => i === 0 || d === dias[i - 1] + 1);
+    const lista = dias.length > 2 && seguidos ? `de ${NOMBRES_DIA[dias[0]]} a ${NOMBRES_DIA[dias.at(-1)]}` : dias.map((d) => NOMBRES_DIA[d]).join(dias.length > 2 ? ', ' : ' y ').replace(/, ([^,]+)$/, ' y $1');
+    return `${lista}, de ${h.desde}:00 a ${h.hasta}:00`;
+  }
 
   // ---------- reglas de Meta: qué se puede mandar y cómo ----------
   // categoria: 'respuesta' | 'utilidad' (aviso de algo en curso) | 'recordatorio' | 'mercadotecnia'
@@ -112,5 +132,5 @@ globalThis.CRM = globalThis.CRM || {};
     return Math.round(conf.tipo === 'porcentaje' ? total * Math.min(v, 100) / 100 : Math.min(v, total));
   }
 
-  CRM.reglas = { VENTANA, MAX_RECORDATORIOS, pesos, semaforo, esBaja, preguntaSiEsBot, revisarMensajeIA, conEspecialista, clavesDe, frasePrecio, politica, momentoRecordatorio, siguienteSeguimiento, calidad, anticipoDe };
+  CRM.reglas = { nombreClaro, primerNombre, saludoHora, horarioTexto, sinAcentos, VENTANA, MAX_RECORDATORIOS, pesos, semaforo, esBaja, preguntaSiEsBot, revisarMensajeIA, conEspecialista, clavesDe, frasePrecio, politica, momentoRecordatorio, siguienteSeguimiento, calidad, anticipoDe };
 })();

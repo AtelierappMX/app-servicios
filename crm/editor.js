@@ -16,7 +16,7 @@ globalThis.CRM = globalThis.CRM || {};
     accion: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 3L5 14h6l-1 7 8-11h-6z"/></svg>',
     espera: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg>',
   };
-  const ENTRADAS = [['inicio', 'Cuando llega un mensaje'], ['aceptar', 'Cuando aceptan la cotización'], ['entregar', 'Cuando se entrega la pieza']];
+  const ENTRADAS = [['inicio', 'Cuando llega un mensaje'], ['aceptar', 'Cuando aceptan la cotización'], ['estado', 'Cuando cambia el estado o se envía'], ['entregar', 'Cuando se entrega la pieza']];
   const ANCHO = 260, ALTO = 112, HUECO = 70, FILA = 196;
   let S = null, canal = 'WhatsApp', pestana = 'diagrama', errores = [];
   let flujoVisto = 'inicio', elegido = null, nuevoEn = null, vista3 = null, lugares = {}, gesto = null;
@@ -171,7 +171,7 @@ globalThis.CRM = globalThis.CRM || {};
     const caja = q('.lienzo');
     if (!Object.keys(lugares).length) return;
     const { x0, y0, w, h } = medidas(), z = Math.min(1, Math.max(0.5, Math.min((caja.clientWidth - 40) / w, (caja.clientHeight - 60) / h)));
-    vista3 = { z, x: (caja.clientWidth - w * z) / 2 - x0 * z, y: 96 - y0 * z };
+    vista3 = { z, x: (caja.clientWidth - w * z) / 2 - x0 * z, y: 124 - y0 * z };
     mover();
   }
   // Al abrir: el recorrido a lo ancho (sin cortarlo si cabe) y el primer paso arriba.
@@ -179,7 +179,7 @@ globalThis.CRM = globalThis.CRM || {};
     const caja = q('.lienzo'), { x0, y0, w } = medidas(), z = Math.min(0.9, Math.max(caja.clientWidth < 700 ? 0.6 : 0.65, (caja.clientWidth - 40) / w));
     const primero = lugares[borrador().entradas[flujoVisto]] || { x: x0 };
     const cabe = w * z <= caja.clientWidth - 24;
-    vista3 = { z, x: cabe ? (caja.clientWidth - w * z) / 2 - x0 * z : caja.clientWidth / 2 - (primero.x + ANCHO / 2) * z, y: 96 - y0 * z };
+    vista3 = { z, x: cabe ? (caja.clientWidth - w * z) / 2 - x0 * z : caja.clientWidth / 2 - (primero.x + ANCHO / 2) * z, y: 124 - y0 * z };
     mover();
   }
   // Si al abrir el panel la cajita elegida quedó tapada, el lienzo se recorre para mostrarla.
@@ -204,7 +204,7 @@ globalThis.CRM = globalThis.CRM || {};
     const x = borrador().nodos[id];
     const sel = (campo, etiquetaCampo, valor) => `<label>${etiquetaCampo}<select data-campo="${campo}">${opcionesNodo(valor)}</select></label>`;
     const texto = `<label>Texto<textarea data-campo="texto" rows="5">${esc(x.texto)}</textarea></label><div class="sugerencias">${F().VARIABLES.map((k) => `<button type="button" class="chip" data-f="variable" data-v="${k}">${k}</button>`).join('')}</div>`;
-    const opcion = (o, i) => `<fieldset><legend>Opción ${i + 1}</legend><label>Nombre<input data-op="${i}" data-k="t" value="${esc(o.t)}"></label><label>Otras palabras que la eligen (con comas)<input data-op="${i}" data-k="mas" placeholder="ej. me interesa, adelante"></label><label>Lleva a<select data-op="${i}" data-k="sig">${opcionesNodo(o.sig)}</select></label></fieldset>`;
+    const opcion = (o, i) => `<fieldset><legend>Opción ${i + 1}</legend><label>Nombre<input data-op="${i}" data-k="t" value="${esc(o.t)}"></label><label>Otras palabras que cuentan (con comas)<input data-op="${i}" data-k="mas" value="${esc(/[\\^$|()[\]?*+]/.test(o.claves || '') ? '' : o.claves || '')}" placeholder="ej. sí, claro, adelante"></label><label>Lleva a<select data-op="${i}" data-k="sig">${opcionesNodo(o.sig)}</select></label></fieldset>`;
     let cuerpo;
     if (x.tipo === 'mensaje') cuerpo = texto + sel('sig', 'Después sigue', x.sig);
     else if (x.tipo === 'pregunta') {
@@ -212,7 +212,9 @@ globalThis.CRM = globalThis.CRM || {};
         + (x.dato === 'opcion' ? x.opciones.map(opcion).join('') + '<button type="button" class="boton chico" data-f="opcion">Agregar opción</button>' : sel('sig', 'Al contestar sigue', x.sig))
         + `<label>Si no contesta: recordatorio (dentro de 24 h)<textarea data-campo="recordatorio" rows="2">${esc(borrador().nodos[x.recordatorio]?.texto || '')}</textarea></label><label>Si no contesta: plantilla (a los 3 días, solo WhatsApp)<textarea data-campo="plantilla" rows="2">${esc(borrador().nodos[x.plantilla]?.texto || '')}</textarea></label><p class="tenue chica">Cuándo salen y cuántos son lo deciden las reglas; aquí solo cambia el texto.</p>`;
     } else if (x.tipo === 'condicion') cuerpo = `<label>Condición<select data-campo="que">${lista(F().CONDICIONES, x.que)}</select></label>${sel('si', 'Si es que sí', x.si)}${sel('no', 'Si es que no', x.no)}`;
-    else if (x.tipo === 'accion') cuerpo = `<label>Acción<select data-campo="que">${lista(F().ACCIONES, x.que)}</select></label>${sel('sig', 'Después sigue', x.sig)}`;
+    else if (x.tipo === 'accion') cuerpo = `<label>Acción<select data-campo="que">${lista(F().ACCIONES, x.que)}</select></label>${sel('sig', 'Después sigue', x.sig)}
+      <fieldset><legend>Solo para «Programar seguimiento»</legend><label>Horas hasta el recordatorio (de 1 a 23)<input type="number" min="1" max="23" data-campo="horas" value="${x.horas || 20}"></label>
+      <label>Texto del recordatorio<textarea data-campo="texto" rows="3">${esc(x.texto || '')}</textarea></label><p class="tenue chica">Sale dentro de la ventana de 24 horas de WhatsApp. Máximo dos recordatorios por conversación; BAJA lo detiene.</p></fieldset>`;
     else cuerpo = `<label>Horas de espera<input type="number" min="1" data-campo="horas" value="${x.horas}"></label>${sel('sig', 'Después sigue', x.sig)}`;
     return `${cabeza(`${ICONO[x.tipo]} ${F().TIPOS[x.tipo]}`)}<div class="cuerpo" data-editando="${id}">${cuerpo}</div>
       <footer><button type="button" class="boton peligro" data-f="eliminar">Eliminar</button><button type="button" class="boton primario" data-f="guardar">Guardar en el borrador</button></footer>`;
@@ -256,6 +258,7 @@ globalThis.CRM = globalThis.CRM || {};
       <div class="estudio-cuerpo ${lado ? 'con-panel' : ''}">
         <div class="lienzo" aria-label="Diagrama. Arrastra para moverte, usa la rueda para acercar.">
           <div class="mundo"><svg class="lineas" width="1" height="1"></svg>${cajas()}<div class="puntos"></div></div>
+          <div class="reglas-globales" title="Estas reglas se aplican en cualquier punto del diagrama y no se pueden saltar.">Siempre activo: BAJA detiene todo · pedir a una persona la pasa a {especialista} · enojo, garantía, descuento o pieza fuera de catálogo también</div>
           <div class="cual-flujo">${ENTRADAS.map(([k, t]) => `<button type="button" class="${flujoVisto === k ? 'activo' : ''}" data-f="flujo" data-v="${k}">${t}</button>`).join('')}</div>
           <div class="controles">
             <button type="button" data-f="menos" aria-label="Alejar">−</button><span class="zoom-n">100%</span><button type="button" data-f="acercar" aria-label="Acercar">+</button>
@@ -277,7 +280,7 @@ globalThis.CRM = globalThis.CRM || {};
         // Cambiar el texto crea una cajita propia: otras preguntas que compartían la anterior no cambian.
         if (!val.trim()) x[k] = null;
         else if (n[x[k]]?.texto !== val) { const id = nuevoId(); n[id] = { id, tipo: 'mensaje', texto: val, sig: null }; x[k] = id; }
-      } else if (k === 'horas') x.horas = Math.max(1, Number(val) || 1);
+      } else if (k === 'horas') x.horas = x.tipo === 'accion' ? Math.min(23, Math.max(1, Number(val) || 20)) : Math.max(1, Number(val) || 1);
       else if (['sig', 'si', 'no'].includes(k)) x[k] = val || null;
       else x[k] = val;
     }
@@ -286,8 +289,9 @@ globalThis.CRM = globalThis.CRM || {};
       if (k === 'sig') o.sig = el.value || null;
       else if (k === 't') o.t = el.value.trim() || o.t;
       else {
-        const mas = el.value.split(',').map((w) => w.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).filter(Boolean);
-        if (mas.length) o.claves = [o.claves, ...mas].filter(Boolean).join('|');
+        // Palabras con comas (se comparan sin acentos y como palabras completas). Un valor antiguo con símbolos solo se reemplaza si se escribe algo.
+        const mas = el.value.split(',').map((w) => w.trim()).filter(Boolean).join(', ');
+        if (mas || !/[\\^$|()[\]?*+]/.test(o.claves || '')) o.claves = mas;
       }
     }
     if (x.tipo === 'pregunta') x.opciones ||= [];

@@ -23,9 +23,12 @@ globalThis.CRM = globalThis.CRM || {};
   function buscar(conocimiento, texto) {
     const q = palabras(texto);
     let mejor = null, puntos = 0;
+    const t = limpio(texto);
     for (const k of conocimiento) {
+      // Una palabra clave que la clienta usa basta; si no, se comparan las palabras de la pregunta.
+      const clave = (k.palabras || []).map(limpio).some((w) => w && new RegExp(`(?<![a-z0-9ñ])${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![a-z0-9ñ])`).test(t));
       const p = palabras(k.pregunta), comunes = q.filter((x) => p.includes(x)).length;
-      const nota = comunes >= 2 || (comunes === 1 && q.length === 1) ? comunes / Math.max(q.length, p.length, 1) : 0;
+      const nota = clave ? 1 : comunes >= 2 || (comunes === 1 && q.length === 1) ? comunes / Math.max(q.length, p.length, 1) : 0;
       if (nota > puntos) { mejor = k; puntos = nota; }
     }
     return puntos >= 0.34 ? mejor : null;
@@ -42,13 +45,13 @@ globalThis.CRM = globalThis.CRM || {};
     if (asunto === 'tiempo') return { ruta: 'humano', motivo: 'Pregunta por tiempos: pendiente de confirmar' };
     if (asunto === 'anticipo') {
       const a = d.ajustes.anticipo;
-      if (a.tipo === 'porcentaje' && a.valor) return { ruta: 'conocimiento', respuesta: `El anticipo es del ${a.valor}%. {especialista} te confirma el monto.` };
+      if (a.tipo === 'porcentaje' && a.valor) return { ruta: 'conocimiento', respuesta: `El anticipo es del ${a.valor}%. {especialista} le confirmará el monto.` };
       return { ruta: 'humano', motivo: 'Pregunta por el anticipo: pendiente de confirmar' };
     }
     if (asunto === 'horario') return d.ajustes.horario.definido ? { ruta: 'diagrama' } : { ruta: 'humano', motivo: 'Pregunta el horario: pendiente de confirmar' };
     if (asunto === 'envio') return d.ajustes.envios ? { ruta: 'diagrama' } : { ruta: 'humano', motivo: 'Pregunta por envíos: pendiente de confirmar' };
     // El precio, el saldo y el estado de la pieza salen del catálogo y del sistema, nunca de la IA.
-    if (/precio|cu[aá]nto (cuesta|cobran|sale|es|debo|me falta)|costo|cotiz|saldo|c[oó]mo va|estatus|avance|ya (est[aá]|qued)|mi (bolsa|pieza)/i.test(t)) return { ruta: 'diagrama' };
+    if (/precio|cu[aá]nto (cuesta|cobran|sale|es|debo|me falta)|costo|cotiz|saldo|c[oó]mo va|estatus|estado de|folio|avance|ya (est[aá]|qued)|mi (bolsa|pieza)/i.test(t)) return { ruta: 'diagrama' };
     // Si nombra un servicio del catálogo, el diagrama ya sabe qué hacer.
     if (d.esperaDato === 'horario' || d.servicio) return { ruta: 'diagrama' };
     return { ruta: 'gemini' };
@@ -84,7 +87,7 @@ globalThis.CRM = globalThis.CRM || {};
 
   // Llamada a Gemini. Solo viaja la pregunta y las fuentes: nunca nombre ni teléfono del cliente.
   async function pedir({ llave, modelo, pregunta, lista, especialista, ir = fetch }) {
-    const sistema = `Eres el asistente automático de un negocio. Contesta en español, breve y amable, SOLO con lo que dicen las FUENTES. No inventes precios, fechas, tiempos, estados, descuentos ni promesas. A quien atiende llámale «${especialista}». Si las fuentes no bastan, puede=false.\nResponde JSON: {"puede": boolean, "respuesta": string, "fuentes": [ids usados]}`;
+    const sistema = `Eres el asistente automático de un negocio. Contesta en español, con trato de usted, de forma breve, cálida y respetuosa, como lo haría un atelier de lujo: sin emojis, sin diminutivos y sin tono casual. Usa SOLO lo que dicen las FUENTES. No inventes precios, fechas, tiempos, estados, descuentos ni promesas. A quien atiende llámale «${especialista}». Si las fuentes no bastan, puede=false.\nResponde JSON: {"puede": boolean, "respuesta": string, "fuentes": [ids usados]}`;
     const r = await ir(`https://generativelanguage.googleapis.com/v1beta/models/${modelo}:generateContent`, {
       method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': llave }, signal: AbortSignal.timeout(12_000),
       body: JSON.stringify({
@@ -103,5 +106,16 @@ globalThis.CRM = globalThis.CRM || {};
     return { puede: apoyada, respuesta: String(x?.respuesta || ''), uso };
   }
 
-  CRM.ia = { esDuda, tema, buscar, plan, fuentes, validar, costo, pedir };
+  // Avisos para quien escribe una respuesta de conocimiento: lo que el asistente nunca debe prometer.
+  function avisosConocimiento(respuesta) {
+    const t = String(respuesta || ''), avisos = [];
+    if (/\$\s?\d|\d[\d,.]*\s?(pesos|mxn|usd|dólares)/i.test(t)) avisos.push('trae un precio exacto (solo va el «desde» del catálogo)');
+    if (/\b\d+\s*(a\s*\d+\s*)?(d[ií]as?|semanas?|meses?|horas?)\b|\bhoy\b|ma[nñ]ana|inmediat|al instante|el mismo d[ií]a|en el d[ií]a/i.test(t)) avisos.push('promete un tiempo');
+    if (/garant/i.test(t)) avisos.push('habla de garantía');
+    if (/como nuev|queda(r[aá]n?)? (perfect|impecabl|id[eé]ntic)|100\s?%|sin (rastro|huella)|desaparec|por completo|aseguramos|resultado garantizado/i.test(t)) avisos.push('promete un resultado');
+    if (/descuento|promoci[oó]n|rebaja|gratis|sin costo/i.test(t)) avisos.push('ofrece un descuento o algo gratis');
+    return avisos;
+  }
+
+  CRM.ia = { avisosConocimiento, esDuda, tema, buscar, plan, fuentes, validar, costo, pedir };
 })();

@@ -19,11 +19,11 @@ globalThis.CRM = globalThis.CRM || {};
     recordatorio_horas: 16, plantilla_dias: 3, vigencia_dias: 7, reactivacion_dias: [30, 90],
     artesanas: ['Lucía', 'Carmen'],
     plantillas: {
-      cot_recordatorio: '{nombre}, ¿pudiste revisar tu cotización? Si tienes dudas, {especialista} te ayuda.',
-      cot_plantilla: 'Hola {nombre}, tu cotización sigue pendiente. ¿Quieres que continuemos? Responde BAJA para no recibir más.',
-      reactivacion: 'Hola {nombre}, hace {dias} días te entregamos tu {pieza}. ¿Le damos una hidratación? Responde BAJA para no recibir más.',
+      cot_recordatorio: '{nombre}, ¿tuvo oportunidad de revisar su cotización? Si tiene alguna duda, {especialista} con gusto le atenderá.',
+      cot_plantilla: 'Buenas tardes, {nombre}. Su cotización sigue vigente. ¿Desea que continuemos? Responda BAJA si prefiere no recibir más mensajes.',
+      reactivacion: 'Buenas tardes, {nombre}. Han pasado {dias} días desde la entrega de su {pieza}. Si desea una revisión de cuidado, con gusto le atendemos. Responda BAJA si prefiere no recibir más mensajes.',
     },
-    especialista: 'nuestra especialista',
+    especialista: 'nuestra especialista en restauración',
     marcas_alto_valor: ['Hermès', 'Hermes', 'Birkin', 'Kelly'],
     fuera_de_catalogo: ['forro', 'zapato', 'chamarra', 'ropa', 'cinturón', 'grabado', 'iniciales', 'cambiar de color'],
   };
