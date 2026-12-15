@@ -113,13 +113,14 @@ fieldset { min-width: 0; }
 /* Automatización a pantalla completa: lienzo, cajitas y panel, con los colores de la app. */
 .estudio { position: fixed; inset: 0; z-index: 100; display: flex; flex-direction: column; background: var(--fondo, #f6f2ea); }
 .estudio-barra { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem .8rem; background: var(--marca); color: #fff; padding: calc(.55rem + env(safe-area-inset-top)) .9rem .55rem; }
-.estudio-barra .titulo { font-size: 1.05rem; letter-spacing: .04em; }
+.estudio-barra .titulo { font-size: 1.05rem; margin: 0; color: inherit; }
 .estudio-barra .estado-flujo { font-size: .85rem; opacity: .9; }
 .estudio-barra .espacio { flex: 1; }
 .estudio-barra .boton { background: #fff; color: var(--marca); }
 .estudio-barra .boton.publicar { background: #1a1614; color: #fff; border-color: #1a1614; }
 .estudio-barra .boton:disabled { opacity: .5; }
 .estudio-barra nav { display: flex; gap: .2rem; background: rgba(255,255,255,.14); border-radius: 999px; padding: .2rem; }
+.estudio-barra .boton, .estudio-barra nav button, .controles button { min-height: 44px; }
 .estudio-barra nav button { border: 0; background: none; color: #fff; font: inherit; font-weight: 600; font-size: .9rem; border-radius: 999px; padding: .35rem .9rem; cursor: pointer; }
 .estudio-barra nav button.activo { background: #fff; color: var(--marca); }
 .estudio-cuerpo { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); }
@@ -134,21 +135,26 @@ fieldset { min-width: 0; }
 .lineas marker path { fill: #a08b67; }
 .nodo { position: absolute; width: 260px; box-sizing: border-box; background: #fff; border: 1.5px solid #e4d9c6; border-radius: 18px; padding: .6rem .8rem; box-shadow: 0 3px 12px rgba(60,40,20,.09); cursor: pointer; }
 .nodo:hover { border-color: var(--marca); }
-.nodo small { display: block; font-size: .7rem; letter-spacing: .05em; text-transform: uppercase; color: #5c5348; font-weight: 600; }
+.nodo small { display: block; font-size: .7rem; color: #5c5348; font-weight: 600; }
 .nodo > span { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; font-size: .9rem; line-height: 1.35; overflow-wrap: anywhere; }
 .nodo em { display: block; font-style: normal; font-size: .74rem; color: var(--marca); margin-top: .25rem; }
-.nodo-pregunta { border-left: 6px solid var(--marca); }
-.nodo-mensaje { border-left: 6px solid #a08b67; }
-.nodo-condicion { background: #fbf6ea; border-left: 6px solid #b7791f; }
-.nodo-accion { background: #efe7da; border-left: 6px solid #2b2620; }
-.nodo-espera { border-left: 6px solid #6b7b8c; }
+/* El tipo de paso se reconoce por su dibujo y el fondo, sin franjas. */
+.ico { width: 1.05em; height: 1.05em; vertical-align: -.18em; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.nodo small .ico { margin-right: .25rem; }
+.nodo-pregunta .ico { color: var(--marca); }
+.nodo-condicion { background: #fbf6ea; }
+.nodo-accion { background: #efe7da; }
 .nodo.paso { box-shadow: 0 0 0 4px #b9d3b0; }
 .nodo.actual, .nodo.elegido { box-shadow: 0 0 0 4px var(--marca); }
 .disparador { position: absolute; left: 0; bottom: calc(100% + 6px); white-space: nowrap; background: var(--marca); color: #fff; font-size: .78rem; border-radius: 999px; padding: .25rem .7rem; }
 .puerto { position: absolute; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; background: #fff; border: 3px solid var(--marca); box-sizing: border-box; cursor: crosshair; }
 .puerto::after { content: ''; position: absolute; inset: -9px; border-radius: 50%; }
 .rotulo { position: absolute; transform: translate(-50%, 0); background: #fff; border: 1px solid #e4d9c6; border-radius: 999px; font-size: .72rem; font-weight: 600; padding: 0 .5rem; white-space: nowrap; pointer-events: none; }
-.mas { position: absolute; transform: translate(-50%, -50%); width: 26px; height: 26px; border-radius: 50%; border: 1.5px solid #cdbb98; background: #fff; color: var(--marca); font: 700 1.05rem/1 inherit; cursor: pointer; padding: 0; }
+.mas { position: absolute; transform: translate(-50%, -50%); width: 32px; height: 32px; border-radius: 50%; border: 1.5px solid #cdbb98; background: #fff; color: var(--marca); font: 700 1.05rem/1 inherit; cursor: pointer; padding: 0; }
+.mas::after { content: ''; position: absolute; inset: -7px; border-radius: 50%; }
+@media (pointer: coarse), (max-width: 800px) { .mas { transform: translate(-50%, -50%) scale(min(1.5, calc(1 / var(--z, 1)))); } }
+.nodo:focus-visible, .mas:focus-visible, .estudio button:focus-visible, .estudio select:focus-visible { outline: 3px solid var(--marca); outline-offset: 3px; }
+.estudio-barra button:focus-visible, .estudio-barra a:focus-visible { outline-color: #fff; }
 .mas:hover { background: var(--marca); color: #fff; border-color: var(--marca); }
 .controles { position: absolute; left: 1rem; bottom: calc(1rem + env(safe-area-inset-bottom)); display: flex; align-items: center; gap: .3rem; background: #fff; border-radius: 999px; padding: .3rem .4rem; box-shadow: 0 4px 16px rgba(60,40,20,.16); cursor: default; }
 .controles button { border: 1px solid #e4d9c6; background: #fff; border-radius: 999px; min-width: 2.2rem; height: 2.2rem; font: inherit; font-weight: 600; cursor: pointer; padding: 0 .7rem; white-space: nowrap; }
@@ -170,7 +176,8 @@ fieldset { min-width: 0; }
 @media (max-width: 800px) {
   .estudio-cuerpo.con-panel { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) minmax(0, 1.25fr); }
   .estudio-panel { border-left: 0; border-top: 1px solid #e4d9c6; border-radius: 22px 22px 0 0; box-shadow: 0 -6px 20px rgba(60,40,20,.14); }
-  .estudio-barra .titulo, .estudio-barra .estado-flujo, .estudio-barra .espacio { display: none; }
+  .estudio-barra .estado-flujo, .estudio-barra .espacio { display: none; }
+  .estudio-barra .titulo { order: -1; width: 100%; text-align: center; }
   .estudio-barra { justify-content: space-between; gap: .4rem; }
   .estudio-barra nav { order: 5; width: 100%; justify-content: space-between; }
   .estudio-barra nav button { flex: 1; }
@@ -185,6 +192,10 @@ fieldset { min-width: 0; }
 .nodo em { font-size: .82rem; }
 .cual-flujo { position: absolute; top: .6rem; left: 50%; transform: translateX(-50%); z-index: 2; display: flex; gap: .2rem; max-width: calc(100% - 1rem); overflow-x: auto; background: #fff; border-radius: 999px; padding: .25rem; box-shadow: 0 4px 16px rgba(60,40,20,.14); cursor: default; }
 .cual-flujo button { border: 0; background: none; font: inherit; font-size: .85rem; font-weight: 600; white-space: nowrap; border-radius: 999px; padding: .35rem .8rem; cursor: pointer; color: #4f453a; }
+@media (max-width: 800px) {
+  .cual-flujo { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); width: calc(100% - 1rem); border-radius: 18px; overflow: visible; }
+  .cual-flujo button { white-space: normal; font-size: .78rem; line-height: 1.2; min-height: 44px; border-radius: 14px; padding: .3rem .4rem; }
+}
 .cual-flujo button.activo { background: var(--marca); color: #fff; }
 .errores { top: 4rem; }
 .atrasado { color: #b42318; font-weight: 600; }

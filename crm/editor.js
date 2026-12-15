@@ -4,8 +4,18 @@
 'use strict';
 globalThis.CRM = globalThis.CRM || {};
 (() => {
-  const SUGERENCIAS = ['Hola', 'Se le gastaron las asas a mi Gucci', '📷 Foto', 'Sí', 'Todavía no', '55 1234 5678', 'El sábado a las 11', '¿Cuánto cuesta?', '¿Eres un bot?', '¿Arreglan el forro?', 'Estoy muy molesta', 'BAJA'];
-  const ICONO = { mensaje: '💬', pregunta: '❓', condicion: '🔀', accion: '⚡', espera: '⏱' };
+  // Ejemplos para probar: salen del catálogo y la configuración de cada negocio, nada escrito de un rubro.
+  const sugerencias = () => {
+    const s = D.catalogo.find((x) => x.activo !== false), fuera = D.ajustes.fuera_de_catalogo?.[0];
+    return ['Hola', s && `Necesito ${(s.sinonimos?.[0] || s.nombre).toLowerCase()}`, '📷 Foto', 'Sí', 'Todavía no', '55 1234 5678', 'El sábado a las 11', '¿Cuánto cuesta?', '¿Eres un bot?', fuera && `¿Trabajan ${fuera.toLowerCase()}?`, 'Estoy muy molesta', 'BAJA'].filter(Boolean);
+  };
+  const ICONO = {
+    mensaje: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg>',
+    pregunta: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 9a3 3 0 1 1 4.5 2.6c-1 .6-1.500 1.200-1.500 2.4"/><path d="M12 18h.01"/></svg>',
+    condicion: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4v16"/><path d="M6 12c6 0 6-6 12-6"/><path d="M15 3l3 3-3 3"/></svg>',
+    accion: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 3L5 14h6l-1 7 8-11h-6z"/></svg>',
+    espera: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg>',
+  };
   const ENTRADAS = [['inicio', 'Cuando llega un mensaje'], ['aceptar', 'Cuando aceptan la cotización'], ['entregar', 'Cuando se entrega la pieza']];
   const ANCHO = 260, ALTO = 112, HUECO = 70, FILA = 196;
   let S = null, canal = 'WhatsApp', pestana = 'diagrama', errores = [];
@@ -144,6 +154,7 @@ globalThis.CRM = globalThis.CRM || {};
     const mundo = q('.mundo'), lienzo = q('.lienzo');
     if (!mundo || !vista3) return;
     mundo.style.transform = `translate(${vista3.x}px, ${vista3.y}px) scale(${vista3.z})`;
+    mundo.style.setProperty('--z', vista3.z);
     lienzo.style.backgroundPosition = `${vista3.x}px ${vista3.y}px`;
     lienzo.style.backgroundSize = `${24 * vista3.z}px ${24 * vista3.z}px`;
     q('.zoom-n').textContent = Math.round(vista3.z * 100) + '%';
@@ -160,7 +171,7 @@ globalThis.CRM = globalThis.CRM || {};
     const caja = q('.lienzo');
     if (!Object.keys(lugares).length) return;
     const { x0, y0, w, h } = medidas(), z = Math.min(1, Math.max(0.5, Math.min((caja.clientWidth - 40) / w, (caja.clientHeight - 60) / h)));
-    vista3 = { z, x: (caja.clientWidth - w * z) / 2 - x0 * z, y: 44 - y0 * z };
+    vista3 = { z, x: (caja.clientWidth - w * z) / 2 - x0 * z, y: 96 - y0 * z };
     mover();
   }
   // Al abrir: el recorrido a lo ancho (sin cortarlo si cabe) y el primer paso arriba.
@@ -168,7 +179,7 @@ globalThis.CRM = globalThis.CRM || {};
     const caja = q('.lienzo'), { x0, y0, w } = medidas(), z = Math.min(0.9, Math.max(caja.clientWidth < 700 ? 0.6 : 0.65, (caja.clientWidth - 40) / w));
     const primero = lugares[borrador().entradas[flujoVisto]] || { x: x0 };
     const cabe = w * z <= caja.clientWidth - 24;
-    vista3 = { z, x: cabe ? (caja.clientWidth - w * z) / 2 - x0 * z : caja.clientWidth / 2 - (primero.x + ANCHO / 2) * z, y: 44 - y0 * z };
+    vista3 = { z, x: cabe ? (caja.clientWidth - w * z) / 2 - x0 * z : caja.clientWidth / 2 - (primero.x + ANCHO / 2) * z, y: 96 - y0 * z };
     mover();
   }
   // Si al abrir el panel la cajita elegida quedó tapada, el lienzo se recorre para mostrarla.
@@ -212,11 +223,11 @@ globalThis.CRM = globalThis.CRM || {};
     const x = prueba(), c = x.clientes[0], quien = { cliente: 'Tú (cliente)', ia: 'IA (simulada)', persona: 'Equipo' };
     return `${cabeza('Probar el borrador')}<div class="cuerpo">
       <p class="tenue chica">Escribe como si fueras el cliente. No toca a los clientes; en el lienzo se marca por dónde va.</p>
-      <div class="fila"><select data-canal>${['WhatsApp', 'Instagram', 'Facebook'].map((n) => `<option ${n === canal ? 'selected' : ''}>${n}</option>`).join('')}</select><button type="button" class="boton chico" data-f="reiniciar">Empezar de nuevo</button></div>
+      <div class="fila"><select data-canal aria-label="Canal de la prueba">${['WhatsApp', 'Instagram', 'Facebook'].map((n) => `<option ${n === canal ? 'selected' : ''}>${n}</option>`).join('')}</select><button type="button" class="boton chico" data-f="reiniciar">Empezar de nuevo</button></div>
       <div class="charla charla-sim">${x.mensajes.map((m) => `<div class="msg ${m.de}">${m.de === 'nota' ? '' : `<small>${quien[m.de]}${m.como === 'plantilla' ? ' · plantilla' : ''}</small>`}${esc(m.texto)}</div>`).join('') || '<p class="tenue">Escribe el primer mensaje.</p>'}</div>
       <form class="escribir" data-sim><input name="t" placeholder="Escribir como el cliente" autocomplete="off"><button class="boton primario">Enviar</button></form>
-      <div class="sugerencias">${SUGERENCIAS.map((s) => `<button type="button" class="chip" data-f="decir" data-v="${esc(s)}">${esc(s)}</button>`).join('')}</div>
-      <div class="fila separa">${[[13, '+13 h'], [24, '+1 día'], [72, '+3 días']].map(([h, t]) => `<button type="button" class="boton chico" data-f="reloj" data-v="${h}">${t}</button>`).join('')}<span class="tenue chica">${CRM.reloj.texto(CRM.reloj.ahora(x))}</span></div>
+      <div class="sugerencias">${sugerencias().map((s) => `<button type="button" class="chip" data-f="decir" data-v="${esc(s)}">${esc(s)}</button>`).join('')}</div>
+      <div class="fila separa"><span class="chica">Adelantar el reloj:</span>${[[13, '+13 h'], [24, '+1 día'], [72, '+3 días']].map(([h, t]) => `<button type="button" class="boton chico" data-f="reloj" data-v="${h}">${t}</button>`).join('')}<span class="tenue chica">${CRM.reloj.texto(CRM.reloj.ahora(x))}</span></div>
       ${c.flujo?.visitados.length ? `<p class="tenue chica">Pasa por: ${c.flujo.visitados.map((id) => esc(F().titulo(borrador().nodos[id]))).join(' → ')}</p>` : ''}
       ${x.tareas.filter((t) => !t.hecha).map((t) => `<p class="alerta chica">Tarea para el equipo: ${esc(t.texto)}</p>`).join('')}</div>`;
   }
@@ -235,7 +246,7 @@ globalThis.CRM = globalThis.CRM || {};
     return `<div class="estudio">
       <header class="estudio-barra">
         <a href="#/" class="boton chico">← Salir</a>
-        <b class="titulo">Automatización</b>
+        <h1 class="titulo">Automatización</h1>
         <span class="estado-flujo">Versión ${D.flujo.publicado} publicada${cambios ? ' · <u>cambios sin publicar</u>' : ''}</span>
         <nav>${[['diagrama', 'Diagrama'], ['probar', 'Probar'], ['versiones', 'Versiones']].map(([k, t]) => `<button type="button" class="${pestana === k ? 'activo' : ''}" data-f="pestana" data-v="${k}">${t}</button>`).join('')}</nav>
         <span class="espacio"></span>
@@ -369,8 +380,8 @@ globalThis.CRM = globalThis.CRM || {};
   }, { passive: false });
   document.addEventListener('keydown', (ev) => {
     const nodo = ev.target.closest?.('.nodo');
-    if (nodo && (ev.key === 'Enter' || ev.key === ' ')) { ev.preventDefault(); elegir(nodo.dataset.nodo); }
-    else if (ev.key === 'Escape' && q('.estudio') && (elegido || nuevoEn)) { elegido = null; nuevoEn = null; pintar(); }
+    if (nodo && (ev.key === 'Enter' || ev.key === ' ')) { ev.preventDefault(); elegir(nodo.dataset.nodo); q('[data-f="cerrar-panel"]')?.focus(); }
+    else if (ev.key === 'Escape' && q('.estudio') && (elegido || nuevoEn)) { const de = elegido || nuevoEn.de; elegido = null; nuevoEn = null; pintar(); q(`[data-nodo="${de}"]`)?.focus(); }
   });
 
   document.addEventListener('click', (ev) => {
@@ -384,7 +395,7 @@ globalThis.CRM = globalThis.CRM || {};
     if (que === 'ordenar') { D.flujo.posiciones = {}; listo(); return setTimeout(verTodo, 0); }
     if (que === 'pestana') { pestana = v; nuevoEn = null; if (v !== 'diagrama') elegido = null; return pintar(); }
     if (que === 'cerrar-panel') { elegido = null; nuevoEn = null; pestana = 'diagrama'; return pintar(); }
-    if (que === 'mas') { nuevoEn = { de: t.dataset.de, salida: v }; elegido = null; pestana = 'diagrama'; return pintar(); }
+    if (que === 'mas') { nuevoEn = { de: t.dataset.de, salida: v }; elegido = null; pestana = 'diagrama'; pintar(); if (!ev.detail) q('[data-f="cerrar-panel"]')?.focus(); return; }
     if (que === 'insertar') { insertar(v); errores = []; return listo(); }
     if (que === 'decir') return decir(v);
     if (que === 'reiniciar') { S = null; return pintar(); }
