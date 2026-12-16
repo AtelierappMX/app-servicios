@@ -129,7 +129,7 @@ function renglonAviso(a, conNombre = true) {
     ${c?.baja ? '<p class="alerta">Pidió la BAJA: no le escribas.</p>' : c && !c.permiso_avisos ? '<p class="tenue chica">Todavía no registra que aceptó recibir avisos (ficha del cliente).</p>' : ''}
     <div class="fila">${c?.baja ? `<button type="button" class="boton chico" data-descartar="${a.id}">Descartar</button>` : `<button type="button" class="boton chico" data-copiar="${esc(a.texto)}">Copiar mensaje</button>
       ${num ? `<a class="boton chico" target="_blank" rel="noopener" href="https://wa.me/52${num}?text=${encodeURIComponent(a.texto)}">Abrir WhatsApp</a>` : ''}
-      <button type="button" class="boton chico verde" data-enviado="${a.id}">Ya lo envié</button>`}</div></div>`;
+      <button type="button" class="boton chico verde" data-enviado="${a.id}">Ya lo envié</button>${c && porWhatsApp(c) ? `<button type="button" class="boton chico primario" data-aviso-wa="${a.id}" data-c="${c.id}">Aprobar y enviar por WhatsApp</button>` : ''}`}</div></div>`;
 }
 function panelAvisos() {
   const l = porEnviar();
@@ -187,12 +187,13 @@ function oportunidad(o) {
     ${cots.map((q) => `<p class="chica">Cotización ${dinero(q.total)} · vigente hasta ${fecha(q.vigente_hasta)} · ${vencida(q) ? '<b>vencida</b>' : esc(q.estado)}${q.anticipo_pct ? ` · anticipo ${q.anticipo_pct}% (${dinero(q.total * q.anticipo_pct / 100)})` : ''}${q.servicios?.length ? ` · ${esc(q.servicios.join(', '))}` : ''}
       ${vende() && q.estado === 'enviada' && !vencida(q) ? `<button type="button" class="boton chico verde" data-acepta="${q.id}">El cliente aceptó</button> <button type="button" class="boton chico" data-rechaza="${q.id}">No aceptó</button>` : ''}</p>${accionesCotizacion(o, q)}`).join('')}
     ${bloqueAgenda(o, cots)}
+    ${cots.some((q) => q.estado === 'aceptada') ? '<p class="tenue chica">La liga de pago (simulada, no cobra) se genera en la tarjeta de la pieza, ya agendada.</p>' : ''}
     ${bloquePostventa(o)}
     <form data-f="paso" data-o="${o.id}">${camposPieza(o)}<label>Prioridad<select name="prioridad">${opciones([['normal', 'Normal'], ['alta', 'Alta']], o.prioridad)}</select></label><label>Etapa<select name="etapa">${ETAPAS.map(([k, t]) => `<option value="${k}" ${k === o.etapa ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
       <label>Siguiente paso<input name="accion" value="${esc(o.siguiente_accion || '')}"></label><label>Para cuándo<input type="date" name="fecha" value="${esc(o.siguiente_fecha || '')}"></label>
       <label>Si no compró, motivo<input name="motivo" value="${esc(o.motivo_perdido || '')}"></label><button class="boton primario">Guardar</button></form>
     ${vende() && abierta(o) && !o.unidad_id ? `<form data-f="cotizar" data-o="${o.id}"><h3>Cotizar</h3>${camposPieza(o)}<label>Precio real<input name="total" inputmode="decimal" required></label><label>Qué incluye<input name="servicios" placeholder="Ej. Cambio de asas"></label>
-      <label>Del catálogo<select name="catalogo"><option value="">—</option>${activos().map((s) => `<option value="${s.id}">${esc(s.nombre)} (desde ${dinero(s.desde)})</option>`).join('')}</select></label><p class="tenue chica desde-hint"></p><label>Anticipo que se pide<select name="anticipo"><option value="">No se pide / sin decidir</option>${[30, 50, 100].map((n) => `<option value="${n}" ${conf('crm_anticipo_valor') === String(n) ? 'selected' : ''}>${n}%</option>`).join('')}</select></label>
+      <label>Del catálogo<select name="catalogo"><option value="">—</option>${activos().map((s) => `<option value="${s.id}">${esc(s.nombre)} (desde ${dinero(s.desde)})</option>`).join('')}</select></label><p class="tenue chica desde-hint"></p><label>Anticipo que se pide<select name="anticipo"><option value="">${D.config.crm_anticipo_tipo === 'sin' ? 'Sin anticipo' : 'No se pide / sin decidir'}</option>${[30, 50, 100].map((n) => `<option value="${n}" ${conf('crm_anticipo_valor') === String(n) ? 'selected' : ''}>${n}%</option>`).join('')}</select></label>
       <label>Días de trabajo<input type="number" min="1" name="dias" value="${esc(D.config.crm_dias_trabajo || '')}"></label><label>Vigencia (días)<input type="number" min="1" name="vigencia" value="${vigenciaDias()}" required></label><button class="boton">Guardar cotización</button></form>` : ''}</section>`;
 }
 // Cotización aceptada + envío o recepción agendado = pieza «Por recibir» en el taller (la crea la base, una sola vez).

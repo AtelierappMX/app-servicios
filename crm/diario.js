@@ -19,7 +19,7 @@ function conversacion(c) {
   const p = ultimoCliente ? R.politica({ canal: c.origen === 'instagram' ? 'Instagram' : c.origen === 'facebook' ? 'Facebook' : 'WhatsApp', ultimoClienteEn: Date.parse(ultimoCliente.creado_en), ahora: Date.now(), quien: 'persona', consentimiento: c.permiso_avisos, baja: c.baja }) : null;
   return `<section class="panel"><h2>Conversación <span class="tenue chica">(${porWhatsApp(c) ? 'WhatsApp' : 'canal de prueba: no se manda a nadie'})</span></h2>
     ${c.baja ? '<p class="alerta">Pidió la BAJA: no le mandes recordatorios ni promociones.</p>' : ''}
-    <div class="chat-real">${ms.slice(-40).map((m) => `<div class="burbuja de-${m.de}">${m.foto_drive_id ? `<img data-foto-chat="${m.id}" alt="Foto">` : ''}<span>${esc(m.texto)}</span><small class="tenue">${{ cliente: 'Cliente', persona: 'Equipo', ia: 'Asistente', nota: 'Nota interna' }[m.de]} · ${cuando(m.creado_en)}</small></div>`).join('') || '<p class="tenue">Sin mensajes.</p>'}</div>
+    <div class="chat-real">${ms.slice(-40).map((m) => `<div class="burbuja de-${m.de}">${m.foto_drive_id ? `<img data-foto-chat="${m.id}" alt="Foto">` : ''}<span>${esc(m.texto)}</span><small class="tenue">${{ cliente: 'Cliente', persona: 'Equipo', ia: 'Asistente', nota: 'Nota interna' }[m.de]} · ${cuando(m.creado_en)}${m.pendiente ? ' · <b>Borrador: no se ha enviado</b>' : ''}</small>${m.pendiente && (vende() || cobra()) ? `<form data-f="aprobar" data-c="${c.id}" data-m="${m.id}"><textarea name="texto" rows="3" required>${esc(m.texto)}</textarea><div class="fila"><button class="boton chico primario">Aprobar y enviar</button><button type="button" class="boton chico" data-descarta="${m.id}" data-c="${c.id}">Descartar</button></div></form>` : ''}</div>`).join('') || '<p class="tenue">Sin mensajes.</p>'}</div>
     ${c.con_persona ? '<p class="alerta"><b>Necesita a una persona:</b> el asistente dejó de contestar en esta conversación.</p>' : ''}
     <p class="chica">${D.iaUso.some((u) => u.cliente_id === c.id) ? `<span class="tenue">IA en esta conversación: ${D.iaUso.filter((u) => u.cliente_id === c.id).length} (${usd(gastoIA(c.id))}). </span>` : ''}Quién atiende: <b>${c.con_persona ? 'una persona' : 'el asistente (automático)'}</b> <button type="button" class="boton chico" data-atiende="${c.id}">${c.con_persona ? 'Devolver al asistente' : 'La tomo yo'}</button>${p ? ` <span class="tenue">${esc(p.motivo)}</span>` : ''}</p>
     <div class="fila">${D.plantillas.filter((p) => p.tipo === 'rapida' && p.activo).map((p) => `<button type="button" class="boton chico" data-rapida="${p.id}">${esc(p.nombre)}</button>`).join('')}</div>
@@ -32,7 +32,7 @@ function conversacion(c) {
 function bandeja() {
   const filas = D.clientes.map((c) => ({ c, u: mensajesDe(c.id).filter((m) => m.de !== 'nota').at(-1) })).filter((x) => x.u)
     .sort((a, b) => String(b.u.creado_en).localeCompare(String(a.u.creado_en)));
-  const fila = ({ c, u }) => `<a class="opcion" href="#/cliente/${c.id}"><span><b>${esc(c.nombre)}</b><br><span class="tenue chica">${esc(u.texto.slice(0, 70))}</span></span><span class="chica">${u.de === 'cliente' ? '<b>Sin responder</b><br>' : ''}${c.con_persona ? 'Persona' : 'Asistente'} · ${cuando(u.creado_en)}</span></a>`;
+  const fila = ({ c, u }) => `<a class="opcion" href="#/cliente/${c.id}"><span><b>${esc(c.nombre)}</b><br><span class="tenue chica">${esc(u.texto.slice(0, 70))}</span></span><span class="chica">${mensajesDe(c.id).some((m) => m.pendiente) ? '<b>Borrador por aprobar</b><br>' : ''}${u.de === 'cliente' ? '<b>Sin responder</b><br>' : ''}${c.con_persona ? 'Persona' : 'Asistente'} · ${cuando(u.creado_en)}</span></a>`;
   const sin = filas.filter((x) => x.u.de === 'cliente');
   return `<h1>Bandeja</h1><p class="tenue">Aquí llegan los mensajes de WhatsApp cuando el número está conectado (ver Configuración). Para probar sin número, abre un cliente y usa «Simular mensaje».</p>
     <section class="panel"><h2>Sin responder (${sin.length})</h2>${sin.map(fila).join('') || '<p class="tenue">Nada pendiente.</p>'}</section>
@@ -79,7 +79,7 @@ function ajustesVista() {
     <fieldset><legend>Días que se atiende</legend>${['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'].map((d, i) => `<label class="check"><input type="checkbox" name="dia${i}" ${dias.includes(String(i)) ? 'checked' : ''}> ${d}</label>`).join('')}</fieldset>
     <label>Abre a las ${hora('desde', conf('crm_horario_desde'))}</label><label>Cierra a las ${hora('hasta', conf('crm_horario_hasta'))}</label>
     <label>¿Reciben por paquetería?<select name="envios"><option value="" ${!env ? 'selected' : ''}>Sin decidir</option><option value="si" ${env === 'si' ? 'selected' : ''}>Sí</option><option value="no" ${env === 'no' ? 'selected' : ''}>No, solo en el local</option></select></label>
-    <label>Anticipo habitual<select name="anticipo"><option value="">Sin decidir</option>${[30, 50, 100].map((n) => `<option value="${n}" ${ant === String(n) ? 'selected' : ''}>${n}%</option>`).join('')}</select></label>
+    <label>Anticipo habitual<select name="anticipo"><option value="">Sin decidir</option><option value="0" ${ant === '0' ? 'selected' : ''}>Sin anticipo</option>${[30, 50, 100].map((n) => `<option value="${n}" ${ant === String(n) ? 'selected' : ''}>${n}%</option>`).join('')}</select></label>
     <label>Vigencia de las cotizaciones (días)<input type="number" min="1" max="90" name="vigencia" value="${vigenciaDias()}" required></label>
     <label>Trabajos que NO hacen (con comas)<input name="fuera" value="${esc(conf('crm_fuera'))}"></label>
     <label>Marcas o piezas que siempre ve una persona (con comas)<input name="alto" value="${esc(conf('crm_alto_valor'))}"></label>
@@ -120,6 +120,8 @@ function reportes() {
 
 document.addEventListener('submit', (ev) => {
   const f = ev.target, tipo = f.dataset.f, v = Object.fromEntries(new FormData(f)), b = f.querySelector('button'), c = f.dataset.c;
+  if (tipo === 'aprobar') return hacer(() => funcionAgente({ accion: 'aprobar', cliente_id: c, mensaje_id: f.dataset.m, texto: v.texto.trim() }), 'Respuesta aprobada y enviada.', b);
+  if (tipo === 'aprobar') return hacer(() => funcionAgente({ accion: 'aprobar', cliente_id: c, mensaje_id: f.dataset.m, texto: v.texto.trim() }), 'Respuesta aprobada y enviada.', b);
   if (tipo === 'responder') return hacer(() => funcionAgente({ accion: 'responder', cliente_id: c, texto: v.texto.trim() }).then(() => f.reset()), 'Respuesta enviada.', b);
   if (tipo === 'nota-chat') return hacer(() => alta('mensajes', { cliente_id: c, de: 'nota', canal: 'simulado', texto: v.texto.trim() }).then(() => avisarMenciones(c, v.texto.trim())), 'Nota guardada.', b);
   if (tipo === 'entrante') return hacer(() => funcionAgente({ accion: 'entrante', cliente_id: c, texto: v.texto.trim(), canal: v.canal }).then(() => f.reset()), 'Mensaje de prueba recibido.', b);
@@ -132,7 +134,7 @@ document.addEventListener('submit', (ev) => {
     const dias = [0, 1, 2, 3, 4, 5, 6].filter((i) => v['dia' + i]).join(',');
     if (dias && !(Number(v.hasta) > Number(v.desde))) return avisar('Pon a qué hora abre y cierra.', true);
     return hacer(async () => {
-      for (const [clave, valor] of [['crm_especialista', v.especialista.trim()], ['crm_vigencia_dias', String(Number(v.vigencia) || 7)], ['crm_anticipo_tipo', v.anticipo ? 'porcentaje' : ''], ['crm_anticipo_valor', v.anticipo],
+      for (const [clave, valor] of [['crm_especialista', v.especialista.trim()], ['crm_vigencia_dias', String(Number(v.vigencia) || 7)], ['crm_anticipo_tipo', v.anticipo === '0' ? 'sin' : v.anticipo ? 'porcentaje' : ''], ['crm_anticipo_valor', v.anticipo],
         ['crm_horario_dias', dias], ['crm_horario_desde', v.desde], ['crm_horario_hasta', v.hasta], ['crm_envios', v.envios], ['crm_fuera', v.fuera.trim()], ['crm_alto_valor', v.alto.trim()],
         ['crm_zona', Intl.DateTimeFormat().resolvedOptions().timeZone], ['crm_seguimientos', v.seguimientos ? 'si' : 'no'], ['crm_recordatorio_horas', v.recordatorio], ['crm_plantilla_dias', v.plantilladias], ['crm_reactivar_dias', v.reactivar.trim()],
         ['crm_txt_reactivacion', v.textoreactiva.trim()], ['crm_wa_plantilla', v.waplantilla.trim()], ['crm_wa_plantilla_promo', v.wapromo.trim()], ['crm_wa_idioma', v.waidioma.trim()]]) await cambia('config', `clave=eq.${clave}`, { valor });
@@ -140,6 +142,10 @@ document.addEventListener('submit', (ev) => {
   }
 });
 document.addEventListener('click', (ev) => {
+  const descarta = ev.target.closest('[data-descarta]');
+  if (descarta) return confirmado(descarta, '¿Descartar? Tocar otra vez') && hacer(() => funcionAgente({ accion: 'aprobar', cliente_id: descarta.dataset.c, mensaje_id: descarta.dataset.descarta, descartar: true }), 'Borrador descartado.', descarta);
+  const aviso = ev.target.closest('[data-aviso-wa]');
+  if (aviso) return confirmado(aviso, 'Tocar otra vez para enviar') && hacer(() => funcionAgente({ accion: 'aprobar', cliente_id: aviso.dataset.c, aviso_id: aviso.dataset.avisoWa }), 'Aviso enviado por WhatsApp.', aviso);
   const borra = ev.target.closest('[data-borrar-servicio]');
   if (borra) {
     if (yo.rol !== 'admin' || !confirmado(borra, '¿Seguro? Tocar otra vez para eliminar')) return;

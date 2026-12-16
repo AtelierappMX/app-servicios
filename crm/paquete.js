@@ -15,9 +15,13 @@ const horasDesde = (t) => (Date.now() - Date.parse(t)) / 36e5;
 const primer = (n) => (CRM.reglas.nombreClaro(n) ? CRM.reglas.primerNombre(n) : String(n || '').split(' ')[0]);
 
 // ---------- cotización ----------
+const METODOS = ['Efectivo', 'Transferencia', 'Tarjeta', 'Liga de pago'];
+const metodos = () => String(D.config.crm_pago_metodos || '').split(',').filter(Boolean);
 function textoCotizacion(c, o, q) {
-  const anticipo = q.anticipo_pct ? ` Anticipo: ${dinero(q.total * q.anticipo_pct / 100)} (${q.anticipo_pct}%).` : '';
-  return `${primer(c.nombre)}, esta es la cotización para ${textoPieza(o)}: ${(q.servicios || []).join(', ') || 'servicio acordado'}. Total ${dinero(q.total)}.${anticipo}${q.dias_trabajo ? ` Tiempo estimado de trabajo: ${q.dias_trabajo} días.` : ''} Vigente hasta el ${fechaLarga(q.vigente_hasta)}. Puede revisarla y aceptarla aquí: ${enlaceDe('cot', q.codigo)}`;
+  const anticipo = q.anticipo_pct ? ` Anticipo: ${dinero(q.total * q.anticipo_pct / 100)} (${q.anticipo_pct}%).` : D.config.crm_anticipo_tipo === 'sin' ? ' No se requiere anticipo: el total se cubre antes de la entrega.' : '';
+  // La liga de pago no se ofrece a quien cotiza mientras no haya proveedor real.
+  const formas = metodos().filter((m) => m !== 'Liga de pago');
+  return `${primer(c.nombre)}, esta es la cotización para ${textoPieza(o)}: ${(q.servicios || []).join(', ') || 'servicio acordado'}. Total ${dinero(q.total)}.${anticipo}${q.dias_trabajo ? ` Tiempo estimado de trabajo: ${q.dias_trabajo} días.` : ''} Vigente hasta el ${fechaLarga(q.vigente_hasta)}.${formas.length ? ` Formas de pago: ${formas.join(', ').toLowerCase()}.` : ''} Puede revisarla y aceptarla aquí: ${enlaceDe('cot', q.codigo)}`;
 }
 function accionesCotizacion(o, q) {
   const quien = q.respondida_por ? `<br><span class="tenue">${esc(q.respondida_por)}, ${cuando(q.respondida_en)}</span>` : '';
@@ -32,9 +36,9 @@ function extrasPieza(u, saldo) {
   const ligas = D.ligas.filter((l) => l.unidad_id === u.id && l.estado !== 'cancelada');
   const prueba = /PRUEBA/.test(cliente(u.cliente_id)?.nombre || '');
   return `${fotos.length ? `<details class="chica"><summary>Fotos que mandó por el chat (${fotos.length})</summary><div class="chat-real">${fotos.map((m) => `<div class="burbuja"><img data-foto-chat="${m.id}" alt="Foto del cliente"></div>`).join('')}</div></details>` : ''}
-    ${cobra() && saldo > 0 ? `<details class="chica"><summary>Liga de pago</summary><form data-f="liga" data-u="${u.id}"><label>Cantidad<input name="monto" inputmode="decimal" value="${saldo}" required></label><button class="boton">Crear liga</button></form>
+    ${cobra() && saldo > 0 ? `<details class="chica"><summary>Liga de pago (simulada: no cobra)</summary><form data-f="liga" data-u="${u.id}"><label>Cantidad<input name="monto" inputmode="decimal" value="${saldo}" required></label><button class="boton">Crear liga</button></form>
       <p class="tenue">Sin proveedor elegido todavía: la liga está en modo simulado y no cobra dinero.</p></details>` : ''}
-    ${ligas.map((l) => `<p class="chica">Liga ${dinero(l.monto)} · ${l.estado === 'pagada' ? `pagada${l.referencia === 'SIMULADO' ? ' (simulado)' : ''}` : 'pendiente'} ${l.estado === 'pendiente' && cobra() ? `<button type="button" class="boton chico" data-copiar="${esc(enlaceDe('pago', l.codigo))}">Copiar</button> <button type="button" class="boton chico" data-liga-cancela="${l.id}">Cancelar</button>${yo.rol === 'admin' && prueba && l.proveedor === 'simulado' ? ` <button type="button" class="boton chico" data-liga-simula="${l.id}">Simular pago</button>` : ''}` : ''}</p>`).join('')}`;
+    ${ligas.map((l) => `<p class="chica">${l.proveedor === 'simulado' ? 'Liga SIMULADA' : 'Liga'} ${dinero(l.monto)} · ${l.estado === 'pagada' ? `pagada${l.referencia === 'SIMULADO' ? ' (simulado)' : ''}` : 'pendiente'} ${l.estado === 'pendiente' && cobra() ? `<button type="button" class="boton chico" data-copiar="${esc(enlaceDe('pago', l.codigo))}">Copiar</button> <button type="button" class="boton chico" data-liga-cancela="${l.id}">Cancelar</button>${yo.rol === 'admin' && prueba && l.proveedor === 'simulado' ? ` <button type="button" class="boton chico" data-liga-simula="${l.id}">Simular pago</button>` : ''}` : ''}</p>`).join('')}`;
 }
 
 // ---------- calendario de Google (opcional, sin conectar cuentas) ----------
@@ -210,10 +214,11 @@ function ajustesPlantilla() {
     <label>Enlace para pedir reseña<input name="crm_resena_url" value="${c('crm_resena_url')}" placeholder="https://"></label>
     <label>Respaldos semanales que se conservan<input type="number" min="4" max="104" name="crm_respaldos_guardar" value="${c('crm_respaldos_guardar') || 12}"></label>
     <h2>WhatsApp (todavía sin conectar)</h2>
-    <label>Modo${sel('crm_wa_modo', [['borrador', 'Borrador: no sale nada'], ['prueba', 'Prueba: solo al número de prueba'], ['real', 'Real']])}</label>
+    <label>Modo${sel('crm_wa_modo', [['borrador', 'Borrador: una persona aprueba cada respuesta'], ['prueba', 'Prueba: solo al número de prueba'], ['real', 'Real']])}</label>
     <label>Número de prueba (10 dígitos)<input name="crm_wa_numero_prueba" inputmode="tel" value="${c('crm_wa_numero_prueba')}"></label>
     <label>Plantilla aprobada para avisos de estado<input name="crm_wa_plantilla_estado" value="${c('crm_wa_plantilla_estado')}"></label>
-    <h2>Pagos en línea</h2><label>Proveedor${sel('crm_pago_proveedor', [['simulado', 'Simulado (no cobra)'], ['mercadopago', 'Mercado Pago (falta conectar)'], ['stripe', 'Stripe (falta conectar)']])}</label>
+    <h2>Pagos en línea</h2><fieldset><legend>Métodos de pago aceptados</legend>${METODOS.map((m, i) => `<label class="check"><input type="checkbox" name="metodo${i}" ${metodos().includes(m) ? 'checked' : ''}> ${m}${m === 'Liga de pago' ? ' (simulada)' : ''}</label>`).join('')}</fieldset>
+    <p class="tenue chica">La liga se genera en la ficha del cliente, en la tarjeta de la pieza (después de agendar). Hoy es simulada y no cobra.</p><label>Proveedor${sel('crm_pago_proveedor', [['simulado', 'Simulado (no cobra)'], ['mercadopago', 'Mercado Pago (falta conectar)'], ['stripe', 'Stripe (falta conectar)']])}</label>
     <p class="tenue chica">Las llaves del proveedor se guardan en Supabase (Secrets), nunca aquí. Sin mensualidad: ambos cobran comisión por uso.</p>
     <button class="boton primario">Guardar operación</button></form>`;
 }
@@ -232,7 +237,7 @@ async function publica(clase, codigo, aviso = '') {
   }
   const estados = { aceptada: 'Cotización aceptada. Muchas gracias: le contactaremos para agendar.', rechazada: 'Quedó registrado que no desea continuar. Gracias.', vencida: 'Esta cotización venció. Pida una actualizada.', reemplazada: 'Hay una cotización más reciente. Pida el enlace nuevo.' };
   app.innerHTML = `<section class="portada"><div class="portada-cab"><div><div class="portada-saludo">${esc(d.nombre || '')}</div><h1>Su cotización</h1></div></div><p>${esc(d.pieza || '')}</p></section>
-    <section class="panel separa"><p>${esc((d.servicios || []).join(', '))}</p><dl class="datos"><div><dt>Total</dt><dd>${dinero(d.total)}</dd></div>${d.anticipo_pct ? `<div><dt>Anticipo</dt><dd>${dinero(d.total * d.anticipo_pct / 100)}</dd></div>` : ''}${d.dias ? `<div><dt>Días de trabajo</dt><dd>${d.dias}</dd></div>` : ''}<div><dt>Vigente hasta</dt><dd>${fecha(d.vigente_hasta)}</dd></div></dl>
+    <section class="panel separa"><p>${esc((d.servicios || []).join(', '))}</p><dl class="datos"><div><dt>Total</dt><dd>${dinero(d.total)}</dd></div>${d.anticipo_pct ? `<div><dt>Anticipo</dt><dd>${dinero(d.total * d.anticipo_pct / 100)}</dd></div>` : d.sin_anticipo ? '<div><dt>Anticipo</dt><dd>Sin anticipo</dd></div>' : ''}${d.dias ? `<div><dt>Días de trabajo</dt><dd>${d.dias}</dd></div>` : ''}<div><dt>Vigente hasta</dt><dd>${fecha(d.vigente_hasta)}</dd></div></dl>
     ${d.estado === 'enviada' ? '<div class="fila"><button type="button" class="boton primario grande" data-responde="si">Acepto la cotización</button><button type="button" class="boton" data-responde="no">No deseo continuar</button></div>' : `<p><b>${esc(estados[d.estado] || d.estado)}</b></p>`}
     ${aviso ? `<p class="alerta">${esc(aviso)}</p>` : ''}</section>`;
 }
@@ -259,6 +264,7 @@ document.addEventListener('submit', (ev) => {
     if (v.crm_wa_modo === 'prueba' && tel10(v.crm_wa_numero_prueba) === '') return avisar('Para el modo de prueba escriba el número de prueba.', true);
     return hacer(async () => {
       for (const k of claves) await cambia('config', `clave=eq.${k}`, { valor: String(v[k] ?? '').trim() });
+      await cambia('config', 'clave=eq.crm_pago_metodos', { valor: METODOS.filter((_, i) => v['metodo' + i]).join(',') });
       for (const k of ['crm_asignar_auto', 'crm_avisos_auto', 'crm_agenda_google']) await cambia('config', `clave=eq.${k}`, { valor: v[k] ? 'si' : 'no' });
     }, 'Guardado.', b);
   }

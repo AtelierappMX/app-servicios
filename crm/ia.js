@@ -52,6 +52,7 @@ globalThis.CRM = globalThis.CRM || {};
     if (asunto === 'tiempo') return { ruta: 'humano', motivo: 'Pregunta por tiempos: pendiente de confirmar' };
     if (asunto === 'anticipo') {
       const a = d.ajustes.anticipo;
+      if (a.tipo === 'sin') return { ruta: 'conocimiento', respuesta: 'Por el momento no solicitamos anticipo. El pago total se cubre antes de la entrega de su pieza.' };
       if (a.tipo === 'porcentaje' && a.valor) return { ruta: 'conocimiento', respuesta: `El anticipo es del ${a.valor}%. {especialista} le confirmará el monto.` };
       return { ruta: 'humano', motivo: 'Pregunta por el anticipo: pendiente de confirmar' };
     }
@@ -69,6 +70,7 @@ globalThis.CRM = globalThis.CRM || {};
     const f = conocimiento.map((k, i) => ({ id: `K${i + 1}`, texto: `${k.pregunta} → ${k.respuesta}`, saber: k }));
     catalogo.forEach((s, i) => f.push({ id: `C${i + 1}`, texto: `Servicio «${s.nombre}»: desde $${Number(s.desde)}` }));
     if (h.definido) f.push({ id: 'H', texto: `Atienden ${dias.filter((_, i) => h.dias.includes(i)).join(', ')}, de ${h.desde}:00 a ${h.hasta}:00` });
+    if (ajustes.anticipo?.tipo === 'sin') f.push({ id: 'A', texto: 'No se solicita anticipo; el pago total se cubre antes de la entrega' });
     if (ajustes.envios) f.push({ id: 'E', texto: ajustes.envios === 'no' ? 'Las piezas solo se reciben en el local' : 'Reciben por paquetería y en el local' });
     return f;
   }
