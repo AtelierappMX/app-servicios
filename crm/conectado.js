@@ -84,6 +84,8 @@ async function cargar() {
   const id = sesion.user?.id || quienSoy();
   [yo] = await rest(`perfiles?select=id,nombre,correo,rol,activo&id=eq.${encodeURIComponent(id)}`);
   if (!yo?.activo || !ROLES[yo.rol]) { D = null; return; }
+  // Con dos pasos activados en la cuenta, el servidor no entrega nada hasta escribir el código (se pide en el taller).
+  if ((await rest('rpc/mi_rol', { metodo: 'POST', cuerpo: {} })) === null) { D = null; return; }
   const t = (ruta) => rest(ruta);
   const vivas = 'borrado=eq.false';
   const [clientes, unidades, cobros, estatus, oportunidades, cotizaciones, actividades, pagos, enlaces, config, historial, catalogo, mensajes, flujoFilas, conocimiento, dudas, bitacora, iaUso, ligas, plantillas, equipo] = await Promise.all([
@@ -187,7 +189,7 @@ function oportunidad(o) {
     ${cots.map((q) => `<p class="chica">Cotización ${dinero(q.total)} · vigente hasta ${fecha(q.vigente_hasta)} · ${vencida(q) ? '<b>vencida</b>' : esc(q.estado)}${q.anticipo_pct ? ` · anticipo ${q.anticipo_pct}% (${dinero(q.total * q.anticipo_pct / 100)})` : ''}${q.servicios?.length ? ` · ${esc(q.servicios.join(', '))}` : ''}
       ${vende() && q.estado === 'enviada' && !vencida(q) ? `<button type="button" class="boton chico verde" data-acepta="${q.id}">El cliente aceptó</button> <button type="button" class="boton chico" data-rechaza="${q.id}">No aceptó</button>` : ''}</p>${accionesCotizacion(o, q)}`).join('')}
     ${bloqueAgenda(o, cots)}
-    ${cots.some((q) => q.estado === 'aceptada') ? '<p class="tenue chica">La liga de pago (simulada, no cobra) se genera en la tarjeta de la pieza, ya agendada.</p>' : ''}
+    ${!cots.some((q) => q.estado === 'aceptada') ? '' : o.unidad_id && cobra() && saldoDe(o.unidad_id) > 0 ? `<p><button type="button" class="boton chico" data-liga-saldo="${o.unidad_id}">Crear liga de pago del saldo (${dinero(saldoDe(o.unidad_id))})</button></p>` : o.unidad_id ? '' : '<p class="tenue chica">La liga de pago se puede crear en cuanto se agende la pieza.</p>'}
     ${bloquePostventa(o)}
     <form data-f="paso" data-o="${o.id}">${camposPieza(o)}<label>Prioridad<select name="prioridad">${opciones([['normal', 'Normal'], ['alta', 'Alta']], o.prioridad)}</select></label><label>Etapa<select name="etapa">${ETAPAS.map(([k, t]) => `<option value="${k}" ${k === o.etapa ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
       <label>Siguiente paso<input name="accion" value="${esc(o.siguiente_accion || '')}"></label><label>Para cuándo<input type="date" name="fecha" value="${esc(o.siguiente_fecha || '')}"></label>
@@ -271,7 +273,7 @@ async function seguimiento(codigo) {
 function pintar() {
   const [, ruta = '', id] = location.hash.slice(1).split('/');
   if (!D) {
-    app.innerHTML = '<div class="panel vacio">Tu usuario no tiene acceso al CRM. <a href="../nube/index.html">Ir al taller</a></div>';
+    app.innerHTML = '<div class="panel vacio">Abre primero el taller: si tu cuenta te pide el código de verificación, escríbelo. Si no, tu usuario no tiene acceso al CRM. <a href="../nube/index.html">Ir al taller</a></div>';
     $('#menu').innerHTML = '';
     return;
   }
@@ -295,6 +297,11 @@ async function hacer(accion, listo, boton) {
   if (boton) boton.disabled = false;
 }
 const numero = (t) => Number(String(t || '').replace(/[$,\s]/g, ''));
+
+const abrirMenu = (si) => { $('#menu').classList.toggle('abierto', si); $('#abrir-menu').setAttribute('aria-expanded', String(si)); $('#abrir-menu').textContent = si ? 'Cerrar' : 'Menú'; };
+$('#abrir-menu').addEventListener('click', () => abrirMenu(!$('#menu').classList.contains('abierto')));
+window.addEventListener('hashchange', () => abrirMenu(false));
+$('#menu').addEventListener('click', (ev) => { if (ev.target.closest('a')) abrirMenu(false); });
 
 document.addEventListener('submit', (ev) => {
   ev.preventDefault();

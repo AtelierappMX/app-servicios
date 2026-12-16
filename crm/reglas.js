@@ -12,13 +12,12 @@ globalThis.CRM = globalThis.CRM || {};
     [/queja|molest|reclam|enoj|furios|p[eé]sim|mal trabajo|mal hecho|fraude|estafa|demand|profeco/i, 'Cliente molesto o reclamo'],
     [/autentic|es original|son originales|falsa|pirata|clon\b/i, 'Duda de autenticidad'],
     [/muy caro|car[ií]simo|me l[oa] dejas?|menos precio|mejor precio|otro lado.*barat|negoci/i, 'Negociación de precio'],
+    [/abogad|demand|denunci|chargeback|contracargo/i, 'Riesgo legal'],
   ];
   const AMARILLO = [
     [/hablar con|una persona|alguien|asesor|humano|llamada|llamar(me|nos)?\b|me (pueden )?marcar|con (la |el |una |un )?(especialista|encargad)/i, 'Pide hablar con una persona'],
-    [/descuento|rebaja|promoci[oó]n/i, 'Pide descuento'],
     [/garant[ií]a/i, 'Garantía'],
     [/reembols|devolu|regres(a|en) mi dinero/i, 'Reembolso o devolución'],
-    [/urge|para (el|este) (lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo|\d)|boda|para una fecha/i, 'Fecha especial'],
   ];
   function semaforo(texto, ajustes) {
     const t = String(texto || '');

@@ -205,7 +205,11 @@ globalThis.CRM = globalThis.CRM || {};
   function decir(D, c, texto) {
     const r = rellenar(D, c, texto);
     // Sin el dato real no se manda un texto a medias ni inventado: lo atiende una persona.
-    if (r.faltan.length) { CRM.motor.pasarAPersona(D, c.id, `Falta un dato para contestar (${r.faltan.join(', ')})`); return false; }
+    if (r.faltan.length) {
+      // Sin precio de catálogo no se inventa: se dice quién lo confirma y la captura sigue.
+      if (r.faltan.every((k) => k === 'precio_desde' || k === 'servicio')) return ['libre', 'plantilla'].includes(CRM.motor.enviar(D, c.id, 'Agradecemos la información. El precio lo confirmará {especialista} tras la valoración de su pieza.', { categoria: estado(c).categoria || 'respuesta' }));
+      CRM.motor.pasarAPersona(D, c.id, `Falta un dato para contestar (${r.faltan.join(', ')})`); return false;
+    }
     return ['libre', 'plantilla'].includes(CRM.motor.enviar(D, c.id, r.texto, { categoria: estado(c).categoria || 'respuesta' }));
   }
   const yaSabe = (D, c, x) => {
@@ -232,10 +236,10 @@ globalThis.CRM = globalThis.CRM || {};
     if (que === 'crear_prospecto') M.anota(D, c.id, `Prospecto nuevo por ${c.canal}`);
     else if (que === 'calificar') { if (o.etapa < E.calificado) { o.etapa = E.calificado; M.anota(D, c.id, 'Pasó a «Calificado»'); } }
     else if (que === 'avisar_cotizar') M.paquete(D, c.id);
-    else if (que === 'avisar_jose') M.pasarAPersona(D, c.id, 'Lo pide el flujo');
+    else if (que === 'avisar_jose') { if (x.id === 'fuera') M.tarea(D, c.id, 'duda', `Servicio fuera de catálogo: ${o.dano || 'ver conversación'}`); else M.pasarAPersona(D, c.id, 'Lo pide el flujo'); }
     else if (que === 'tarea_cita') M.tarea(D, c.id, 'cita', `Confirmar el día de recepción. ${c.entrega || ''}`.trim());
     else if (que === 'recordatorio') { c.seguimiento = { horas: Math.min(23, Math.max(1, Number(x.horas) || 20)), texto: String(x.texto || '') }; M.anota(D, c.id, `Queda en seguimiento (recordatorio a las ${c.seguimiento.horas} h)`); }
-    else if (que === 'avisar_envio') { o.envio = true; c.entrega = c.entrega || 'La envía'; M.pasarAPersona(D, c.id, 'Eligió enviar su pieza: coordinar dirección, empaque, guía de ida, recepción y guía de regreso'); }
+    else if (que === 'avisar_envio') { o.envio = true; c.entrega = 'La envío'; M.tarea(D, c.id, 'envio', `Coordinar envío: dirección, empaque, guía de ida, recepción y guía de regreso. ${M.resumen(D, c.id)}`); }
     // Crear la pieza exige una cotización aceptada: el flujo no puede saltarse a la persona que cotiza.
     else if (que === 'crear_pieza') { if (D.cotizaciones.some((q) => q.cliente_id === c.id && q.estado === 'aceptada' && q.oportunidad_id === o.id)) M.crearPieza(D, c.id); else M.pasarAPersona(D, c.id, 'No hay cotización aceptada'); }
   }
@@ -251,7 +255,7 @@ globalThis.CRM = globalThis.CRM || {};
         if (!decir(D, c, x.texto)) return;
         e.esperando = true; e.intentos = 0;
       } else if (x.tipo === 'condicion') e.nodo = condicion(D, c, x.que) ? x.si : x.no;
-      else if (x.tipo === 'accion') { accion(D, c, x.que, x); e.nodo = x.sig; }
+      else if (x.tipo === 'accion') { accion(D, c, x.que, x); e.nodo = x.id === 'fuera' && !c.persona && f.nodos.hay_pieza ? 'hay_pieza' : x.sig; }
       else { e.esperando = true; e.hasta = CRM.reloj.ahora(D) + x.horas * CRM.reloj.HORA; }
     }
   }
@@ -275,8 +279,9 @@ globalThis.CRM = globalThis.CRM || {};
     const seguir = (sig) => { e.categoria = 'respuesta'; e.nodo = sig; e.esperando = false; e.hasta = null; correr(D, c); return true; };
     if (x.tipo === 'espera') return seguir(x.sig);
     const M = CRM.motor, o = M.oportunidad(D, c.id), repetir = (frase, motivo) => {
-      if (e.intentos++ >= 1) M.pasarAPersona(D, c.id, motivo, 'Para atenderle mejor, le comunico con {especialista}.');
-      else M.enviar(D, c.id, frase);
+      // A la segunda no se atora ni se abandona: queda anotado y la conversación sigue.
+      if (e.intentos++ >= 1) { M.tarea(D, c.id, 'duda', `${motivo}. Respondió: «${texto.slice(0, 120)}»`); if (x.dato === 'servicio') o.dano = texto.slice(0, 60); return seguir(x.sig); }
+      M.enviar(D, c.id, frase);
       return true;
     };
     if (x.dato === 'servicio') return o.dano ? seguir(x.sig) : repetir(o.pieza ? `¿Qué le ocurrió a su ${o.pieza}?` : '¿Qué le ocurrió a su pieza?', 'No identifiqué el servicio (puede estar fuera de catálogo)');

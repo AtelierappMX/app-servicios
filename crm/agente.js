@@ -60,12 +60,24 @@ globalThis.CRM = globalThis.CRM || {};
     tarea(D, id, 'responder', `Responder: ${motivo}. ${resumen(D, id)}`);
   }
 
+  // Una duda que no se puede comprobar no detiene la conversación: queda de tarea para {especialista} y se sigue.
+  function consultar(D, id, motivo, pregunta) {
+    const c = cliente(D, id);
+    if (c.persona) return;
+    enviar(D, id, 'Permítame confirmar ese dato con {especialista}; mientras tanto, continuamos con su solicitud.');
+    anota(D, id, 'Duda por confirmar: ' + motivo);
+    tarea(D, id, 'duda', `Contestar una duda: ${motivo}. Preguntó: «${String(pregunta || '').slice(0, 160)}»`);
+    const e = F().estado(c), x = e.esperando && F().activo(D).nodos[e.nodo];
+    if (x && x.tipo === 'pregunta') { const r = F().rellenar(D, c, x.texto); if (!r.faltan.length) enviar(D, id, r.texto); }
+  }
+
   // Lo que necesita saber quien atiende, sin leer toda la conversación.
   function resumen(D, id) {
     const c = cliente(D, id), o = oportunidad(D, id), s = D.catalogo.find((x) => x.nombre === o.dano);
     const piezas = D.unidades.filter((u) => u.cliente_id === id).map((u) => `${u.folio} ${u.marca_modelo} (${estatusDe(u).nombre})`);
-    return [`Pieza: ${o.pieza || 'sin saber'}`, `Servicio: ${o.dano || 'sin saber'}`, s && `Precio «desde» del catálogo: ${R.pesos(s.desde)}`,
-      `Fotos: ${c.fotos || 0}`, c.horario && `Prefiere: ${c.horario}`, `Contacto: ${c.tel || 'sin teléfono'} (${c.canal})`, piezas.length && `Historial: ${piezas.join(', ')}`].filter(Boolean).join(' · ');
+    const entrega = o.envio || /env[ií]/i.test(c.entrega || '') ? 'La envía (coordinar envío)' : c.entrega ? 'La trae al atelier' : 'sin definir';
+    return [`Cliente: ${c.nombre || 'sin nombre'}`, `Origen: ${c.origen || c.canal}`, `Tipo: ${o.tipo || 'sin saber'}`, `Marca: ${o.marca || 'sin saber'}`, `Modelo: ${o.modelo || 'sin saber'}`, `Entrega o envío: ${entrega}`, `Servicio o daño: ${o.dano || 'sin saber'}`, s && `Precio «desde» del catálogo: ${R.pesos(s.desde)}`,
+      `Fotos: ${c.fotos || 0}`, c.horario && `Prefiere: ${c.horario}`, c.urgencia && `Prisa o fecha: ${c.urgencia}`, `Contacto: ${c.tel || 'sin teléfono'} (${c.canal})`, piezas.length && `Historial: ${piezas.join(', ')}`].filter(Boolean).join(' · ');
   }
   // Paquete para cotizar: la IA sigue contestando lo sencillo mientras alguien lo revisa.
   function paquete(D, id) {
@@ -145,7 +157,7 @@ globalThis.CRM = globalThis.CRM || {};
     const s = R.semaforo(texto, D.ajustes);
     // Un día u hora como respuesta a «¿cuándo te queda?» no es una «fecha especial».
     const lista = o.unidad_id && estatusDe(unidad(D, o.unidad_id)).tipo === 'lista';
-    if (s.pasar && !(s.motivo === 'Fecha especial' && (nodo?.dato === 'horario' || lista))) {
+    if (s.pasar) {
       const frase = s.motivo.startsWith('Cliente molesto') ? 'Lamentamos sinceramente el inconveniente. {especialista} atenderá personalmente su caso.' : s.motivo === 'Duda de autenticidad' ? 'No certificamos autenticidad por mensaje. Permítame comunicarle con {especialista}.' : s.motivo === 'Pide hablar con una persona' ? 'Con mucho gusto. {especialista} continuará personalmente con usted; le hacemos llegar desde ahora el resumen de su caso.' : 'Para ello, permítame comunicarle con {especialista}.';
       return pasarAPersona(D, id, s.motivo, frase);
     }
@@ -162,6 +174,9 @@ globalThis.CRM = globalThis.CRM || {};
       const saldo = CRM.motor.saldoDe(CRM.motor.cobroDe(D, u.id));
       return decir(saldo ? `El saldo pendiente de su folio ${u.folio} es de ${R.pesos(saldo)}.` : `Su folio ${u.folio} no presenta saldo pendiente.`, { importes: [saldo] });
     }
+    // Pedir descuento o tener prisa no detiene la conversación: se contesta y se anota para la cotización.
+    if (/descuento|rebaja|promoci[oó]n/i.test(texto)) { tarea(D, id, 'duda', `Pregunta por descuento: «${texto.slice(0, 120)}»`); return decir('El precio final lo confirmará {especialista} al valorar su pieza. Con gusto continuamos.'); }
+    if (/urge|para una fecha|boda/i.test(texto) && !lista && nodo?.dato !== 'horario') { c.urgencia = texto.slice(0, 80); tarea(D, id, 'duda', `Tiene fecha o prisa: «${c.urgencia}»`); return decir('Tomamos nota. {especialista} le confirmará si es posible para esa fecha.'); }
     // Pieza lista: lo que diga sobre cuándo pasa queda anotado para que alguien lo confirme.
     if (u && estatusDe(u).tipo === 'lista' && /lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo|mañana|\bhoy\b|a las|paso|voy|env[ií]/i.test(texto)) {
       c.entrega = texto.slice(0, 80);
@@ -206,7 +221,7 @@ globalThis.CRM = globalThis.CRM || {};
     if (/^(\s*)(ok|gracias|muchas gracias|perfecto|va|sale|listo)\b/i.test(texto)) return decir('Con gusto. Quedamos a sus órdenes.');
     if (/📷/.test(texto)) { tarea(D, id, 'responder', `Mandó una foto nueva. ${resumen(D, id)}`); return decir('Gracias. Se la hacemos llegar a {especialista}.'); }
     if (/hola|buen[oa]s/i.test(texto)) return decir(`${R.saludoHora(reloj(D))}. Le escribe el equipo de ${D.negocio}, con el apoyo de nuestro asistente virtual. ¿En qué podemos atenderle?`);
-    return pasarAPersona(D, id, 'Pregunta que la IA no sabe contestar', 'Permítame confirmarlo con {especialista}.');
+    return consultar(D, id, 'Pregunta que el asistente no sabe contestar', texto);
   }
 
   // Si pidió precio antes de mandar fotos: ya se le dio el «desde»; ahora se le piden las fotografías (con el texto del diagrama).
@@ -310,5 +325,5 @@ globalThis.CRM = globalThis.CRM || {};
     c.estadoNuevo = c.estadoUnidad = null;
   }
 
-  CRM.motor = { avisarEstado, etiquetaEstado, cliente, oportunidad, unidad, chat, ultimoDelCliente, cotizacionDe, vigente, anota, tarea, cerrarTareas, enviar, pasarAPersona, resumen, paquete, cotizar, extender, aceptar, rechazar, contestar, llega, planDe, procesarSeguimientos, avanzarReloj, crearPieza, siguienteEstatus, avanzarPieza, fechaTexto };
+  CRM.motor = { consultar, avisarEstado, etiquetaEstado, cliente, oportunidad, unidad, chat, ultimoDelCliente, cotizacionDe, vigente, anota, tarea, cerrarTareas, enviar, pasarAPersona, resumen, paquete, cotizar, extender, aceptar, rechazar, contestar, llega, planDe, procesarSeguimientos, avanzarReloj, crearPieza, siguienteEstatus, avanzarPieza, fechaTexto };
 })();

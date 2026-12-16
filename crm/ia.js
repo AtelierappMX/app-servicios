@@ -111,7 +111,7 @@ globalThis.CRM = globalThis.CRM || {};
       method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': llave }, signal: AbortSignal.timeout(30_000), // una sola llamada: sin reintentos que dupliquen el costo
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: sistema }] },
-        contents: [{ role: 'user', parts: [{ text: `FUENTES:\n${lista.map((f) => `[${f.id}] ${f.texto}`).join('\n') || '(ninguna)'}\n\nPREGUNTA DEL CLIENTE:\n${String(pregunta).slice(0, 500)}` }] }],
+        contents: [{ role: 'user', parts: [{ text: `FUENTES:\n${lista.map((f) => `[${f.id}] ${f.texto}`).join('\n') || '(ninguna)'}\n\nPREGUNTA DEL CLIENTE:\n${String(pregunta).replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, '[correo]').replace(/\+?\d[\d\s()-]{6,}\d/g, '[número]').slice(0, 500)}` }] }],
         generationConfig: { responseMimeType: 'application/json', maxOutputTokens: 2048, ...(/lite/.test(modelo) ? {} : { thinkingConfig: { thinkingLevel: 'LOW' } }) },
       }),
     });
