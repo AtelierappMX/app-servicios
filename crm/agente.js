@@ -52,7 +52,7 @@ globalThis.CRM = globalThis.CRM || {};
 
   function pasarAPersona(D, id, motivo, frase) {
     const c = cliente(D, id);
-    if (frase) enviar(D, id, frase + (habil(reloj(D), D.ajustes.horario) ? '' : ' {especialista} le confirmará dentro de nuestro horario de atención.'));
+    if (frase) enviar(D, id, frase + (habil(reloj(D), D.ajustes.horario) ? '' : ' Le confirmaremos dentro de nuestro horario de atención.'));
     if (c.persona) return;
     c.persona = true;
     nota(D, id, 'La IA dejó de responder: ' + motivo);
@@ -83,7 +83,7 @@ globalThis.CRM = globalThis.CRM || {};
     const o = oportunidad(D, id), dias = Number(vigencia_dias) || D.ajustes.vigencia_dias;
     const anticipo = R.anticipoDe(total, D.ajustes.anticipo), vence = reloj(D) + dias * DIA;
     const hasta = new Date(vence).toLocaleDateString('es-MX', { day: 'numeric', month: 'long' });
-    const como = enviar(D, id, `Tu cotización: ${servicios.join(', ')}. Total ${R.pesos(total)}${anticipo === null ? '' : `, anticipo ${R.pesos(anticipo)}`}.${dias_trabajo ? ` Tiempo estimado: ${dias_trabajo} días.` : ''} Vigente hasta el ${hasta}.`, { quien: 'persona', categoria: 'utilidad' });
+    const como = enviar(D, id, `Su cotización: ${servicios.join(', ')}. Total ${R.pesos(total)}${anticipo === null ? '' : `, anticipo ${R.pesos(anticipo)}`}.${dias_trabajo ? ` Tiempo estimado: ${dias_trabajo} días.` : ''} Vigente hasta el ${hasta}.`, { quien: 'persona', categoria: 'utilidad' });
     if (como !== 'libre' && como !== 'plantilla') return como;
     D.cotizaciones.filter((q) => q.cliente_id === id && q.estado === 'enviada').forEach((q) => { q.estado = 'reemplazada'; });
     D.cotizaciones.push({ id: 'q' + (D.cotizaciones.length + 1), cliente_id: id, oportunidad_id: o.id, total, servicios, dias_trabajo: dias_trabajo || null, creada_en: reloj(D), vence_en: vence, estado: 'enviada' });
@@ -124,7 +124,6 @@ globalThis.CRM = globalThis.CRM || {};
   // Cómo se llama el estado de una pieza cuando se le dice a la clienta (los mismos de su enlace de seguimiento).
   const ETIQUETA = { por_ingresar: 'Por recibir', por_recibir: 'Por recibir', inicio: 'Recibida', proceso: 'En proceso', bunker: 'En control de calidad', lista: 'Lista', entregada: 'Entregada', garantia: 'En garantía' };
   const etiquetaEstado = (u) => { const t = estatusDe(u)?.tipo; return u.enviada && t !== 'entregada' ? 'Enviada' : ETIQUETA[t] || estatusDe(u)?.nombre || 'En proceso'; };
-  const MARCAS = /louis|vuitton|chanel|gucci|prada|fendi|dior|coach|speedy|neverfull|michael kors|herm[eè]s|birkin|kelly/i;
   function contestar(D, id, texto) {
     const c = cliente(D, id), motor = F();
     let o = oportunidad(D, id);
@@ -147,7 +146,7 @@ globalThis.CRM = globalThis.CRM || {};
     }
     const q = cotizacionDe(D, id);
     if (o.etapa === E.cotizado && q) {
-      if (/\bacepto\b|^s[ií],? (acepto|la quiero|adelante)|^adelante\b/i.test(texto)) return aceptar(D, id) || pasarAPersona(D, id, 'Aceptó una cotización que ya venció', 'Déjame confirmarlo con {especialista}.');
+      if (/\bacepto\b|^s[ií],? (acepto|la quiero|adelante)|^adelante\b/i.test(texto)) return aceptar(D, id) || pasarAPersona(D, id, 'Aceptó una cotización que ya venció', 'Permítame confirmarlo con {especialista}.');
       if (/pensar|luego (te )?(aviso|digo)|lo veo/i.test(texto) && vigente(D, q)) {
         anota(D, id, 'Lo va a pensar');
         return decir(`Por supuesto, sin ninguna prisa. Su cotización sigue vigente hasta el ${new Date(q.vence_en).toLocaleDateString('es-MX', { day: 'numeric', month: 'long' })}.`, { fechaDelSistema: true });
@@ -174,7 +173,7 @@ globalThis.CRM = globalThis.CRM || {};
       return decir(lista.length === 1 ? `Con gusto. Le informo que ${uno(lista[0])}. {especialista} le dará más detalles cuando usted lo desee.` : `Con gusto. Sus piezas: ${lista.slice(0, 5).map((x) => `folio ${x.folio}, ${x.marca_modelo || 'pieza'}: ${etiquetaEstado(x)}`).join('; ')}.`);
     }
     const servicio = D.catalogo.find((x) => new RegExp(x.claves, 'i').test(texto));
-    const marca = texto.match(MARCAS)?.[0].replace(/^./, (x) => x.toUpperCase());
+    const dicha = R.pieza(texto);
     // Ya se entregó y pide otro trabajo: es una venta nueva del mismo cliente (no se duplica el cliente).
     // Contestando la encuesta, «quiero...» u «otra...» abre venta nueva; un número o un comentario es la calificación.
     const pideOtra = nodo?.dato === 'calificacion' && /quiero|necesito|otra|ahora/i.test(texto);
@@ -183,7 +182,8 @@ globalThis.CRM = globalThis.CRM || {};
       D.oportunidades.push(o);
       Object.assign(c, { recordatorios: [], fotos: 0, flujo: null });
     }
-    if (marca && !o.pieza) o.pieza = marca;
+    for (const k of ['marca', 'modelo', 'tipo']) if (dicha[k] && !o[k]) o[k] = dicha[k];
+    if (!o.pieza && (o.marca || o.modelo)) o.pieza = [o.marca, o.modelo].filter(Boolean).join(' ');
     if (servicio && !o.dano) o.dano = servicio.nombre;
     const arranca = !motor.estado(c).iniciado && o.etapa <= E.calificado;
     if (arranca) motor.empezar(D, c);

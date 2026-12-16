@@ -877,6 +877,7 @@ function bloqueLlegada(u) {
   return `<section class="panel llegada separa"><h2>Todavía no llega</h2>
     <p>Cuando esté en tus manos: toma las <b>fotos de ingreso</b> (cómo llega) en el apartado Fotos y confirma.</p>
     <p class="tenue chica">${listas} foto(s) de ingreso guardada(s)${subiendo ? ` · ${subiendo} subiendo…` : ''}${listas || subiendo ? '' : ' · falta al menos una'}. Se necesita internet.</p>
+    ${subiendo ? `<p class="chica"><progress max="${ingreso.length}" value="${listas}" aria-label="Fotos subidas"></progress> Subiendo fotos: ${listas} de ${ingreso.length}. Espere para confirmar.</p>` : ''}
     <button type="button" class="boton primario grande" id="b-llego" ${listas && !subiendo ? '' : 'disabled'}>Confirmar llegada</button></section>`;
 }
 // Mientras suben las fotos se vuelve a revisar, para activar el botón sin tocar nada.

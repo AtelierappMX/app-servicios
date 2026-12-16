@@ -279,7 +279,12 @@ globalThis.CRM = globalThis.CRM || {};
       return true;
     };
     if (x.dato === 'servicio') return o.dano ? seguir(x.sig) : repetir(o.pieza ? `¿Qué le ocurrió a su ${o.pieza}?` : '¿Qué le ocurrió a su pieza?', 'No identifiqué el servicio (puede estar fuera de catálogo)');
-    if (x.dato === 'pieza') { o.pieza ||= texto.replace(/^es (un|una)? ?/i, '').slice(0, 40); return seguir(x.sig); }
+    if (x.dato === 'pieza') {
+      const p = CRM.reglas.pieza(texto, true);
+      for (const k of ['marca', 'modelo', 'tipo']) if (p[k] && !o[k]) o[k] = p[k];
+      o.pieza ||= [p.marca, p.modelo].filter(Boolean).join(' ') || texto.replace(/^es (un|una)? ?/i, '').slice(0, 40);
+      return seguir(x.sig);
+    }
     if (x.dato === 'fotos') return (c.fotos || 0) > 0 ? seguir(x.sig) : repetir('Con gusto. Cuando le resulte conveniente, puede enviarnos las fotografías para realizar la valoración.', 'No pudo mandar fotos');
     if (x.dato === 'telefono') {
       const d = texto.replace(/\D/g, '');

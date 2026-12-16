@@ -222,9 +222,12 @@ async function registrarAvance(u, estatusId, fecha, comentario) {
   });
 }
 function moverEstatus(u, alTerminar) {
-  const sigue = D.estatus.get(siguienteEstatus(u.estatus_id));
+  let sigueId = siguienteEstatus(u.estatus_id);
+  while (u.origen === 'crm' && /^(cotizada|autorizada)$/i.test(D.estatus.get(sigueId)?.nombre || '')) sigueId = siguienteEstatus(sigueId);
+  const sigue = D.estatus.get(sigueId);
   const porDefecto = yo.rol !== 'lector' && sigue && estatusPermitido(sigue, u) ? sigue.id : null;
-  const opciones = opcionesEstatus(porDefecto, (e) => estatusPermitido(e, u));
+  // En piezas que vienen del CRM, cotizar y autorizar ya ocurrió antes de que llegaran.
+  const opciones = opcionesEstatus(porDefecto, (e) => estatusPermitido(e, u) && !(u.origen === 'crm' && /^(cotizada|autorizada)$/i.test(e.nombre)));
   const nota = yo.rol !== 'editor' ? ''
     : yaLaRecogieron(u) ? '<p class="alerta separa">La oficina ya recogió esta pieza terminada: solo puedes agregar una nota.</p>'
     : '<p class="tenue chica">Cuando la termines, ponle el estatus de <b>terminada</b> (control de calidad). «Lista para entregar» y «Entregada» los pone la oficina. Al ponerla terminada le llega un aviso a la supervisora para que revise la calidad.</p>';

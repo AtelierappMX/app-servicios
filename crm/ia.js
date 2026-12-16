@@ -44,6 +44,8 @@ globalThis.CRM = globalThis.CRM || {};
   function plan(d) {
     const t = d.texto, asunto = tema(t);
     if (d.esBaja || d.esBot || d.semaforo.pasar || !esDuda(t) || !palabras(t).length) return { ruta: 'diagrama' };
+    // Preguntar cuánto cuesta un servicio del catálogo se contesta con su «desde», no con una respuesta general.
+    if (d.servicio && /precio|cu[aá]nto (cuesta|cobran|sale|es\b|vale)|costo|cotiz/i.test(t) && !/final|exacto|definitivo|total/i.test(t)) return { ruta: 'diagrama' };
     const k = buscar(d.conocimiento, t);
     if (k) return { ruta: 'conocimiento', respuesta: k.respuesta };
     if (asunto === 'garantia' || asunto === 'descuento') return { ruta: 'diagrama' };

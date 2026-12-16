@@ -22,10 +22,11 @@ function conversacion(c) {
     <div class="chat-real">${ms.slice(-40).map((m) => `<div class="burbuja de-${m.de}">${m.foto_drive_id ? `<img data-foto-chat="${m.id}" alt="Foto">` : ''}<span>${esc(m.texto)}</span><small class="tenue">${{ cliente: 'Cliente', persona: 'Equipo', ia: 'Asistente', nota: 'Nota interna' }[m.de]} · ${cuando(m.creado_en)}</small></div>`).join('') || '<p class="tenue">Sin mensajes.</p>'}</div>
     ${c.con_persona ? '<p class="alerta"><b>Necesita a una persona:</b> el asistente dejó de contestar en esta conversación.</p>' : ''}
     <p class="chica">${D.iaUso.some((u) => u.cliente_id === c.id) ? `<span class="tenue">IA en esta conversación: ${D.iaUso.filter((u) => u.cliente_id === c.id).length} (${usd(gastoIA(c.id))}). </span>` : ''}Quién atiende: <b>${c.con_persona ? 'una persona' : 'el asistente (automático)'}</b> <button type="button" class="boton chico" data-atiende="${c.id}">${c.con_persona ? 'Devolver al asistente' : 'La tomo yo'}</button>${p ? ` <span class="tenue">${esc(p.motivo)}</span>` : ''}</p>
+    <div class="fila">${D.plantillas.filter((p) => p.tipo === 'rapida' && p.activo).map((p) => `<button type="button" class="boton chico" data-rapida="${p.id}">${esc(p.nombre)}</button>`).join('')}</div>
     <form data-f="responder" data-c="${c.id}" data-toma="1"><label>Responder tú (tomas la conversación)<textarea name="texto" rows="3" required></textarea></label><button class="boton primario">Enviar respuesta</button></form>
     <label class="boton chico">📎 Mandar una foto<input type="file" accept="image/*" data-foto-de="persona" data-c="${c.id}" hidden></label>
     <form data-f="nota-chat" data-c="${c.id}" class="escribir"><input name="texto" placeholder="Nota interna (el cliente no la ve)" required autocomplete="off"><button class="boton">Guardar nota</button></form>
-    ${vende() ? `<form data-f="entrante" data-c="${c.id}" class="escribir"><input name="texto" placeholder="Probar: escribe como si fueras el cliente" required autocomplete="off"><button class="boton">Simular mensaje</button></form><label class="boton chico">📷 Probar: el cliente manda una foto<input type="file" accept="image/*" data-foto-de="cliente" data-c="${c.id}" hidden></label>` : ''}</section>`;
+    ${vende() ? `<form data-f="entrante" data-c="${c.id}" class="escribir"><input name="texto" placeholder="Probar: escribe como si fueras el cliente" required autocomplete="off"><select name="canal" aria-label="Canal de prueba"><option value="simulado">Prueba</option><option value="instagram">Instagram (prueba)</option><option value="facebook">Facebook (prueba)</option></select><button class="boton">Simular mensaje</button></form><label class="boton chico">📷 Probar: el cliente manda una foto<input type="file" accept="image/*" data-foto-de="cliente" data-c="${c.id}" hidden></label>` : ''}</section>`;
 }
 
 function bandeja() {
@@ -95,7 +96,7 @@ function ajustesVista() {
     <label>Idioma de las plantillas<input name="waidioma" value="${esc(conf('crm_wa_idioma'))}" placeholder="es_MX"></label>
     <button class="boton primario">Guardar configuración</button></form>
     <section class="panel separa"><h2>Conexión con WhatsApp</h2><div id="wa-estado" class="tenue">Revisando…</div>
-    <details><summary>Trámites de Meta para empezar</summary><ol class="chica"><li>Cuenta de Meta Business a nombre del negocio (business.facebook.com).</li><li>Tener a la mano: razón social o nombre, domicilio, teléfono, correo y página o red social del negocio.</li><li>Un número para WhatsApp que no esté usándose en la app de WhatsApp.</li><li>En developers.facebook.com: crear app de tipo negocio y agregar WhatsApp (da un número de prueba).</li><li>Verificación del negocio y método de pago en Meta.</li><li>Publicar un aviso de privacidad en una página web (Meta pide el enlace).</li><li>Crear las plantillas de recordatorio y reactivación y esperar su aprobación.</li><li>Guardar las 4 llaves en Supabase (Secrets), nunca en la app ni en un chat.</li></ol></details></section>${ajustesCamino()}`;
+    <details><summary>Trámites de Meta para empezar</summary><ol class="chica"><li>Cuenta de Meta Business a nombre del negocio (business.facebook.com).</li><li>Tener a la mano: razón social o nombre, domicilio, teléfono, correo y página o red social del negocio.</li><li>Un número para WhatsApp que no esté usándose en la app de WhatsApp.</li><li>En developers.facebook.com: crear app de tipo negocio y agregar WhatsApp (da un número de prueba).</li><li>Verificación del negocio y método de pago en Meta.</li><li>Publicar un aviso de privacidad en una página web (Meta pide el enlace).</li><li>Crear las plantillas de recordatorio y reactivación y esperar su aprobación.</li><li>Guardar las 4 llaves en Supabase (Secrets), nunca en la app ni en un chat.</li></ol></details></section>${ajustesPlantilla()}${ajustesCamino()}`;
 }
 
 let mesReporte = hoy().slice(0, 7);
@@ -120,8 +121,8 @@ function reportes() {
 document.addEventListener('submit', (ev) => {
   const f = ev.target, tipo = f.dataset.f, v = Object.fromEntries(new FormData(f)), b = f.querySelector('button'), c = f.dataset.c;
   if (tipo === 'responder') return hacer(() => funcionAgente({ accion: 'responder', cliente_id: c, texto: v.texto.trim() }).then(() => f.reset()), 'Respuesta enviada.', b);
-  if (tipo === 'nota-chat') return hacer(() => alta('mensajes', { cliente_id: c, de: 'nota', canal: 'simulado', texto: v.texto.trim() }), 'Nota guardada.', b);
-  if (tipo === 'entrante') return hacer(() => funcionAgente({ accion: 'entrante', cliente_id: c, texto: v.texto.trim() }).then(() => f.reset()), 'Mensaje de prueba recibido.', b);
+  if (tipo === 'nota-chat') return hacer(() => alta('mensajes', { cliente_id: c, de: 'nota', canal: 'simulado', texto: v.texto.trim() }).then(() => avisarMenciones(c, v.texto.trim())), 'Nota guardada.', b);
+  if (tipo === 'entrante') return hacer(() => funcionAgente({ accion: 'entrante', cliente_id: c, texto: v.texto.trim(), canal: v.canal }).then(() => f.reset()), 'Mensaje de prueba recibido.', b);
   if (tipo === 'servicio') {
     const fila = { nombre: v.nombre.trim(), desde: numero(v.desde), sinonimos: v.sinonimos.split(',').map((x) => x.trim().toLowerCase()).filter(Boolean), categoria: v.categoria || 'otra' };
     if (!(fila.desde > 0)) return avisar('Escribe el precio con números.', true);
@@ -150,7 +151,7 @@ document.addEventListener('click', (ev) => {
     if (!op) return avisar('Esta pieza no viene del CRM: no hay a quién avisar desde aquí.', true);
     const quitar = !!env.dataset.quitar;
     if (!confirmado(env, quitar ? '¿Quitar? Tocar otra vez' : '¿Avisar que va de regreso? Tocar otra vez')) return;
-    return hacer(() => cambia('oportunidades', `id=eq.${op.id}`, { enviada_en: quitar ? null : new Date().toISOString() }), quitar ? 'Listo.' : 'Marcada como enviada. El aviso sale en unos minutos.');
+    return hacer(() => cambia('oportunidades', `id=eq.${op.id}`, { enviada_en: quitar ? null : new Date().toISOString() }), quitar ? 'Listo.' : 'Marcada como enviada. El aviso ya está en la cola.');
   }
   const id = ev.target.closest('[data-atiende]')?.dataset.atiende;
   if (id) hacer(() => cambia('clientes', `id=eq.${id}`, { con_persona: !cliente(id).con_persona }), 'Listo.');

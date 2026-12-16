@@ -9,9 +9,9 @@ const $ = (s, el = document) => el.querySelector(s);
 const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const dinero = (n) => Number(n || 0).toLocaleString('es-MX', { style: 'currency', currency: 'MXN', maximumFractionDigits: 2 });
 // El día se calcula en la zona horaria del negocio (Configuración), no en la del servidor ni en hora universal.
-const diaEnZona = (t) => new Intl.DateTimeFormat('en-CA', { timeZone: (typeof D !== 'undefined' && D?.config?.crm_zona) || undefined, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(t));
+const diaEnZona = (t) => new Intl.DateTimeFormat('en-CA', { timeZone: (typeof D !== 'undefined' && D?.config?.crm_zona) || 'America/Monterrey', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(t));
 const hoy = (mas = 0) => diaEnZona(Date.now() + mas * 864e5);
-const fecha = (iso) => (iso ? new Date(String(iso).slice(0, 10) + 'T12:00:00').toLocaleDateString('es-MX', { day: 'numeric', month: 'short' }) : '—');
+const fecha = (iso) => (iso ? new Date((String(iso).includes('T') ? diaEnZona(iso) : String(iso).slice(0, 10)) + 'T12:00:00').toLocaleDateString('es-MX', { day: 'numeric', month: 'short' }) : '—');
 const tel10 = (t) => { const d = String(t || '').replace(/\D/g, ''); return d.length >= 10 ? d.slice(-10) : ''; };
 const app = $('#app');
 const ETAPAS = [['nuevo', 'Nuevo'], ['calificado', 'Calificado'], ['por_cotizar', 'Por cotizar'], ['cotizado', 'Cotizado'], ['aceptado', 'Aceptado'], ['en_taller', 'En taller'], ['entregado', 'Entregado'], ['postventa', 'Postventa']];
@@ -86,16 +86,17 @@ async function cargar() {
   if (!yo?.activo || !ROLES[yo.rol]) { D = null; return; }
   const t = (ruta) => rest(ruta);
   const vivas = 'borrado=eq.false';
-  const [clientes, unidades, cobros, estatus, oportunidades, cotizaciones, actividades, pagos, enlaces, config, historial, catalogo, mensajes, flujoFilas, conocimiento, dudas, bitacora, iaUso] = await Promise.all([
+  const [clientes, unidades, cobros, estatus, oportunidades, cotizaciones, actividades, pagos, enlaces, config, historial, catalogo, mensajes, flujoFilas, conocimiento, dudas, bitacora, iaUso, ligas, plantillas, equipo] = await Promise.all([
     t(`clientes?select=*&${vivas}&order=nombre`), t(`unidades?select=id,folio,cliente_id,tipo,marca,modelo,estatus_id,fecha_promesa,trabajo&${vivas}`),
     t(`cobros?select=unidad_id,precio,anticipo,liquidado&${vivas}`), t('estatus?select=id,nombre,color,tipo'), t(`oportunidades?select=*&${vivas}&order=creado_en`),
     t(`cotizaciones?select=*&${vivas}&order=creado_en`), t(`actividades?select=*&${vivas}&order=vence`), t(`pagos?select=*&${vivas}&order=creado_en`),
     t(`enlaces_seguimiento?select=*&${vivas}&order=creado_en`), t('config?select=clave,valor'), t(`historial?select=unidad_id,estatus_nombre,fecha,comentario,creado_en&${vivas}&order=creado_en`), t(`catalogo?select=*&${vivas}&order=nombre`), t(`mensajes?select=*&${vivas}&order=creado_en.desc,orden.desc&limit=600`), t(`flujo_versiones?select=*&${vivas}&order=n`),
     t(`crm_conocimiento?select=*&${vivas}&order=creado_en.desc`), t('crm_dudas?select=*&order=creado_en.desc&limit=200'), t('crm_agente_log?select=*&order=creado_en.desc&limit=200'),
-    t(`crm_ia_uso?select=cliente_id,costo_usd,aceptada,creado_en&creado_en=gte.${new Date().toISOString().slice(0, 7)}-01`),
+    t(`crm_ia_uso?select=cliente_id,costo_usd,aceptada,error,creado_en&creado_en=gte.${new Date(Date.now() - 366 * 864e5).toISOString().slice(0, 10)}`),
+    t(`ligas_pago?select=*&${vivas}&order=creado_en`), t(`crm_plantillas?select=*&${vivas}&order=nombre`), rest('rpc/crm_equipo', { metodo: 'POST', cuerpo: {} }),
   ]);
   mensajes.reverse(); // los 600 más recientes, en orden
-  D = { conocimiento, dudas, bitacora, iaUso, flujoFilas, catalogo, mensajes, clientes, unidades, cobros, estatus, oportunidades, cotizaciones, actividades, pagos, enlaces, historial, config: Object.fromEntries(config.map((c) => [c.clave, c.valor])) };
+  D = { ligas, plantillas, equipo, conocimiento, dudas, bitacora, iaUso, flujoFilas, catalogo, mensajes, clientes, unidades, cobros, estatus, oportunidades, cotizaciones, actividades, pagos, enlaces, historial, config: Object.fromEntries(config.map((c) => [c.clave, c.valor])) };
   prepararMotor();
 }
 
@@ -138,7 +139,7 @@ function panelAvisos() {
     ${enviados.length ? `<details><summary>Enviados (últimos ${enviados.length})</summary>${enviados.map((a) => `<p class="tenue chica"><b>${esc(cliente(a.cliente_id)?.nombre)}</b> · ${esc(a.texto)}<br>Enviado por ${esc(a.hecha_por_nombre || '—')} el ${a.hecha_en ? new Date(a.hecha_en).toLocaleString('es-MX', { dateStyle: 'medium', timeStyle: 'short' }) : '—'}</p>`).join('')}</details>` : ''}</section>`;
 }
 function hoyVista() {
-  const pendientes = D.actividades.filter((a) => a.tipo !== 'aviso' && !a.hecha && (!a.vence || a.vence <= hoy()));
+  const pendientes = D.actividades.filter((a) => a.tipo !== 'aviso' && a.tipo !== 'mencion' && !a.hecha && (!a.vence || a.vence <= hoy()));
   const frias = D.oportunidades.filter((o) => abierta(o) && o.siguiente_fecha && o.siguiente_fecha <= hoy());
   const vencidas = D.cotizaciones.filter((q) => q.estado === 'enviada' && q.vigente_hasta < hoy());
   const deben = D.clientes.filter((c) => saldoCliente(c.id) > 0).sort((a, b) => saldoCliente(b.id) - saldoCliente(a.id));
@@ -146,7 +147,7 @@ function hoyVista() {
   const opo = (o, t) => (cliente(o.cliente_id) ? filaCliente(cliente(o.cliente_id), t) : '');
   return `<section class="portada"><div class="portada-cab"><div><div class="portada-saludo">Hola, ${esc(yo.nombre || ROLES[yo.rol])}</div><h1>${esc(D.config.nombre_taller || 'Mi negocio')}</h1></div></div>
       <div class="portada-cifras"><a href="#/clientes"><b>${D.clientes.length}</b><span>clientes</span></a><a href="#/embudo"><b>${D.oportunidades.filter(abierta).length}</b><span>tratos abiertos</span></a><a href="#/"><b>${pendientes.length + frias.length}</b><span>para hoy</span></a>${porEnviar().length ? `<a href="#/"><b>${porEnviar().length}</b><span>avisos por enviar</span></a>` : ''}<a href="#/clientes"><b>${dinero(total)}</b><span>por cobrar</span></a></div></section>
-    ${panelAvisos()}
+    ${alertasHoy()}${panelAvisos()}
     <div class="rejilla-kpi">
       <section class="panel"><h2>Tareas</h2>${pendientes.map((a) => `<div class="opcion"><a href="#/cliente/${a.cliente_id}"><b>${esc(cliente(a.cliente_id)?.nombre)}</b><br><span class="tenue chica">${esc(a.texto)} · ${fecha(a.vence)}</span></a><button type="button" class="boton chico" data-hecha="${a.id}">Hecha</button></div>`).join('') || '<p class="tenue">Nada pendiente.</p>'}</section>
       <section class="panel"><h2>Siguiente paso</h2>${frias.map((o) => opo(o, `${atrasada(o) ? 'Atrasado: ' : ''}${o.siguiente_accion || 'Dar seguimiento'} · ${fecha(o.siguiente_fecha)}`)).join('') || '<p class="tenue">Ningún trato pide atención hoy.</p>'}</section>
@@ -161,7 +162,7 @@ function listaClientes() {
 }
 const clientesVista = () => `<h1>Clientes</h1><input type="search" id="buscar" class="separa" placeholder="Nombre, teléfono, folio o etiqueta" value="${esc(filtro)}" autocomplete="off"><div id="lista">${listaClientes()}</div>
   <section class="panel separa"><h2>Cliente nuevo</h2><form data-f="cliente"><label>Nombre<input name="nombre" required maxlength="80"></label><label>Teléfono<input name="telefono" inputmode="tel"></label>
-  <label>Cómo llegó<select name="origen">${['whatsapp', 'instagram', 'facebook', 'anuncio', 'recomendacion', 'local'].map((o) => `<option>${o}</option>`).join('')}</select></label><button class="boton primario">Guardar cliente</button></form></section>`;
+  <label>Campaña<input name="campana" maxlength="60"></label><label>Cómo llegó<select name="origen">${['whatsapp', 'instagram', 'facebook', 'anuncio', 'recomendacion', 'local'].map((o) => `<option>${o}</option>`).join('')}</select></label><button class="boton primario">Guardar cliente</button></form></section>`;
 
 const enviadaOp = (u) => D.oportunidades.find((o) => o.unidad_id === u.id && o.enviada_en);
 function tarjetaPieza(u) {
@@ -172,6 +173,7 @@ function tarjetaPieza(u) {
     <dl class="datos"><div><dt>Precio</dt><dd>${dinero(precioDe(u.id))}</dd></div><div><dt>Pagado</dt><dd>${dinero(pagadoDe(u.id))}</dd></div><div><dt>Saldo</dt><dd>${dinero(saldo)}</dd></div></dl>
     ${pagos.map((p) => `<p class="tenue chica">${fecha(p.fecha)} · ${dinero(p.monto)} · ${esc(p.forma || (p.origen === 'taller' ? 'taller' : ''))}${p.referencia ? ' · ' + esc(p.referencia) : ''}</p>`).join('')}
     <details class="chica"><summary>Recorrido de la pieza</summary>${D.historial.filter((h) => h.unidad_id === u.id).map((h) => `<p class="tenue chica">${fecha(h.fecha)} · <b>${esc(h.estatus_nombre || 'Nota')}</b>${h.comentario ? ' · ' + esc(h.comentario) : ''}</p>`).join('') || '<p class="tenue chica">Sin movimientos.</p>'}</details>
+    ${extrasPieza(u, saldo)}
     ${porRecibir(u) ? '<p class="alerta">Todavía no llega al taller. Recepción confirma su llegada con fotos.</p>' : ''}
     ${enviadaOp(u) ? `<p>Enviada de regreso el ${fecha(enviadaOp(u).enviada_en)} <button type="button" class="boton chico" data-enviada="${u.id}" data-quitar="1">Quitar</button></p>` : (vende() || cobra()) && !porRecibir(u) && estatusDe(u)?.tipo !== 'entregada' ? `<p><button type="button" class="boton chico" data-enviada="${u.id}">Marcar enviada de regreso</button> <span class="tenue chica">Envía el aviso y se ve «Enviada» en su enlace.</span></p>` : ''}
     ${cobra() && saldo > 0 ? `<form data-f="pago" data-u="${u.id}"><h3>Registrar pago</h3><label>Cantidad<input name="monto" inputmode="decimal" required></label><label>Forma<select name="forma">${FORMAS.map((f) => `<option>${f}</option>`).join('')}</select></label><label>Referencia o comprobante<input name="referencia"></label><button class="boton verde">Registrar pago</button></form>` : ''}
@@ -182,16 +184,16 @@ function oportunidad(o) {
   const cots = D.cotizaciones.filter((q) => q.oportunidad_id === o.id);
   return `<section class="panel"><h2>${esc(o.pieza || 'Trato')} · ${esc(ETAPAS.find(([k]) => k === o.etapa)?.[1])}</h2>
     ${o.motivo_perdido ? `<p class="alerta">No compró: ${esc(o.motivo_perdido)}</p>` : ''}
-    ${cots.map((q) => `<p class="chica">Cotización ${dinero(q.total)} · vigente hasta ${fecha(q.vigente_hasta)} · ${vencida(q) ? '<b>vencida</b>' : esc(q.estado)}${q.anticipo_pct ? ` · anticipo ${q.anticipo_pct}% (${dinero(q.total * q.anticipo_pct / 100)})` : ''}
-      ${vende() && q.estado === 'enviada' && !vencida(q) ? `<button type="button" class="boton chico verde" data-acepta="${q.id}">El cliente aceptó</button> <button type="button" class="boton chico" data-rechaza="${q.id}">No aceptó</button>` : ''}</p>`).join('')}
+    ${cots.map((q) => `<p class="chica">Cotización ${dinero(q.total)} · vigente hasta ${fecha(q.vigente_hasta)} · ${vencida(q) ? '<b>vencida</b>' : esc(q.estado)}${q.anticipo_pct ? ` · anticipo ${q.anticipo_pct}% (${dinero(q.total * q.anticipo_pct / 100)})` : ''}${q.servicios?.length ? ` · ${esc(q.servicios.join(', '))}` : ''}
+      ${vende() && q.estado === 'enviada' && !vencida(q) ? `<button type="button" class="boton chico verde" data-acepta="${q.id}">El cliente aceptó</button> <button type="button" class="boton chico" data-rechaza="${q.id}">No aceptó</button>` : ''}</p>${accionesCotizacion(o, q)}`).join('')}
     ${bloqueAgenda(o, cots)}
     ${bloquePostventa(o)}
-    <form data-f="paso" data-o="${o.id}"><label>Etapa<select name="etapa">${ETAPAS.map(([k, t]) => `<option value="${k}" ${k === o.etapa ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+    <form data-f="paso" data-o="${o.id}">${camposPieza(o)}<label>Prioridad<select name="prioridad">${opciones([['normal', 'Normal'], ['alta', 'Alta']], o.prioridad)}</select></label><label>Etapa<select name="etapa">${ETAPAS.map(([k, t]) => `<option value="${k}" ${k === o.etapa ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
       <label>Siguiente paso<input name="accion" value="${esc(o.siguiente_accion || '')}"></label><label>Para cuándo<input type="date" name="fecha" value="${esc(o.siguiente_fecha || '')}"></label>
       <label>Si no compró, motivo<input name="motivo" value="${esc(o.motivo_perdido || '')}"></label><button class="boton primario">Guardar</button></form>
-    ${vende() && abierta(o) && !o.unidad_id ? `<form data-f="cotizar" data-o="${o.id}"><h3>Cotizar</h3><label>Precio real<input name="total" inputmode="decimal" required></label><label>Qué incluye<input name="servicios" placeholder="Ej. Cambio de asas"></label>
+    ${vende() && abierta(o) && !o.unidad_id ? `<form data-f="cotizar" data-o="${o.id}"><h3>Cotizar</h3>${camposPieza(o)}<label>Precio real<input name="total" inputmode="decimal" required></label><label>Qué incluye<input name="servicios" placeholder="Ej. Cambio de asas"></label>
       <label>Del catálogo<select name="catalogo"><option value="">—</option>${activos().map((s) => `<option value="${s.id}">${esc(s.nombre)} (desde ${dinero(s.desde)})</option>`).join('')}</select></label><p class="tenue chica desde-hint"></p><label>Anticipo que se pide<select name="anticipo"><option value="">No se pide / sin decidir</option>${[30, 50, 100].map((n) => `<option value="${n}" ${conf('crm_anticipo_valor') === String(n) ? 'selected' : ''}>${n}%</option>`).join('')}</select></label>
-      <label>Días de trabajo<input type="number" min="1" name="dias"></label><label>Vigencia (días)<input type="number" min="1" name="vigencia" value="${vigenciaDias()}" required></label><button class="boton">Guardar cotización</button></form>` : ''}</section>`;
+      <label>Días de trabajo<input type="number" min="1" name="dias" value="${esc(D.config.crm_dias_trabajo || '')}"></label><label>Vigencia (días)<input type="number" min="1" name="vigencia" value="${vigenciaDias()}" required></label><button class="boton">Guardar cotización</button></form>` : ''}</section>`;
 }
 // Cotización aceptada + envío o recepción agendado = pieza «Por recibir» en el taller (la crea la base, una sola vez).
 function bloqueAgenda(o, cots) {
@@ -202,7 +204,7 @@ function bloqueAgenda(o, cots) {
   const nota = u ? `<p class="alerta">Folio <span class="mono">${esc(u.folio)}</span> por recibir. ${esc(cuando)}</p>` : '';
   if (!camino()) return nota + (u ? '' : '<p class="tenue chica">El paso del CRM al taller está apagado.</p>');
   if (!vende()) return nota;
-  return `${nota}<form data-f="agendar" data-o="${o.id}"><h3>${u ? 'Cambiar la fecha' : 'Agendar envío o recepción'}</h3>
+  return `${nota}${o.entrega_fecha ? enlaceCalendario(`${cliente(o.cliente_id)?.nombre}: recepción`, o.entrega_fecha) : ''}<form data-f="agendar" data-o="${o.id}"><h3>${u ? 'Cambiar la fecha' : 'Agendar envío o recepción'}</h3>
     <label>Cómo llega<select name="tipo"><option value="local" ${o.entrega_tipo === 'local' ? 'selected' : ''}>La trae al local</option><option value="envio" ${o.entrega_tipo === 'envio' ? 'selected' : ''}>La envía</option></select></label>
     <label>Fecha<input type="date" name="fecha" min="${hoy()}" value="${esc(o.entrega_fecha || hoy(1))}" required></label><button class="boton primario">${u ? 'Guardar fecha' : 'Agendar y avisar al taller'}</button></form>`;
 }
@@ -210,7 +212,7 @@ function bloquePostventa(o) {
   if (!CERRADAS.includes(o.etapa)) return '';
   const hecho = o.calificacion ? `<p class="chica">Calificación: <b>${o.calificacion} de 5</b>${o.resena_pedida_en ? ` · reseña pedida el ${fecha(o.resena_pedida_en)}` : ''}</p>` : '';
   if (!vende()) return hecho;
-  return `${hecho}<form data-f="post" data-o="${o.id}"><h3>Postventa</h3><label>Calificación que dio (1 a 5)<select name="calificacion"><option value="">—</option>${[5, 4, 3, 2, 1].map((n) => `<option ${o.calificacion === n ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+  return `${hecho}${D.config.crm_resena_url ? `<p class="chica"><button type="button" class="boton chico" data-copiar="${esc(D.config.crm_resena_url)}">Copiar enlace de reseña</button></p>` : ''}<form data-f="post" data-o="${o.id}"><h3>Postventa</h3><label>Calificación que dio (1 a 5)<select name="calificacion"><option value="">—</option>${[5, 4, 3, 2, 1].map((n) => `<option ${o.calificacion === n ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
     <label class="check"><input type="checkbox" name="resena" ${o.resena_pedida_en ? 'checked' : ''}> Ya le pedí su reseña</label><button class="boton">Guardar postventa</button></form>`;
 }
 function ajustesCamino() {
@@ -225,19 +227,21 @@ function ficha(id) {
   const c = cliente(id);
   if (!c) return '<div class="panel vacio">No existe. <a href="#/clientes">Ir a clientes</a></div>';
   const ops = D.oportunidades.filter((o) => o.cliente_id === id).slice().reverse(), dup = dups(c);
-  const tareas = D.actividades.filter((a) => a.cliente_id === id && a.tipo !== 'aviso' && !a.hecha), avisos = porEnviar().filter((a) => a.cliente_id === id);
+  const tareas = D.actividades.filter((a) => a.cliente_id === id && a.tipo !== 'aviso' && a.tipo !== 'mencion' && !a.hecha), avisos = porEnviar().filter((a) => a.cliente_id === id);
   return `<a href="#/clientes" class="tenue">← Clientes</a><h1 class="separa">${esc(c.nombre)}</h1>
-    ${dup.length ? `<p class="alerta">Este teléfono también es de: ${dup.map((x) => `<a href="#/cliente/${x.id}">${esc(x.nombre)}</a>`).join(', ')}</p>` : ''}
+    ${dup.length ? `<p class="alerta">Este teléfono también es de: ${dup.map((x) => `<a href="#/cliente/${x.id}">${esc(x.nombre)}</a>${yo.rol === 'admin' ? ` <button type="button" class="boton chico" data-fusiona="${x.id}" data-queda="${id}">Unir en esta ficha</button>` : ''}`).join(', ')}</p>` : ''}
     ${avisos.length ? `<section class="panel"><h2>Avisos por enviar (${avisos.length})</h2>${avisos.map((a) => renglonAviso(a, false)).join('')}</section>` : ''}
     <div class="columnas"><div>
       ${conversacion(c)}
       <section class="panel"><h2>Datos</h2><form data-f="datos" data-c="${id}"><label>Nombre<input name="nombre" value="${esc(c.nombre)}" required></label><label>Teléfono<input name="telefono" value="${esc(c.telefono || '')}" inputmode="tel"></label>
         <label>Etiquetas (con comas)<input name="etiquetas" value="${esc((c.etiquetas || []).join(', '))}"></label>
+        <label>Campaña<input name="campana" value="${esc(c.campana || '')}" maxlength="60"></label><label>Quién atiende<select name="responsable">${opciones([['', 'Sin asignar'], ...D.equipo.map((p) => [p.id, p.nombre])], c.responsable)}</select></label>
+        <p class="tenue chica">Origen: ${esc(c.origen || 'sin dato')}${c.permiso_en ? ` · permiso registrado el ${fecha(c.permiso_en)}` : ''}${c.baja_en ? ` · BAJA el ${fecha(c.baja_en)}` : ''}</p>
         <label class="check"><input type="checkbox" name="avisos" ${c.permiso_avisos ? 'checked' : ''}> Aceptó recibir avisos de su pieza</label>
         <label class="check"><input type="checkbox" name="promos" ${c.permiso_promos ? 'checked' : ''}> Aceptó recibir promociones</label>
         <label class="check"><input type="checkbox" name="baja" ${c.baja ? 'checked' : ''}> Pidió la BAJA (no escribirle)</label><button class="boton primario">Guardar datos</button></form></section>
       ${ops.map(oportunidad).join('')}
-      <section class="panel"><h2>Nuevo trato</h2><form data-f="trato" data-c="${id}"><label>Pieza<input name="pieza" required></label><label>Siguiente paso<input name="accion" value="Pedir fotos" required></label><label>Para cuándo<input type="date" name="fecha" value="${hoy(1)}" required></label><button class="boton">Crear trato</button></form></section>
+      <section class="panel"><h2>Nuevo trato</h2><form data-f="trato" data-c="${id}">${camposPieza()}<label>Siguiente paso<input name="accion" value="Pedir fotos" required></label><label>Para cuándo<input type="date" name="fecha" value="${hoy(1)}" required></label><button class="boton">Crear trato</button></form></section>
       ${piezasDe(id).map(tarjetaPieza).join('')}</div>
     <div><section class="panel"><h2>Tareas</h2>${tareas.map((a) => `<div class="opcion"><span>${esc(a.texto)}<br><span class="tenue chica">${fecha(a.vence)}</span></span><button type="button" class="boton chico" data-hecha="${a.id}">Hecha</button></div>`).join('') || '<p class="tenue">Sin tareas.</p>'}
         <form data-f="tarea" data-c="${id}"><label>Tarea<input name="texto" required></label><label>Para cuándo<input type="date" name="fecha" value="${hoy()}"></label><button class="boton">Agregar tarea</button></form></section>
@@ -271,13 +275,14 @@ function pintar() {
     return;
   }
   $('#negocio').textContent = D.config.nombre_taller || 'CRM';
-  $('#menu').innerHTML = [['#/', '', 'Hoy'], ['#/resumen', 'resumen', 'Resumen'], ['#/buscar', 'buscar', 'Buscar'], ['#/bandeja', 'bandeja', 'Bandeja'], ['#/clientes', 'clientes', 'Clientes'], ['#/embudo', 'embudo', 'Embudo'], ['#/catalogo', 'catalogo', 'Catálogo'], ['#/reportes', 'reportes', 'Reportes'], ['#/conocimiento', 'conocimiento', 'Conocimiento'], ['#/bitacora', 'bitacora', 'Bitácora'], ...(yo.rol === 'admin' ? [['#/auto', 'auto', 'Diagrama'], ['#/ajustes', 'ajustes', 'Configuración']] : [])].map(([h, r, t]) => `<a href="${h}" class="${r === ruta || (ruta === 'cliente' && r === 'clientes') ? 'activo' : ''}">${t}</a>`).join('');
-  app.innerHTML = ruta === 'clientes' ? clientesVista() : ruta === 'cliente' ? ficha(id) : ruta === 'embudo' ? embudo() : ruta === 'bandeja' ? bandeja() : ruta === 'catalogo' ? catalogoVista() : ruta === 'reportes' ? reportes() : ruta === 'ajustes' ? ajustesVista() : ruta === 'auto' && yo.rol === 'admin' ? CRM.editor.vista() : ruta === 'resumen' ? resumenVista() : ruta === 'buscar' ? buscarVista() : ruta === 'bitacora' ? bitacoraVista() : ruta === 'conocimiento' ? conocimientoVista() : hoyVista();
+  $('#menu').innerHTML = [['#/', '', 'Hoy'], ['#/resumen', 'resumen', 'Resumen'], ['#/buscar', 'buscar', 'Buscar'], ['#/bandeja', 'bandeja', 'Bandeja'], ['#/clientes', 'clientes', 'Clientes'], ['#/embudo', 'embudo', 'Embudo'], ['#/vistas', 'vistas', 'Vistas'], ['#/agenda', 'agenda', 'Agenda'], ['#/plantillas', 'plantillas', 'Plantillas'], ...(yo.rol === 'admin' ? [['#/envios', 'envios', 'Envíos']] : []), ...(vende() ? [['#/importar', 'importar', 'Importar']] : []), ['#/catalogo', 'catalogo', 'Catálogo'], ['#/reportes', 'reportes', 'Reportes'], ['#/conocimiento', 'conocimiento', 'Conocimiento'], ['#/bitacora', 'bitacora', 'Bitácora'], ...(yo.rol === 'admin' ? [['#/auto', 'auto', 'Diagrama'], ['#/ajustes', 'ajustes', 'Configuración']] : [])].map(([h, r, t]) => `<a href="${h}" class="${r === ruta || (ruta === 'cliente' && r === 'clientes') ? 'activo' : ''}">${t}</a>`).join('');
+  app.innerHTML = ruta === 'clientes' ? clientesVista() : ruta === 'cliente' ? ficha(id) : ruta === 'embudo' ? embudo() : ruta === 'bandeja' ? bandeja() : ruta === 'catalogo' ? catalogoVista() : ruta === 'reportes' ? reportesPeriodo() : ruta === 'vistas' ? vistasVista(id) : ruta === 'agenda' ? agendaVista() : ruta === 'plantillas' ? plantillasVista() : ruta === 'envios' ? enviosVista() : ruta === 'importar' ? importarVista() : ruta === 'ajustes' ? ajustesVista() : ruta === 'auto' && yo.rol === 'admin' ? CRM.editor.vista() : ruta === 'resumen' ? resumenVista() : ruta === 'buscar' ? buscarVista() : ruta === 'bitacora' ? bitacoraVista() : ruta === 'conocimiento' ? conocimientoVista() : hoyVista();
   const chat = $('.chat-real'); if (chat) chat.scrollTop = chat.scrollHeight;
 }
 const sinSesion = () => { $('#menu').innerHTML = ''; app.innerHTML = '<div class="panel vacio">Entra primero en la app del taller con tu usuario. <a href="../nube/index.html">Iniciar sesión</a></div>'; };
 async function refrescar() {
   if (location.hash.startsWith('#seg=')) return seguimiento(location.hash.slice(5));
+  if (rutaPublica()) return publica(rutaPublica()[1], rutaPublica()[2]);
   try { await cargar(); pintar(); } catch (e) { if (e.status === 401) sinSesion(); else avisar(e.message, true); }
 }
 // Cada acción: guarda en el servidor, vuelve a leer y redibuja. Si el servidor dice que no, se avisa y no cambia nada.
@@ -292,18 +297,23 @@ document.addEventListener('submit', (ev) => {
   ev.preventDefault();
   const f = ev.target, v = Object.fromEntries(new FormData(f)), b = f.querySelector('button'), { c, o, u } = f.dataset;
   const tipo = f.dataset.f;
-  if (tipo === 'cliente') return hacer(async () => { const nuevo = await alta('clientes', { nombre: v.nombre.trim(), telefono: v.telefono.trim() || null, origen: v.origen }); location.hash = '#/cliente/' + nuevo.id; }, 'Cliente guardado.', b);
+  if (tipo === 'cliente') return hacer(async () => { const nuevo = await alta('clientes', { nombre: v.nombre.trim(), telefono: v.telefono.trim() || null, origen: v.origen, campana: v.campana.trim() || null }); location.hash = '#/cliente/' + nuevo.id; }, 'Cliente guardado.', b);
   if (tipo === 'datos') {
     const antes = cliente(c), permiso = (v.avisos && !antes.permiso_avisos) || (v.promos && !antes.permiso_promos);
-    return hacer(() => cambia('clientes', `id=eq.${c}`, { nombre: v.nombre.trim(), telefono: v.telefono.trim() || null, etiquetas: v.etiquetas.split(',').map((x) => x.trim()).filter(Boolean), permiso_avisos: !!v.avisos && !v.baja, permiso_promos: !!v.promos && !v.baja, baja: !!v.baja,
+    return hacer(() => cambia('clientes', `id=eq.${c}`, { nombre: v.nombre.trim(), telefono: v.telefono.trim() || null, etiquetas: v.etiquetas.split(',').map((x) => x.trim()).filter(Boolean), campana: v.campana.trim() || null, responsable: v.responsable || null, permiso_avisos: !!v.avisos && !v.baja, permiso_promos: !!v.promos && !v.baja, baja: !!v.baja,
       ...(permiso ? { permiso_en: new Date().toISOString(), permiso_texto: `Registrado por ${yo.nombre || ROLES[yo.rol]}` } : {}), ...(v.baja && !antes.baja ? { baja_en: new Date().toISOString() } : {}) }), 'Datos guardados.', b);
   }
-  if (tipo === 'nota') return hacer(() => cambia('clientes', `id=eq.${c}`, { notas: [cliente(c).notas, `${fecha(hoy())} ${yo.nombre || ''}: ${v.texto.trim()}`].filter(Boolean).join('\n') }), 'Nota guardada.', b);
-  if (tipo === 'trato') return hacer(() => alta('oportunidades', { cliente_id: c, etapa: 'nuevo', pieza: v.pieza.trim(), siguiente_accion: v.accion.trim(), siguiente_fecha: v.fecha }), 'Trato creado.', b);
+  if (tipo === 'nota') return hacer(() => avisarMenciones(c, v.texto.trim()).then(() => cambia('clientes', `id=eq.${c}`, { notas: [cliente(c).notas, `${fecha(hoy())} ${yo.nombre || ''}: ${v.texto.trim()}`].filter(Boolean).join('\n') })), 'Nota guardada.', b);
+  if (tipo === 'trato') {
+    const pieza = [v.tipo, v.marca.trim(), v.modelo.trim()].filter(Boolean).join(' ');
+    if (!pieza) return avisar('Indique al menos el tipo o la marca de la pieza.', true);
+    return hacer(() => alta('oportunidades', { cliente_id: c, etapa: 'nuevo', pieza, tipo: v.tipo || null, marca: v.marca.trim() || null, modelo: v.modelo.trim() || null, siguiente_accion: v.accion.trim(), siguiente_fecha: v.fecha }), 'Trato creado.', b);
+  }
   if (tipo === 'paso') {
     if (!CERRADAS.includes(v.etapa) && !v.motivo.trim() && !v.fecha) return avisar('Pon para cuándo es el siguiente paso.', true);
     if (['cotizado', 'aceptado', 'en_taller'].includes(v.etapa) && !(Number(D.oportunidades.find((x) => x.id === o)?.total) > 0)) return avisar('Primero guarda la cotización con su precio.', true);
-    return hacer(() => cambia('oportunidades', `id=eq.${o}`, { etapa: v.etapa, siguiente_accion: v.accion.trim() || null, siguiente_fecha: v.fecha || null, motivo_perdido: v.motivo.trim() || null }), 'Guardado.', b);
+    if (['calificado', 'por_cotizar', 'cotizado'].includes(v.etapa) && !v.tipo && !v.marca.trim() && !v.motivo.trim()) return avisar('Para esa etapa indique el tipo o la marca de la pieza.', true);
+    return hacer(() => cambia('oportunidades', `id=eq.${o}`, { tipo: v.tipo || null, marca: v.marca.trim() || null, modelo: v.modelo.trim() || null, prioridad: v.prioridad, etapa: v.etapa, siguiente_accion: v.accion.trim() || null, siguiente_fecha: v.fecha || null, motivo_perdido: v.motivo.trim() || null }), 'Guardado.', b);
   }
   if (tipo === 'cotizar') {
     const total = numero(v.total);
@@ -311,7 +321,7 @@ document.addEventListener('submit', (ev) => {
     return hacer(async () => {
       await rest(`cotizaciones?oportunidad_id=eq.${o}&estado=eq.enviada`, { metodo: 'PATCH', cuerpo: { estado: 'reemplazada' } });
       await alta('cotizaciones', { oportunidad_id: o, total, servicios: v.servicios.trim() ? [v.servicios.trim()] : [], dias_trabajo: Number(v.dias) || null, anticipo_pct: Number(v.anticipo) || null, vigente_hasta: hoy(Number(v.vigencia) || 7) });
-      await cambia('oportunidades', `id=eq.${o}`, { etapa: 'cotizado', total, siguiente_accion: 'Confirmar si acepta la cotización', siguiente_fecha: hoy(2) });
+      await cambia('oportunidades', `id=eq.${o}`, { ...(v.tipo || v.marca.trim() ? { tipo: v.tipo || null, marca: v.marca.trim() || null, modelo: v.modelo.trim() || null, pieza: [v.tipo, v.marca.trim(), v.modelo.trim()].filter(Boolean).join(' ') } : {}), etapa: 'cotizado', total, siguiente_accion: 'Confirmar si acepta la cotización', siguiente_fecha: hoy(2) });
     }, 'Cotización guardada. Envíasela al cliente.', b);
   }
   if (tipo === 'pago') {
@@ -355,8 +365,8 @@ document.addEventListener('click', (ev) => {
   if (copiar) navigator.clipboard?.writeText(copiar).then(() => avisar('Copiado.'), () => prompt('Copia el texto:', copiar));
 });
 document.addEventListener('input', (ev) => { if (ev.target.id === 'buscar') { filtro = ev.target.value; $('#lista').innerHTML = listaClientes(); } });
-window.addEventListener('hashchange', () => { window.scrollTo(0, 0); if (location.hash.startsWith('#seg=') || !D) refrescar(); else pintar(); });
+window.addEventListener('hashchange', (ev) => { window.scrollTo(0, 0); if (location.hash.startsWith('#seg=') || rutaPublica() || !D || /#(seg|cot|pago)=/.test(ev.oldURL || '')) refrescar(); else pintar(); });
 // Se pone al día solo (cada 20 s), sin interrumpir a quien está escribiendo.
 const escribiendo = () => document.activeElement?.matches?.('input, textarea, select') || [...document.querySelectorAll('#app textarea')].some((e) => e.value !== e.defaultValue) || [...document.querySelectorAll('#app form')].some((f) => [...f.elements].some((e) => e.type === 'checkbox' ? e.checked !== e.defaultChecked : e.tagName === 'INPUT' && e.value !== e.defaultValue));
-setInterval(() => { if (!document.hidden && D && !location.hash.startsWith('#seg=') && !location.hash.startsWith('#/auto') && !escribiendo()) refrescar(); }, 20_000);
+setInterval(() => { if (!document.hidden && D && !rutaPublica() && !location.hash.startsWith('#seg=') && !location.hash.startsWith('#/auto') && !escribiendo()) refrescar(); }, 20_000);
 window.addEventListener('DOMContentLoaded', refrescar); // cuando ya cargó diario.js

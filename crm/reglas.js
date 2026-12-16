@@ -132,5 +132,24 @@ globalThis.CRM = globalThis.CRM || {};
     return Math.round(conf.tipo === 'porcentaje' ? total * Math.min(v, 100) / 100 : Math.min(v, total));
   }
 
-  CRM.reglas = { nombreClaro, primerNombre, saludoHora, horarioTexto, sinAcentos, VENTANA, MAX_RECORDATORIOS, pesos, semaforo, esBaja, preguntaSiEsBot, revisarMensajeIA, conEspecialista, clavesDe, frasePrecio, politica, momentoRecordatorio, siguienteSeguimiento, calidad, anticipoDe };
+  // ---------- marca, modelo y tipo de la pieza (para no juntarlos en un solo texto) ----------
+  const MARCAS = [['Louis Vuitton', /louis\s*vuitton|\blouis\b|\bvuitton\b|\blv\b/], ['Michael Kors', /michael\s*kors/], ['Saint Laurent', /saint\s*laurent|\bysl\b/], ['Bottega Veneta', /bottega(\s*veneta)?/], ['Jimmy Choo', /jimmy\s*choo/], ['Louboutin', /louboutin/], ['Manolo Blahnik', /manolo(\s*blahnik)?/], ['Ferragamo', /ferragamo/], ['Balenciaga', /balenciaga/], ['Hermès', /herm[eè]s/], ...['Chanel', 'Gucci', 'Prada', 'Fendi', 'Dior', 'Coach', 'Loewe', 'Celine', 'Goyard', 'Valentino', 'Burberry', 'Versace'].map((m) => [m, new RegExp(m.toLowerCase())])];
+  const TIPOS = [['Bolsa', /\b(bolsas?|bolsos?|tote|clutch|mochila)\b/], ['Calzado', /\b(zapatos?|tacones?|tac[oó]n|botas?|botines?|tenis|sandalias?)\b/], ['Cartera', /\b(cartera|billetera|monedero)\b/], ['Cinturón', /\bcintur[oó]n(es)?\b/], ['Maleta', /\b(maleta|portafolios?)\b/]];
+  const MODELOS = /\b(speedy|neverfull|alma|pochette|keepall|capucines|marmont|dionysus|jackie|ophidia|soho|birkin|kelly|constance|evelyne|classic flap|double flap|boy|galleria|cahier|baguette|peekaboo|saddle|lady dior|tabby|loulou|puzzle)\b( ?\d{2}\b)?/i;
+  const titulo = (t) => t.replace(/(^|\s)\p{L}/gu, (x) => x.toUpperCase());
+  // «respuesta» = true cuando se le acaba de preguntar la marca y el modelo: lo que sobra es el modelo.
+  function pieza(texto, respuesta = false) {
+    const t = String(texto || ''), b = t.toLowerCase();
+    const marca = MARCAS.find(([, re]) => re.test(b)), tipo = TIPOS.find(([, re]) => re.test(b));
+    let modelo = t.match(MODELOS)?.[0] || '';
+    if (!modelo && respuesta) {
+      let resto = b.replace(/[.,;:!¡¿?]/g, ' ');
+      for (const [, re] of [...(marca ? [marca] : []), ...(tipo ? [tipo] : [])]) resto = resto.replace(new RegExp(re.source, 'g'), ' ');
+      resto = resto.replace(/(?<![\p{L}\p{N}])(es|una?|el|la|mi|de|modelo|marca|creo|que|no|sé|se|no lo|sí|si)(?![\p{L}\p{N}])/gu, ' ').replace(/\s+/g, ' ').trim();
+      if (marca && resto && resto.length <= 30 && resto.split(' ').length <= 3) modelo = resto;
+    }
+    return { marca: marca?.[0] || '', modelo: modelo ? titulo(modelo.trim().toLowerCase()) : '', tipo: tipo?.[0] || '' };
+  }
+
+  CRM.reglas = { pieza, nombreClaro, primerNombre, saludoHora, horarioTexto, sinAcentos, VENTANA, MAX_RECORDATORIOS, pesos, semaforo, esBaja, preguntaSiEsBot, revisarMensajeIA, conEspecialista, clavesDe, frasePrecio, politica, momentoRecordatorio, siguienteSeguimiento, calidad, anticipoDe };
 })();
