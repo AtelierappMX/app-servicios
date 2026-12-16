@@ -99,14 +99,18 @@ globalThis.CRM = globalThis.CRM || {};
     const lista = relevantes(todas, pregunta);
     const sistema = `Eres el asistente automático de un negocio. Contesta en español, con trato de usted, de forma breve, cálida y respetuosa, como lo haría un atelier de lujo: sin emojis, sin diminutivos y sin tono casual. No asumas el género de quien escribe: usa usted, «su pieza» y formas neutras. Usa SOLO lo que dicen las FUENTES. No inventes precios, fechas, tiempos, estados, descuentos ni promesas. A quien atiende llámale «${especialista}». Si las fuentes no bastan, puede=false.\nResponde JSON: {"puede": boolean, "respuesta": string, "fuentes": [ids usados]}`;
     const r = await ir(`https://generativelanguage.googleapis.com/v1beta/models/${modelo}:generateContent`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': llave }, signal: AbortSignal.timeout(12_000),
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': llave }, signal: AbortSignal.timeout(30_000), // una sola llamada: sin reintentos que dupliquen el costo
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: sistema }] },
         contents: [{ role: 'user', parts: [{ text: `FUENTES:\n${lista.map((f) => `[${f.id}] ${f.texto}`).join('\n') || '(ninguna)'}\n\nPREGUNTA DEL CLIENTE:\n${String(pregunta).slice(0, 500)}` }] }],
-        generationConfig: { responseMimeType: 'application/json', maxOutputTokens: 2048, thinkingConfig: { thinkingLevel: 'LOW' } },
+        generationConfig: { responseMimeType: 'application/json', maxOutputTokens: 2048, ...(/lite/.test(modelo) ? {} : { thinkingConfig: { thinkingLevel: 'LOW' } }) },
       }),
     });
-    if (!r.ok) throw new Error(`Gemini respondió ${r.status}`);
+    if (!r.ok) {
+      // La causa que da Google queda registrada (nunca la llave).
+      const causa = await r.json().then((x) => `${x.error?.status || ''} ${x.error?.message || ''}`, () => '');
+      throw new Error(`Gemini ${r.status}: ${causa.split(llave).join('[llave]').trim().slice(0, 200)}`);
+    }
     const j = await r.json(), u = j.usageMetadata || {};
     const uso = { entrada: u.promptTokenCount || 0, salida: (u.candidatesTokenCount || 0) + (u.thoughtsTokenCount || 0) };
     let x = null;

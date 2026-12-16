@@ -8,7 +8,9 @@ const CLAVE_SESION = String(APP || 'servicios').replace(/[^\w-]/g, '') + '-sesio
 const $ = (s, el = document) => el.querySelector(s);
 const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const dinero = (n) => Number(n || 0).toLocaleString('es-MX', { style: 'currency', currency: 'MXN', maximumFractionDigits: 2 });
-const hoy = (mas = 0) => { const d = new Date(Date.now() + mas * 864e5); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+// El día se calcula en la zona horaria del negocio (Configuración), no en la del servidor ni en hora universal.
+const diaEnZona = (t) => new Intl.DateTimeFormat('en-CA', { timeZone: (typeof D !== 'undefined' && D?.config?.crm_zona) || undefined, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(t));
+const hoy = (mas = 0) => diaEnZona(Date.now() + mas * 864e5);
 const fecha = (iso) => (iso ? new Date(String(iso).slice(0, 10) + 'T12:00:00').toLocaleDateString('es-MX', { day: 'numeric', month: 'short' }) : '—');
 const tel10 = (t) => { const d = String(t || '').replace(/\D/g, ''); return d.length >= 10 ? d.slice(-10) : ''; };
 const app = $('#app');

@@ -2,7 +2,7 @@
 'use strict';
 
 const FUENTES = { diagrama: 'Diagrama', reglas: 'Reglas', conocimiento: 'Conocimiento aprobado', gemini: 'IA (Gemini)', seguimiento: 'Seguimiento' };
-const diaDe = (t) => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const diaDe = (t) => diaEnZona(t);
 const usd = (n) => 'US$' + Number(n || 0).toFixed(Number(n) && n < 0.1 ? 4 : 2);
 const gastoIA = (cliente) => D.iaUso.filter((u) => !cliente || u.cliente_id === cliente).reduce((s, u) => s + Number(u.costo_usd), 0);
 const renglon = (a, b) => `<div class="opcion"><span>${esc(a)}</span><span><b>${esc(b)}</b></span></div>`;
