@@ -35,7 +35,8 @@ async function funcionAgente(cuerpo, consulta = '') {
     method: cuerpo ? 'POST' : 'GET',
     headers: { apikey: LLAVE, Authorization: `Bearer ${t}`, ...(cuerpo && !form ? { 'Content-Type': 'application/json' } : {}) },
     body: !cuerpo ? undefined : form ? cuerpo : JSON.stringify(cuerpo),
-  });
+    signal: AbortSignal.timeout(45_000), // nunca se queda esperando para siempre
+  }).catch(() => { throw new Error('El servidor tardó demasiado o no hay conexión. Intente de nuevo.'); });
   if (!r.ok) throw Object.assign(new Error((await r.json().catch(() => ({}))).error || `El asistente no respondió (${r.status}).`), { status: r.status });
   return consulta ? r.blob() : r.json();
 }

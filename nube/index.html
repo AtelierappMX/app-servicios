@@ -17,8 +17,15 @@
   <link rel="stylesheet" href="../estilos.css">
   <link rel="stylesheet" href="nube.css">
   <link rel="stylesheet" href="diseno.css">
+  <link rel="stylesheet" href="../atelier.css">
 </head>
 <body>
+  <div id="carga" class="carga" role="status" aria-live="polite">
+    <div class="carga-marca">Atelier</div>
+    <div class="carga-texto">Cargando</div>
+    <div class="carga-giro" aria-hidden="true"></div>
+    <div class="carga-error" hidden><button type="button" class="boton primario" data-carga="reintentar">Reintentar</button><button type="button" class="boton" data-carga="cerrar">Cerrar aviso</button></div>
+  </div>
   <header class="barra">
     <a href="#/" class="marca"><img src="../icono.svg" alt=""><span>Mi negocio</span></a>
     <nav id="menu" hidden></nav>
@@ -31,6 +38,7 @@
   <nav id="tabs" class="tabs" hidden aria-label="Menú"></nav>
   <dialog id="hoja-mas" class="hoja"></dialog>
   <dialog id="modal"></dialog>
+  <script src="../carga.js"></script>
   <script src="config.js"></script>
   <script src="local.js"></script>
   <script src="taller.js"></script>

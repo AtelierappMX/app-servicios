@@ -13,8 +13,15 @@
   <link rel="stylesheet" href="nube.css">
   <link rel="stylesheet" href="diseno.css">
   <link rel="stylesheet" href="demo.css">
+  <link rel="stylesheet" href="../atelier.css">
 </head>
 <body>
+  <div id="carga" class="carga" role="status" aria-live="polite">
+    <div class="carga-marca">Atelier</div>
+    <div class="carga-texto">Cargando</div>
+    <div class="carga-giro" aria-hidden="true"></div>
+    <div class="carga-error" hidden><button type="button" class="boton primario" data-carga="reintentar">Reintentar</button><button type="button" class="boton" data-carga="cerrar">Cerrar aviso</button></div>
+  </div>
   <header class="barra">
     <a href="#/" class="marca"><img src="icono.svg" alt=""><span id="negocio">CRM</span></a>
     <nav id="menu"></nav>
@@ -22,6 +29,7 @@
     <a href="../nube/index.html" class="boton chico volver-app" id="volver">← Taller</a>
   </header>
   <main id="app" tabindex="-1"><p class="tenue">Cargando…</p></main>
+  <script src="../carga.js"></script>
   <script src="../nube/config.js"></script>
   <script src="reloj.js"></script>
   <script src="reglas.js"></script>

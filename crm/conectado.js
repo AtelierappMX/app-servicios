@@ -289,7 +289,9 @@ async function refrescar() {
 // Cada acción: guarda en el servidor, vuelve a leer y redibuja. Si el servidor dice que no, se avisa y no cambia nada.
 async function hacer(accion, listo, boton) {
   if (boton) boton.disabled = true;
+  const fin = window.Carga?.ocupado('Guardando');
   try { await accion(); await cargar(); pintar(); if (listo) avisar(listo); } catch (e) { if (e.status === 401) sinSesion(); else avisar(e.message, true); }
+  fin?.();
   if (boton) boton.disabled = false;
 }
 const numero = (t) => Number(String(t || '').replace(/[$,\s]/g, ''));

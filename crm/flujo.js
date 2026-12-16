@@ -210,13 +210,14 @@ globalThis.CRM = globalThis.CRM || {};
   }
   const yaSabe = (D, c, x) => {
     const o = CRM.motor.oportunidad(D, c.id);
-    return x.dato === 'servicio' ? !!o.dano : x.dato === 'pieza' ? !!o.pieza : x.dato === 'fotos' ? (c.fotos || 0) > 0 : x.dato === 'telefono' ? !!c.tel : x.dato === 'nombre' ? CRM.reglas.nombreClaro(c.nombre) || !!c.nombrePedido : false;
+    return x.dato === 'servicio' ? !!o.dano : x.dato === 'pieza' ? !!(o.modelo || (!o.marca && o.pieza)) : x.dato === 'fotos' ? (c.fotos || 0) > 0 : x.dato === 'telefono' ? !!c.tel : x.dato === 'nombre' ? CRM.reglas.nombreClaro(c.nombre) || !!c.nombrePedido : false;
   };
   function condicion(D, c, que) {
     const o = CRM.motor.oportunidad(D, c.id);
     if (que === 'cliente_conocido') return D.unidades.some((u) => u.cliente_id === c.id);
     if (que === 'en_catalogo') return D.catalogo.some((s) => s.nombre === o.dano);
-    if (que === 'tiene_pieza') return !!o.pieza;
+    // Si solo se sabe la marca, todavía falta el modelo: se pregunta antes de pasar el paquete.
+    if (que === 'tiene_pieza') return !!(o.modelo || (!o.marca && o.pieza));
     if (que === 'tiene_fotos') return (c.fotos || 0) > 0;
     if (que === 'tiene_telefono') return !!c.tel;
     if (que === 'buena_calificacion') return c.calificacion >= 4;

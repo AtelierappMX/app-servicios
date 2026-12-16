@@ -1,0 +1,74 @@
+/* Hallmark · pulido de una app existente (no rediseño) · marca Atelier sobria · grises cálidos · sin brillos.
+   Va al final en CRM y taller: solo ajusta lo de estilos.css, nube.css y diseno.css. Para quitarlo basta su <link>. */
+:root {
+  --fondo: #f4f2ef; --borde: #dcd6ce; --texto: #211f1d; --suave: #625b53;
+  --radio: 12px; --radio-chico: 10px;
+  --sombra: 0 1px 2px rgba(33, 31, 29, .06);
+  --corto: .16s cubic-bezier(.2, .7, .3, 1);
+  --ambar: #e2b007; --rojo-urgente: #c62828; --apagado: #b9b2a7;
+}
+:focus-visible { outline: 2px solid var(--marca); outline-offset: 2px; }
+h1, h2 { text-wrap: balance; }
+html, body { overflow-x: clip; }
+
+/* Superficies planas: una línea fina en vez de tarjetas flotantes. */
+.panel, .tabla-caja, .grupo-estatus, .tarjeta, .tarjeta-lead { border: 1px solid var(--borde); box-shadow: none; }
+.tarjeta-u, .tarjeta-u:hover { box-shadow: none; border-color: var(--borde); }
+.tarjeta-u.urg-amarilla { box-shadow: inset 4px 0 0 var(--ambar); }
+.tarjeta-u.urg-roja { box-shadow: inset 4px 0 0 var(--rojo-urgente); }
+.tarjeta-u.nueva { border-color: var(--marca); box-shadow: 0 0 0 1px var(--marca); }
+.tarjeta-u.retirada { border: 1px dashed var(--apagado); }
+.portada-recibir, .portada-buscar input { box-shadow: none; }
+.columna { border-radius: var(--radio); }
+dialog { border-radius: 16px; }
+
+/* Botones y campos: 44 px mínimo para el dedo. */
+.boton, .boton.chico, .chip { min-height: 44px; border-radius: var(--radio-chico); display: inline-flex; align-items: center; justify-content: center; gap: .4rem;
+  transition: background-color var(--corto), border-color var(--corto), color var(--corto), opacity var(--corto), transform var(--corto); }
+.boton.chico { padding: .35rem .75rem; }
+.boton.primario { box-shadow: none; }
+.boton:active { transform: scale(.98); }
+.boton[hidden], .chip[hidden] { display: none; }
+input:not([type=checkbox]):not([type=radio]), select, textarea { min-height: 44px; max-width: 100%; }
+label.check, .check { min-height: 44px; display: flex; align-items: center; gap: .55rem; }
+summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; }
+details > summary::before { content: ""; width: .5em; height: .5em; margin-right: .6rem; border-right: 1.6px solid currentColor; border-bottom: 1.6px solid currentColor; transform: rotate(-45deg); transition: transform var(--corto); flex: none; }
+details[open] > summary::before { transform: rotate(45deg); }
+.etiqueta-est { transition: background-color var(--corto), color var(--corto); }
+
+/* Listas compactas y nada cortado en el teléfono. */
+.opcion { padding-top: .6rem; padding-bottom: .6rem; min-height: 44px; gap: .75rem; }
+.opcion > * { min-width: 0; overflow-wrap: anywhere; }
+.fila { flex-wrap: wrap; }
+h1, h2, h3, p, dd, .burbuja, .aviso-cliente { overflow-wrap: anywhere; }
+.panel { min-width: 0; }
+.panel img, .chat-real img { max-width: 100%; height: auto; }
+.chat-real form textarea { width: 100%; }
+.ico-linea { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+@media (max-width: 860px) {
+  .barra { flex-wrap: wrap; row-gap: .25rem; }
+  .barra #menu:not([hidden]) { order: 3; width: 100%; display: flex; gap: .15rem; overflow-x: auto; flex-wrap: nowrap; scrollbar-width: none; }
+  .barra #menu a { white-space: nowrap; min-height: 44px; display: inline-flex; align-items: center; padding: 0 .65rem; }
+  .columnas, .rejilla-kpi, .rejilla { grid-template-columns: minmax(0, 1fr) !important; }
+  form .fila > label { flex: 1 1 140px; }
+}
+
+/* Entrada suave de pantallas, solo al cambiar de pantalla. */
+@keyframes entra { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+#app.entra > * { animation: entra .2s cubic-bezier(.2, .7, .3, 1) both; }
+
+/* Pantalla de carga. */
+.carga { position: fixed; inset: 0; z-index: 1000; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .9rem; padding: 2rem; text-align: center; background: var(--fondo); color: var(--texto); }
+.carga[hidden] { display: none; }
+.carga-marca { font-size: clamp(2.6rem, 12vw, 4rem); font-weight: 300; letter-spacing: .04em; color: var(--marca); line-height: 1; }
+.carga-texto { color: var(--suave); }
+.carga-giro { width: 28px; height: 28px; border: 2px solid var(--borde); border-top-color: var(--marca); border-radius: 50%; animation: giro .8s linear infinite; }
+.carga.fallo .carga-giro { display: none; }
+.carga-error { display: flex; gap: .6rem; flex-wrap: wrap; justify-content: center; }
+.carga-error[hidden] { display: none; }
+@keyframes giro { to { transform: rotate(360deg); } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: .01ms !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; }
+  .carga-giro { animation: none; border-color: var(--marca); }
+}

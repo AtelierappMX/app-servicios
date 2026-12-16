@@ -14,6 +14,23 @@ const enlaceDe = (clase, codigo) => new URL(`conectado.html#${clase}=${codigo}`,
 const horasDesde = (t) => (Date.now() - Date.parse(t)) / 36e5;
 const primer = (n) => (CRM.reglas.nombreClaro(n) ? CRM.reglas.primerNombre(n) : String(n || '').split(' ')[0]);
 
+// Función «pagos» del servidor (Mercado Pago).
+async function funcionPagos(cuerpo) {
+  const t = await token();
+  const r = await fetch(`${SB}/functions/v1/pagos`, { method: 'POST', headers: { apikey: LLAVE, Authorization: `Bearer ${t}`, 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpo), signal: AbortSignal.timeout(30_000) })
+    .catch(() => { throw new Error('El servidor tardó demasiado o no hay conexión. Intente de nuevo.'); });
+  if (!r.ok) throw Object.assign(new Error((await r.json().catch(() => ({}))).error || `No se pudo (${r.status}).`), { status: r.status });
+  return r.json();
+}
+async function estadoPagos() {
+  const hueco = document.getElementById('mp-estado');
+  if (!hueco) return;
+  try {
+    const e = await funcionPagos({ accion: 'estado' }), si = (x) => (x ? '<b>Guardado</b>' : '<span class="tenue">Falta</span>');
+    hueco.innerHTML = `Mercado Pago · Access Token: ${si(e.llave)} · Clave del webhook: ${si(e.firma)}${e.llave ? ` · Modo ${e.prueba ? 'de prueba' : '<b>real: cobra dinero</b>'}` : ''}<br>Dirección del webhook: <span style="word-break:break-all">${esc(e.webhook)}</span>`;
+  } catch { hueco.textContent = 'No se pudo revisar Mercado Pago.'; }
+}
+
 // ---------- cotización ----------
 const METODOS = ['Efectivo', 'Transferencia', 'Tarjeta', 'Liga de pago'];
 const metodos = () => String(D.config.crm_pago_metodos || '').split(',').filter(Boolean);
@@ -36,9 +53,9 @@ function extrasPieza(u, saldo) {
   const ligas = D.ligas.filter((l) => l.unidad_id === u.id && l.estado !== 'cancelada');
   const prueba = /PRUEBA/.test(cliente(u.cliente_id)?.nombre || '');
   return `${fotos.length ? `<details class="chica"><summary>Fotos que mandó por el chat (${fotos.length})</summary><div class="chat-real">${fotos.map((m) => `<div class="burbuja"><img data-foto-chat="${m.id}" alt="Foto del cliente"></div>`).join('')}</div></details>` : ''}
-    ${cobra() && saldo > 0 ? `<details class="chica"><summary>Liga de pago (simulada: no cobra)</summary><form data-f="liga" data-u="${u.id}"><label>Cantidad<input name="monto" inputmode="decimal" value="${saldo}" required></label><button class="boton">Crear liga</button></form>
-      <p class="tenue">Sin proveedor elegido todavía: la liga está en modo simulado y no cobra dinero.</p></details>` : ''}
-    ${ligas.map((l) => `<p class="chica">${l.proveedor === 'simulado' ? 'Liga SIMULADA' : 'Liga'} ${dinero(l.monto)} · ${l.estado === 'pagada' ? `pagada${l.referencia === 'SIMULADO' ? ' (simulado)' : ''}` : 'pendiente'} ${l.estado === 'pendiente' && cobra() ? `<button type="button" class="boton chico" data-copiar="${esc(enlaceDe('pago', l.codigo))}">Copiar</button> <button type="button" class="boton chico" data-liga-cancela="${l.id}">Cancelar</button>${yo.rol === 'admin' && prueba && l.proveedor === 'simulado' ? ` <button type="button" class="boton chico" data-liga-simula="${l.id}">Simular pago</button>` : ''}` : ''}</p>`).join('')}`;
+    ${cobra() && saldo > 0 ? `<details class="chica"><summary>Liga de pago ${D.config.crm_pago_proveedor === 'mercadopago' ? '(Mercado Pago)' : '(simulada: no cobra)'}</summary><form data-f="liga" data-u="${u.id}"><label>Cantidad<input name="monto" inputmode="decimal" value="${saldo}" required></label><button class="boton">Crear liga</button></form>
+      <p class="tenue">${D.config.crm_pago_proveedor === 'mercadopago' ? 'Se genera la página de pago de Mercado Pago; al pagarse, el saldo se actualiza solo.' : 'Sin proveedor elegido todavía: la liga está en modo simulado y no cobra dinero.'}</p></details>` : ''}
+    ${ligas.map((l) => `<p class="chica">${l.proveedor === 'simulado' ? 'Liga SIMULADA' : 'Liga'} ${dinero(l.monto)} · ${l.estado === 'pagada' ? `pagada${l.referencia === 'SIMULADO' ? ' (simulado)' : ''}` : 'pendiente'} ${l.estado === 'pendiente' && cobra() ? `${l.proveedor === 'mercadopago' && !l.url ? `<button type="button" class="boton chico" data-mp="${l.id}">Generar en Mercado Pago</button> ` : ''}<button type="button" class="boton chico" data-copiar="${esc(l.url || enlaceDe('pago', l.codigo))}">Copiar liga</button> <button type="button" class="boton chico" data-liga-cancela="${l.id}">Cancelar</button>${yo.rol === 'admin' && prueba && l.proveedor === 'simulado' ? ` <button type="button" class="boton chico" data-liga-simula="${l.id}">Simular pago</button>` : ''}` : ''}</p>`).join('')}`;
 }
 
 // ---------- calendario de Google (opcional, sin conectar cuentas) ----------
@@ -206,6 +223,7 @@ function ajustesPlantilla() {
   if (yo.rol !== 'admin') return '';
   const c = (k) => esc(D.config[k] || ''), si = (k, t) => `<label class="check"><input type="checkbox" name="${k}" ${D.config[k] === 'si' ? 'checked' : ''}> ${t}</label>`;
   const sel = (k, l) => `<select name="${k}">${opciones(l, D.config[k])}</select>`;
+  setTimeout(estadoPagos);
   return `<form data-f="plantilla-ajustes" class="panel separa"><h2>Operación</h2>
     <label>Días de trabajo habituales (vacío = se escribe en cada cotización)<input type="number" min="1" name="crm_dias_trabajo" value="${c('crm_dias_trabajo')}"></label>
     <label>Avisar si no se ha respondido en (horas)<input type="number" min="1" name="crm_alerta_horas" value="${c('crm_alerta_horas')}"></label>
@@ -218,8 +236,8 @@ function ajustesPlantilla() {
     <label>Número de prueba (10 dígitos)<input name="crm_wa_numero_prueba" inputmode="tel" value="${c('crm_wa_numero_prueba')}"></label>
     <label>Plantilla aprobada para avisos de estado<input name="crm_wa_plantilla_estado" value="${c('crm_wa_plantilla_estado')}"></label>
     <h2>Pagos en línea</h2><fieldset><legend>Métodos de pago aceptados</legend>${METODOS.map((m, i) => `<label class="check"><input type="checkbox" name="metodo${i}" ${metodos().includes(m) ? 'checked' : ''}> ${m}${m === 'Liga de pago' ? ' (simulada)' : ''}</label>`).join('')}</fieldset>
-    <p class="tenue chica">La liga se genera en la ficha del cliente, en la tarjeta de la pieza (después de agendar). Hoy es simulada y no cobra.</p><label>Proveedor${sel('crm_pago_proveedor', [['simulado', 'Simulado (no cobra)'], ['mercadopago', 'Mercado Pago (falta conectar)'], ['stripe', 'Stripe (falta conectar)']])}</label>
-    <p class="tenue chica">Las llaves del proveedor se guardan en Supabase (Secrets), nunca aquí. Sin mensualidad: ambos cobran comisión por uso.</p>
+    <p class="tenue chica">La liga se genera en la ficha del cliente, en la tarjeta de la pieza (después de agendar). Hoy es simulada y no cobra.</p><label>Proveedor${sel('crm_pago_proveedor', [['simulado', 'Simulado (no cobra)'], ['mercadopago', 'Mercado Pago']])}</label>
+    <p id="mp-estado" class="tenue chica">Revisando…</p><p class="tenue chica">Las llaves se guardan en Supabase (Secrets), nunca aquí. Sin mensualidad: Mercado Pago cobra comisión por cada pago.</p>
     <button class="boton primario">Guardar operación</button></form>`;
 }
 
@@ -232,7 +250,7 @@ async function publica(clase, codigo, aviso = '') {
   $('#negocio').textContent = d?.negocio || 'Enlace';
   if (!d) { app.innerHTML = '<div class="panel vacio">Este enlace ya no está disponible. Pida uno nuevo en el negocio.</div>'; return; }
   if (clase === 'pago') {
-    app.innerHTML = `<section class="portada"><div class="portada-cab"><div><div class="portada-saludo">Folio ${esc(d.folio)}</div><h1>${dinero(d.monto)}</h1></div></div><p>${d.estado === 'pagada' ? 'Pago registrado. Muchas gracias.' : d.estado === 'cancelada' ? 'Esta liga se canceló.' : 'El pago en línea todavía no está disponible. El negocio le indicará cómo realizarlo.'}</p></section>`;
+    app.innerHTML = `<section class="portada"><div class="portada-cab"><div><div class="portada-saludo">Folio ${esc(d.folio)}</div><h1>${dinero(d.monto)}</h1></div></div><p>${d.estado === 'pagada' ? 'Pago registrado. Muchas gracias.' : d.estado === 'cancelada' ? 'Esta liga se canceló.' : d.url ? 'Puede realizar su pago de forma segura en Mercado Pago.' : 'El pago en línea todavía no está disponible. El negocio le indicará cómo realizarlo.'}</p></section>${d.estado === 'pendiente' && d.url ? `<section class="panel separa"><a class="boton primario grande" href="${esc(d.url)}" rel="noopener">Pagar con Mercado Pago</a></section>` : ''}`;
     return;
   }
   const estados = { aceptada: 'Cotización aceptada. Muchas gracias: le contactaremos para agendar.', rechazada: 'Quedó registrado que no desea continuar. Gracias.', vencida: 'Esta cotización venció. Pida una actualizada.', reemplazada: 'Hay una cotización más reciente. Pida el enlace nuevo.' };
@@ -249,7 +267,8 @@ document.addEventListener('submit', (ev) => {
   if (tipo === 'liga') {
     const monto = numero(v.monto);
     if (!(monto > 0) || monto > saldoDe(u) + 0.001) return avisar(`Escriba una cantidad hasta ${dinero(saldoDe(u))}.`, true);
-    return hacer(() => alta('ligas_pago', { unidad_id: u, monto, proveedor: D.config.crm_pago_proveedor || 'simulado' }), 'Liga creada. Cópiela y envíela.', b);
+    const proveedor = D.config.crm_pago_proveedor || 'simulado';
+    return hacer(async () => { const l = await alta('ligas_pago', { unidad_id: u, monto, proveedor }); if (proveedor === 'mercadopago') await funcionPagos({ accion: 'crear', liga_id: l.id }); }, 'Liga creada. Cópiela y envíela.', b);
   }
   if (tipo === 'filtrar') { filtroVista = { origen: v.origen, etiqueta: v.etiqueta.trim(), responsable: v.responsable }; return pintar(); }
   if (tipo === 'periodo') { periodo = { desde: v.desde || hoy(), hasta: v.hasta || hoy(), canal: v.canal }; return pintar(); }
@@ -281,6 +300,7 @@ document.addEventListener('click', (ev) => {
   }
   if (!D) return;
   if (d.rapida) { const a = $('form[data-f=responder] textarea'), p = D.plantillas.find((x) => x.id === d.rapida); if (a && p) { a.value = p.texto.replaceAll('{nombre}', primer(cliente(a.form.dataset.c)?.nombre)); a.focus(); } return; }
+  if (d.mp) return hacer(() => funcionPagos({ accion: 'crear', liga_id: d.mp }), 'Liga de Mercado Pago lista.', t);
   if (d.ligaCancela) return confirmado(t, '¿Cancelar? Tocar otra vez') && hacer(() => cambia('ligas_pago', `id=eq.${d.ligaCancela}`, { estado: 'cancelada' }), 'Liga cancelada.', t);
   if (d.ligaSimula) return confirmado(t, 'Tocar otra vez para simular') && hacer(() => rest('rpc/crm_pago_simulado', { metodo: 'POST', cuerpo: { p_liga: d.ligaSimula } }), 'Pago simulado: saldo actualizado.', t);
   if (d.plantillaBorra) return confirmado(t, '¿Eliminar? Tocar otra vez') && hacer(() => cambia('crm_plantillas', `id=eq.${d.plantillaBorra}`, { borrado: true }), 'Eliminada.', t);

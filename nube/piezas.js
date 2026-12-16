@@ -850,9 +850,11 @@ function vistaPieza(id) {
   });
   const guardarFotos = async (archivos, etapa) => {
     if (!archivos.length) return;
+    const fin = window.Carga?.ocupado('Preparando fotos');
     for (const a of archivos) {
       try { await guardarFoto(id, await reducirImagen(a), a.name.replace(/\.\w+$/, '') + '.jpg', etapa); } catch (e) { aviso(e.message, 'roja'); }
     }
+    fin?.();
     const donde = ETAPAS_FOTO.find((x) => x.e === etapa)?.titulo.toLowerCase() || 'fotos';
     aviso(navigator.onLine ? `${archivos.length} foto(s) guardada(s) en ${donde}; subiendo…` : `Guardadas en ${donde} en el teléfono. Se suben cuando haya internet.`, 'ok');
     repintar();

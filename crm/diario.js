@@ -24,9 +24,9 @@ function conversacion(c) {
     <p class="chica">${D.iaUso.some((u) => u.cliente_id === c.id) ? `<span class="tenue">IA en esta conversación: ${D.iaUso.filter((u) => u.cliente_id === c.id).length} (${usd(gastoIA(c.id))}). </span>` : ''}Quién atiende: <b>${c.con_persona ? 'una persona' : 'el asistente (automático)'}</b> <button type="button" class="boton chico" data-atiende="${c.id}">${c.con_persona ? 'Devolver al asistente' : 'La tomo yo'}</button>${p ? ` <span class="tenue">${esc(p.motivo)}</span>` : ''}</p>
     <div class="fila">${D.plantillas.filter((p) => p.tipo === 'rapida' && p.activo).map((p) => `<button type="button" class="boton chico" data-rapida="${p.id}">${esc(p.nombre)}</button>`).join('')}</div>
     <form data-f="responder" data-c="${c.id}" data-toma="1"><label>Responder tú (tomas la conversación)<textarea name="texto" rows="3" required></textarea></label><button class="boton primario">Enviar respuesta</button></form>
-    <label class="boton chico">📎 Mandar una foto<input type="file" accept="image/*" data-foto-de="persona" data-c="${c.id}" hidden></label>
+    <label class="boton chico"><svg class="ico-linea" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11.5 12.5 20a5 5 0 0 1-7-7L14 4.5a3.4 3.4 0 0 1 4.8 4.8L10.4 17.7a1.7 1.7 0 0 1-2.4-2.4L15.5 7.8"/></svg>Mandar una foto<input type="file" accept="image/*" data-foto-de="persona" data-c="${c.id}" hidden></label>
     <form data-f="nota-chat" data-c="${c.id}" class="escribir"><input name="texto" placeholder="Nota interna (el cliente no la ve)" required autocomplete="off"><button class="boton">Guardar nota</button></form>
-    ${vende() ? `<form data-f="entrante" data-c="${c.id}" class="escribir"><input name="texto" placeholder="Probar: escribe como si fueras el cliente" required autocomplete="off"><select name="canal" aria-label="Canal de prueba"><option value="simulado">Prueba</option><option value="instagram">Instagram (prueba)</option><option value="facebook">Facebook (prueba)</option></select><button class="boton">Simular mensaje</button></form><label class="boton chico">📷 Probar: el cliente manda una foto<input type="file" accept="image/*" data-foto-de="cliente" data-c="${c.id}" hidden></label>` : ''}</section>`;
+    ${vende() ? `<form data-f="entrante" data-c="${c.id}" class="escribir"><input name="texto" placeholder="Probar: escribe como si fueras el cliente" required autocomplete="off"><select name="canal" aria-label="Canal de prueba"><option value="simulado">Prueba</option><option value="instagram">Instagram (prueba)</option><option value="facebook">Facebook (prueba)</option></select><button class="boton">Simular mensaje</button></form><label class="boton chico">Probar: el cliente manda una foto<input type="file" accept="image/*" data-foto-de="cliente" data-c="${c.id}" hidden></label>` : ''}</section>`;
 }
 
 function bandeja() {
@@ -64,7 +64,7 @@ async function estadoWhatsApp() {
   const hueco = document.getElementById('wa-estado');
   if (!hueco) return;
   try {
-    const e = await funcionAgente({ accion: 'estado' }), si = (x) => (x ? '✅ guardado' : '⬜ falta');
+    const e = await funcionAgente({ accion: 'estado' }), si = (x) => (x ? '<b>Guardado</b>' : '<span class="tenue">Falta</span>');
     hueco.innerHTML = `<p>Dirección para Meta (webhook):<br><b style="word-break:break-all">${esc(e.webhook)}</b></p><p>Token de acceso y número: ${si(e.envio)}<br>Secreto de la app: ${si(e.firma)}<br>Token de verificación: ${si(e.verificacion)}</p>
       <p class="chica">Estas llaves se guardan en Supabase (Secrets), nunca en esta pantalla.</p>`;
   } catch (x) { hueco.textContent = 'No se pudo revisar: ' + x.message; }

@@ -136,6 +136,11 @@ globalThis.CRM = globalThis.CRM || {};
     }
     // Con la conversación en manos de una persona, la IA no contesta nada más.
     if (c.persona) return tarea(D, id, 'responder', 'Sigue esperando respuesta');
+    // Varias fotos seguidas (o fotos cuando ya se le preguntó otra cosa) no repiten preguntas ni pasan a una persona.
+    if (/^📷/.test(texto) && nodo?.dato !== 'fotos' && (c.fotos || 0) > 1) {
+      if (!chat(D, id).some((m) => m.de === 'ia' && reloj(D) - m.en < 3 * 60e3)) decir('Gracias, recibimos su fotografía. La hacemos llegar a {especialista}.');
+      return;
+    }
     if (R.preguntaSiEsBot(texto)) return decir(`Le atiende el asistente virtual del equipo de ${D.negocio}. Si lo prefiere, {especialista} le atenderá personalmente.`);
     const s = R.semaforo(texto, D.ajustes);
     // Un día u hora como respuesta a «¿cuándo te queda?» no es una «fecha especial».
