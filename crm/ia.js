@@ -19,15 +19,20 @@ globalThis.CRM = globalThis.CRM || {};
     return null;
   }
 
-  // Conocimiento aprobado: la entrada que más se parece (al menos dos palabras, o la única que tiene la duda).
+  // Una palabra genérica sola nunca dispara una respuesta directa: hace falta una frase específica, o que Gemini elija.
+  const GENERICAS = new Set(['piel', 'cuero', 'bolsa', 'bolso', 'pieza', 'precio', 'costo', 'tiempo', 'servicio', 'cuanto']);
+  const generica = (w) => !w.includes(' ') && (GENERICAS.has(w) || GENERICAS.has(w.replace(/(es|s)$/, '')));
+  const propias = (t) => palabras(t).filter((w) => !GENERICAS.has(w));
+
+  // Conocimiento aprobado: la entrada que más se parece (al menos dos palabras propias, o la única que tiene la duda).
   function buscar(conocimiento, texto) {
-    const q = palabras(texto);
+    const q = propias(texto);
     let mejor = null, puntos = 0;
     const t = limpio(texto);
     for (const k of conocimiento) {
       // Una palabra clave que la clienta usa basta; si no, se comparan las palabras de la pregunta.
-      const clave = (k.palabras || []).map(limpio).some((w) => w && new RegExp(`(?<![a-z0-9ñ])${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![a-z0-9ñ])`).test(t));
-      const p = palabras(k.pregunta), comunes = q.filter((x) => p.includes(x)).length;
+      const clave = (k.palabras || []).map(limpio).some((w) => w && !generica(w) && new RegExp(`(?<![a-z0-9ñ])${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![a-z0-9ñ])`).test(t));
+      const p = propias(k.pregunta), comunes = q.filter((x) => p.includes(x)).length;
       const nota = clave ? 1 : comunes >= 2 || (comunes === 1 && q.length === 1) ? comunes / Math.max(q.length, p.length, 1) : 0;
       if (nota > puntos) { mejor = k; puntos = nota; }
     }
