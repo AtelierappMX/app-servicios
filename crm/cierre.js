@@ -73,7 +73,7 @@ const PRIORIDADES = [[2, 'Alta (primero)'], [1, 'Normal'], [0, 'Baja']];
 const nombreCat = (k) => CATS_SABER.find(([x]) => x === k)?.[1] || 'Otra';
 const catDe = (t) => CATS_SABER.find(([k, n]) => CRM.reglas.sinAcentos(t).replace(/[^a-z ]/g, '').trim() === CRM.reglas.sinAcentos(n).replace(/[^a-z ]/g, '') || k === CRM.reglas.sinAcentos(t).trim().replace(/ /g, '_'))?.[0] || 'otra';
 const ordenSaber = (l) => l.slice().sort((a, b) => (b.prioridad ?? 1) - (a.prioridad ?? 1) || String(b.creado_en).localeCompare(String(a.creado_en)));
-const PLANTILLA = ['Categoría\tPregunta\tRespuesta\tPalabras clave (con comas)', ...CATS_SABER.map(([, n]) => `${n}\t(escriba la pregunta tal como la hace su clienta)\t(escriba la respuesta con trato de usted)\t(palabras con que la pide)`)].join('\n');
+const PLANTILLA = ['Categoría\tPregunta\tRespuesta\tPalabras clave (con comas)', ...CATS_SABER.map(([, n]) => `${n}\t(escriba la pregunta tal como la hace quien le escribe)\t(escriba la respuesta con trato de usted)\t(palabras con que la pide)`)].join('\n');
 function filasDeTexto(texto) {
   const sep = texto.includes('\t') ? '\t' : texto.includes('|') ? '|' : ';';
   return texto.split('\n').map((l) => l.trim()).filter(Boolean).map((l) => l.split(sep).map((x) => x.trim())).filter((c) => !/^categor/i.test(c[0] || ''))
@@ -91,7 +91,6 @@ function conocimientoVista() {
   const puede = vende(), pend = D.dudas.filter((d) => d.estado === 'pendiente'), tope = Number(conf('crm_ia_tope_usd', '5')), gasto = gastoIA();
   const ia = !estadoIA ? 'Revisando…' : estadoIA.fallo ? 'No comprobado' : !estadoIA.ia ? 'IA no conectada: sigue el diagrama y, lo que no sepa, una persona' : conf('crm_ia_activa') === 'no' ? 'IA apagada' : gasto >= tope ? 'IA apagada: llegó al tope del mes' : `IA conectada (${estadoIA.modelo})`;
   const todas = ordenSaber(D.conocimiento), activas = todas.filter((k) => k.activo), apagadas = todas.length - activas.length;
-  const lee = new Set(activas.slice(0, 40).map((k) => k.id));
   const campos = (k) => `<label>Pregunta<input name="pregunta" value="${esc(k?.pregunta || '')}" required></label><label>Respuesta<textarea name="respuesta" rows="3" required>${esc(k?.respuesta || '')}</textarea></label>
     <label>También se dice / palabras clave (con comas)<input name="palabras" value="${esc((k?.palabras || []).join(', '))}" placeholder="ej. gamuza, ante"></label>
     <div class="fila"><label>Categoría<select name="categoria">${CATS_SABER.map(([x, n]) => `<option value="${x}" ${(k?.categoria || 'otra') === x ? 'selected' : ''}>${n}</option>`).join('')}</select></label><label>Prioridad<select name="prioridad">${PRIORIDADES.map(([x, n]) => `<option value="${x}" ${(k?.prioridad ?? 1) === x ? 'selected' : ''}>${n}</option>`).join('')}</select></label></div>`;
@@ -109,8 +108,8 @@ function conocimientoVista() {
     ${puede ? `<section class="panel separa"><h2>Cargar muchas a la vez</h2><p class="tenue chica">Copie la plantilla, llénela en Excel o Google Sheets (una fila por pregunta), copie las filas y péguelas aquí. Verá una vista previa antes de guardar.</p>
       <form data-f="importar"><label>Pegue aquí sus filas<textarea name="texto" rows="5" placeholder="Categoría, Pregunta, Respuesta, Palabras clave" required></textarea></label><div class="fila"><button class="boton primario">Ver vista previa</button><button type="button" class="boton" data-cierre="copiar-plantilla">Copiar plantilla</button></div></form></section>${cargada || ''}` : ''}
     <section class="panel separa"><h2>Conocimiento aprobado: ${activas.length} activas${apagadas ? ` · ${apagadas} desactivadas` : ''}</h2>
-      <p class="tenue chica">Se ordena por prioridad y luego por la más reciente. Gemini lee las primeras 40 activas; la coincidencia directa revisa todas. Evite precios exactos y promesas de tiempo, garantía o resultado.</p>
-      ${todas.map((k) => puede ? `<form data-f="saber" data-id="${k.id}" class="panel separa"><p class="chica">${esc(nombreCat(k.categoria))}${k.activo ? (lee.has(k.id) ? '' : ' · <span class="med">pasa de las 40: solo la coincidencia directa la ve</span>') : ' · <span class="tenue">desactivada</span>'}</p>${campos(k)}<label class="check"><input type="checkbox" name="activo" ${k.activo ? 'checked' : ''}> En uso</label><div class="fila"><button class="boton">Guardar</button><button type="button" class="boton peligro" data-cierre="eliminar" data-id="${k.id}">Eliminar</button></div></form>` : `<div class="opcion"><span><b>${esc(k.pregunta)}</b><br>${esc(k.respuesta)}</span></div>`).join('') || '<p class="tenue">Todavía no hay nada aprobado.</p>'}
+      <p class="tenue chica">Se ordena por prioridad y luego por la más reciente. La coincidencia directa revisa todas; a Gemini solo se le mandan las 12 más parecidas a cada duda. Evite precios exactos y promesas de tiempo, garantía o resultado.</p>
+      ${todas.map((k) => puede ? `<form data-f="saber" data-id="${k.id}" class="panel separa"><p class="chica">${esc(nombreCat(k.categoria))}${k.activo ? '' : ' · <span class="tenue">desactivada</span>'}</p>${campos(k)}<label class="check"><input type="checkbox" name="activo" ${k.activo ? 'checked' : ''}> En uso</label><div class="fila"><button class="boton">Guardar</button><button type="button" class="boton peligro" data-cierre="eliminar" data-id="${k.id}">Eliminar</button></div></form>` : `<div class="opcion"><span><b>${esc(k.pregunta)}</b><br>${esc(k.respuesta)}</span></div>`).join('') || '<p class="tenue">Todavía no hay nada aprobado.</p>'}
       ${puede ? `<form data-f="saber" class="panel separa"><h2>Agregar</h2>${campos()}<button class="boton primario">Agregar</button></form>` : ''}</section>`;
 }
 
@@ -120,9 +119,10 @@ document.addEventListener('submit', (ev) => {
   if (tipo === 'ia') return hacer(async () => { await cambia('config', 'clave=eq.crm_ia_activa', { valor: v.activa ? 'si' : 'no' }); await cambia('config', 'clave=eq.crm_ia_tope_usd', { valor: String(Math.max(0, Number(v.tope) || 0)) }); }, 'Guardado.', b);
   if (tipo === 'saber') {
     const fila = { pregunta: v.pregunta.trim(), respuesta: v.respuesta.trim(), palabras: v.palabras.split(',').map((w) => w.trim().toLowerCase()).filter(Boolean), categoria: v.categoria, prioridad: Number(v.prioridad) };
-    const av = CRM.ia.avisosConocimiento(fila.respuesta);
-    if (av.length && !confirm(`Esta respuesta ${av.join(' y ')}. El asistente no debe prometerlo. ¿Guardarla de todos modos?`)) return;
-    return hacer(() => (f.dataset.id ? cambia('crm_conocimiento', `id=eq.${f.dataset.id}`, { ...fila, activo: !!v.activo }) : alta('crm_conocimiento', fila)).then(() => { if (!f.dataset.id) f.reset(); }), 'Conocimiento guardado.', b);
+    // Solo se avisa si la respuesta es nueva o cambió; cambiar palabras, categoría o prioridad no pregunta nada.
+    const antes = D.conocimiento.find((k) => k.id === f.dataset.id), av = antes?.respuesta === fila.respuesta ? [] : CRM.ia.avisosConocimiento(fila.respuesta);
+    return hacer(() => (f.dataset.id ? cambia('crm_conocimiento', `id=eq.${f.dataset.id}`, { ...fila, activo: !!v.activo }) : alta('crm_conocimiento', fila)).then(() => { if (!f.dataset.id) f.reset(); }),
+      av.length ? `Conocimiento guardado. Revise: ${av.join('; ')}.` : 'Conocimiento guardado.', b);
   }
   if (tipo === 'importar') { ev.preventDefault(); importacion = filasDeTexto(v.texto); return importacion.length ? pintar() : avisar('No encontré filas. Pegue las filas con sus columnas.', true); }
   if (tipo === 'duda') return hacer(async () => {
@@ -141,7 +141,7 @@ document.addEventListener('click', (ev) => {
     return hacer(async () => { for (const f of validas) await alta('crm_conocimiento', { ...f, prioridad: 1 }); importacion = null; }, `Se guardaron ${validas.length}.`);
   }
   if (b.dataset.cierre === 'eliminar') {
-    if (!confirm('¿Eliminar esta respuesta? El asistente dejará de usarla.')) return;
+    if (!confirmado(b, '¿Seguro? Tocar otra vez para eliminar')) return;
     return hacer(() => cambia('crm_conocimiento', `id=eq.${b.dataset.id}`, { borrado: true }), 'Eliminada.');
   }
   if (b.dataset.cierre === 'descartar') return hacer(() => cambia('crm_dudas', `id=eq.${b.dataset.id}`, { estado: 'descartada', resuelta_en: new Date().toISOString(), resuelta_por: yo.id }), 'Descartada.', b);

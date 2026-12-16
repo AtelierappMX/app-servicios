@@ -59,11 +59,20 @@ globalThis.CRM = globalThis.CRM || {};
 
   function fuentes({ catalogo, conocimiento, ajustes }) {
     const dias = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'], h = ajustes.horario;
-    const f = conocimiento.slice(0, 40).map((k, i) => ({ id: `K${i + 1}`, texto: `${k.pregunta} → ${k.respuesta}` }));
+    const f = conocimiento.map((k, i) => ({ id: `K${i + 1}`, texto: `${k.pregunta} → ${k.respuesta}`, saber: k }));
     catalogo.forEach((s, i) => f.push({ id: `C${i + 1}`, texto: `Servicio «${s.nombre}»: desde $${Number(s.desde)}` }));
     if (h.definido) f.push({ id: 'H', texto: `Atienden ${dias.filter((_, i) => h.dias.includes(i)).join(', ')}, de ${h.desde}:00 a ${h.hasta}:00` });
     if (ajustes.envios) f.push({ id: 'E', texto: ajustes.envios === 'no' ? 'Las piezas solo se reciben en el local' : 'Reciben por paquetería y en el local' });
     return f;
+  }
+
+  // Del conocimiento solo viajan las 12 entradas más parecidas a la pregunta (el orden original desempata: prioridad).
+  const MAXIMAS = 12;
+  function relevantes(lista, pregunta) {
+    const q = palabras(pregunta), t = limpio(pregunta);
+    const nota = (k) => (k.palabras || []).map(limpio).filter((w) => w && t.includes(w)).length * 3 + q.filter((x) => palabras(`${k.pregunta} ${(k.palabras || []).join(' ')}`).includes(x)).length * 2 + q.filter((x) => palabras(k.respuesta).includes(x)).length;
+    const saber = lista.filter((f) => f.saber).map((f, i) => [nota(f.saber), i, f]).sort((a, b) => b[0] - a[0] || a[1] - b[1]).slice(0, MAXIMAS).map((x) => x[2]);
+    return [...saber, ...lista.filter((f) => !f.saber)];
   }
 
   // Nada que no esté en las fuentes: ni cifras, ni fechas, ni promesas.
@@ -86,8 +95,9 @@ globalThis.CRM = globalThis.CRM || {};
   const costo = (entrada, salida, precios) => (entrada * precios.entrada + salida * precios.salida) / 1e6;
 
   // Llamada a Gemini. Solo viaja la pregunta y las fuentes: nunca nombre ni teléfono del cliente.
-  async function pedir({ llave, modelo, pregunta, lista, especialista, ir = fetch }) {
-    const sistema = `Eres el asistente automático de un negocio. Contesta en español, con trato de usted, de forma breve, cálida y respetuosa, como lo haría un atelier de lujo: sin emojis, sin diminutivos y sin tono casual. Usa SOLO lo que dicen las FUENTES. No inventes precios, fechas, tiempos, estados, descuentos ni promesas. A quien atiende llámale «${especialista}». Si las fuentes no bastan, puede=false.\nResponde JSON: {"puede": boolean, "respuesta": string, "fuentes": [ids usados]}`;
+  async function pedir({ llave, modelo, pregunta, lista: todas, especialista, ir = fetch }) {
+    const lista = relevantes(todas, pregunta);
+    const sistema = `Eres el asistente automático de un negocio. Contesta en español, con trato de usted, de forma breve, cálida y respetuosa, como lo haría un atelier de lujo: sin emojis, sin diminutivos y sin tono casual. No asumas el género de quien escribe: usa usted, «su pieza» y formas neutras. Usa SOLO lo que dicen las FUENTES. No inventes precios, fechas, tiempos, estados, descuentos ni promesas. A quien atiende llámale «${especialista}». Si las fuentes no bastan, puede=false.\nResponde JSON: {"puede": boolean, "respuesta": string, "fuentes": [ids usados]}`;
     const r = await ir(`https://generativelanguage.googleapis.com/v1beta/models/${modelo}:generateContent`, {
       method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': llave }, signal: AbortSignal.timeout(12_000),
       body: JSON.stringify({
@@ -103,7 +113,7 @@ globalThis.CRM = globalThis.CRM || {};
     try { x = JSON.parse((j.candidates?.[0]?.content?.parts || []).map((p) => p.text || '').join('')); } catch { /* sin JSON: no sirve */ }
     const ids = new Set(lista.map((f) => f.id));
     const apoyada = !!x?.puede && Array.isArray(x.fuentes) && x.fuentes.length > 0 && x.fuentes.every((i) => ids.has(i));
-    return { puede: apoyada, respuesta: String(x?.respuesta || ''), uso };
+    return { puede: apoyada, respuesta: String(x?.respuesta || ''), uso, usadas: lista };
   }
 
   // Avisos para quien escribe una respuesta de conocimiento: lo que el asistente nunca debe prometer.
@@ -117,5 +127,5 @@ globalThis.CRM = globalThis.CRM || {};
     return avisos;
   }
 
-  CRM.ia = { avisosConocimiento, esDuda, tema, buscar, plan, fuentes, validar, costo, pedir };
+  CRM.ia = { relevantes, avisosConocimiento, esDuda, tema, buscar, plan, fuentes, validar, costo, pedir };
 })();

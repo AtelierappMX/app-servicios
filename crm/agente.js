@@ -299,7 +299,7 @@ globalThis.CRM = globalThis.CRM || {};
 
   // Corre el flujo «Cuando cambia el estado o se envía» para una pieza. Con la conversación en manos de una persona, solo deja la tarea.
   function avisarEstado(D, c, clave, u) {
-    if (c.persona) return tarea(D, c.id, 'avisar', `Avisar a la clienta: su pieza ${u.folio} está en estado «${clave}».`);
+    if (c.persona) return tarea(D, c.id, 'avisar', `Avisar al cliente: su pieza ${u.folio} está en estado «${clave}».`);
     Object.assign(c, { estadoNuevo: clave, estadoUnidad: u.id });
     F().empezar(D, c, 'estado', 'utilidad');
     c.estadoNuevo = c.estadoUnidad = null;

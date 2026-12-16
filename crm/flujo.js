@@ -78,7 +78,7 @@ globalThis.CRM = globalThis.CRM || {};
 
     // ----- cuando cambia el estado de la pieza o se envía -----
     c('est_in', 'estado_recibida', 'est_recibida', 'est_l');
-    m('est_recibida', '{saludo_hora}, {nombre}. Le confirmamos que hemos recibido su {pieza} en nuestro atelier, con el folio {folio}. Le mantendremos informada de cada etapa.');
+    m('est_recibida', '{saludo_hora}, {nombre}. Le confirmamos que hemos recibido su {pieza} en nuestro atelier, con el folio {folio}. Le mantendremos al tanto de cada etapa.');
     c('est_l', 'estado_lista', 'est_lista', 'est_e');
     m('est_lista', '{nombre}, su {pieza}, folio {folio}, se encuentra lista. {especialista} coordinará con usted la entrega.');
     c('est_e', 'estado_enviada', 'est_enviada', null);

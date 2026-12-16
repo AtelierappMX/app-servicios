@@ -38,11 +38,19 @@ function bandeja() {
     <section class="panel separa"><h2>Todas</h2>${filas.map(fila).join('') || '<p class="tenue">Todavía no hay conversaciones.</p>'}</section>`;
 }
 
+// Primer toque arma el botón; el segundo confirma. No usa ventanas emergentes (hay navegadores que las cierran solas).
+function confirmado(b, texto) {
+  if (b.dataset.armado) return true;
+  const antes = b.textContent;
+  b.dataset.armado = '1'; b.textContent = texto;
+  setTimeout(() => { delete b.dataset.armado; b.textContent = antes; }, 6000);
+  return false;
+}
 function catalogoVista() {
   const admin = yo.rol === 'admin';
   const cat = (s) => `<label>Categoría<select name="categoria">${CATEGORIAS.map(([k, n]) => `<option value="${k}" ${(s?.categoria || 'bolsas') === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label>`;
   const fila = (s) => admin ? `<form data-f="servicio" data-id="${s.id}" class="panel separa"><label>Servicio<input name="nombre" value="${esc(s.nombre)}" required></label>${cat(s)}<label>Precio «desde»<input name="desde" inputmode="decimal" value="${Number(s.desde)}" required></label>
-      <label>También se dice (con comas)<input name="sinonimos" value="${esc(s.sinonimos.join(', '))}"></label><label class="check"><input type="checkbox" name="activo" ${s.activo ? 'checked' : ''}> Activo</label><button class="boton">Guardar</button></form>`
+      <label>También se dice (con comas)<input name="sinonimos" value="${esc(s.sinonimos.join(', '))}"></label><label class="check"><input type="checkbox" name="activo" ${s.activo ? 'checked' : ''}> Activo</label><div class="fila"><button class="boton">Guardar</button><button type="button" class="boton peligro" data-borrar-servicio="${s.id}">Eliminar</button></div></form>`
     : `<div class="opcion"><span><b>${esc(s.nombre)}</b></span><span>desde ${dinero(s.desde)}</span></div>`;
   const lista = admin ? D.catalogo : activos();
   const grupos = CATEGORIAS.map(([k, n]) => [n, lista.filter((s) => (s.categoria || 'otra') === k)]).filter(([, l]) => l.length);
@@ -131,12 +139,17 @@ document.addEventListener('submit', (ev) => {
   }
 });
 document.addEventListener('click', (ev) => {
+  const borra = ev.target.closest('[data-borrar-servicio]');
+  if (borra) {
+    if (yo.rol !== 'admin' || !confirmado(borra, '¿Seguro? Tocar otra vez para eliminar')) return;
+    return hacer(() => cambia('catalogo', `id=eq.${borra.dataset.borrarServicio}`, { borrado: true, activo: false }), 'Servicio eliminado.', borra);
+  }
   const env = ev.target.closest('[data-enviada]');
   if (env) {
     const op = D.oportunidades.filter((o) => o.unidad_id === env.dataset.enviada).at(-1);
     if (!op) return avisar('Esta pieza no viene del CRM: no hay a quién avisar desde aquí.', true);
     const quitar = !!env.dataset.quitar;
-    if (!confirm(quitar ? '¿Quitar la marca de enviada?' : '¿Marcar esta pieza como enviada de regreso? Se avisará a la clienta.')) return;
+    if (!confirmado(env, quitar ? '¿Quitar? Tocar otra vez' : '¿Avisar que va de regreso? Tocar otra vez')) return;
     return hacer(() => cambia('oportunidades', `id=eq.${op.id}`, { enviada_en: quitar ? null : new Date().toISOString() }), quitar ? 'Listo.' : 'Marcada como enviada. El aviso sale en unos minutos.');
   }
   const id = ev.target.closest('[data-atiende]')?.dataset.atiende;
