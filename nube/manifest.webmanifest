@@ -1,13 +1,14 @@
 {
-  "name": "Servicios",
-  "short_name": "Servicios",
+  "name": "Atelier",
+  "short_name": "Atelier",
   "start_url": "index.html",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#f6f2ea",
-  "theme_color": "#7a1f2b",
+  "background_color": "#F3F1EA",
+  "theme_color": "#7A1E2B",
   "icons": [
-    { "src": "../icono-192.png", "sizes": "192x192", "type": "image/png" },
-    { "src": "../icono-512.png", "sizes": "512x512", "type": "image/png" }
+    { "src": "../icono-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "../icono-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "../icono-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ]
 }

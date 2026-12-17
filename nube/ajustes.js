@@ -27,6 +27,18 @@ function ponerColor(c) {
 }
 try { ponerColor(localStorage.getItem('color-marca')); } catch { /* sin localStorage */ } // al abrir, antes de leer los datos
 
+// Logo de Atelier (cuando el negocio no sube el suyo). Al abrir, si ya se conoce el logo del negocio, se pone sin esperar los datos.
+const LOGO_ATELIER = '../logo-atelier-crema.svg';
+function logoRapido() {
+  try {
+    const l = localStorage.getItem('logo-negocio'), img = document.querySelector('.barra .marca img');
+    if (!l || !img) return;
+    img.src = l; img.classList.add('logo-empresa'); img.classList.remove('logo-atelier');
+    const s = document.querySelector('.barra .marca span'); if (s) s.textContent = '';
+  } catch { /* sin localStorage */ }
+}
+logoRapido();
+
 // Logotipo, nombre y color en la barra de arriba.
 function aplicarLogo() {
   ponerColor(cfg('color_marca'));
@@ -35,9 +47,11 @@ function aplicarLogo() {
   if (!marca) return;
   const img = marca.querySelector('img');
   const logo = cfg('logo');
-  const nombre = cfg('nombre_taller') || 'Mi negocio';
-  if (img.getAttribute('src') !== (logo || '../icono.svg')) img.src = logo || '../icono.svg';
+  const nombre = cfg('nombre_taller') || '';
+  try { localStorage.setItem('logo-negocio', logo || ''); } catch { /* sin espacio */ } // para la pantalla de entrada, antes de tener datos
+  if (img.getAttribute('src') !== (logo || LOGO_ATELIER)) img.src = logo || LOGO_ATELIER;
   img.classList.toggle('logo-empresa', !!logo);
+  img.classList.toggle('logo-atelier', !logo);
   marca.querySelector('span').textContent = logo ? '' : nombre;
   marca.title = nombre;
   document.title = nombre;
@@ -45,8 +59,16 @@ function aplicarLogo() {
 
 // Reduce el logotipo para que pese poco (se descarga en cada celular). PNG si tiene transparencia.
 async function reducirLogo(archivo) {
-  const img = await createImageBitmap(archivo).catch(() => null);
-  if (!img) throw new Error('No se pudo leer la imagen. Usa PNG o JPG.');
+  let img = null;
+  if (archivo.type === 'image/svg+xml' || /\.svg$/i.test(archivo.name || '')) {
+    // Un SVG se convierte a imagen (PNG): así no puede traer código y pesa poco.
+    const url = URL.createObjectURL(archivo);
+    img = await new Promise((ok) => { const i = new Image(); i.onload = () => ok(i.naturalWidth ? i : null); i.onerror = () => ok(null); i.src = url; });
+    URL.revokeObjectURL(url);
+    if (img && !(img.naturalWidth > 1 && img.naturalHeight > 1)) img = null;
+    if (img) { img.width = img.naturalWidth; img.height = img.naturalHeight; }
+  } else img = await createImageBitmap(archivo).catch(() => null);
+  if (!img) throw new Error('No se pudo leer la imagen. Usa PNG, JPG o SVG.');
   const k = Math.min(1, 600 / Math.max(img.width, img.height));
   const c = document.createElement('canvas');
   c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
@@ -76,12 +98,12 @@ function vistaConfig() {
         <label class="ancho">Condiciones de la nota de recepción<textarea name="condiciones_recepcion" rows="4" placeholder="Ej. Después de 30 días de avisada la entrega no nos hacemos responsables…">${esc(cfg('condiciones_recepcion') || '')}</textarea></label>
         <div class="fila fin ancho"><button class="boton primario">Guardar datos</button></div>
       </form></section>
-    <section class="panel"><h2>Logotipo</h2>
+    <section class="panel"><h2>Logo de tu negocio</h2>
       <div class="fila">
-        <div class="logo-prev">${logo ? `<img src="${logo}" alt="Logotipo">` : '<span class="tenue">Sin logotipo</span>'}</div>
-        <div><p class="tenue chica">Aparece arriba en la app y en la nota de recepción. PNG o JPG.</p>
-          <div class="fila"><label class="boton primario">Elegir imagen<input type="file" id="i-logo" accept="image/png,image/jpeg,image/webp" hidden></label>
-          ${logo ? '<button class="boton peligro" id="b-sin-logo">Quitar</button>' : ''}</div></div>
+        <div class="logo-prev">${logo ? `<img src="${logo}" alt="Logo de tu negocio">` : '<img src="../logo-atelier-crema.svg" alt="Atelier">'}</div>
+        <div><p class="tenue chica">${logo ? 'Es el que se ve en la barra, en la entrada y en la nota de recepción.' : 'Mientras no subas el tuyo se muestra el de Atelier.'} PNG, JPG o SVG.</p>
+          <div class="fila"><label class="boton primario">${logo ? 'Cambiar logo' : 'Subir logo'}<input type="file" id="i-logo" accept="image/png,image/jpeg,image/webp,image/svg+xml,.svg" hidden></label>
+          ${logo ? '<button class="boton peligro" id="b-sin-logo">Quitar logo</button>' : ''}</div></div>
       </div></section>
     <section class="panel"><h2>Color de la app</h2>
       <p class="tenue chica">El de la barra de arriba y los botones principales, en todos los teléfonos. Puede ser el de tu logotipo.</p>
@@ -121,7 +143,7 @@ function vistaConfig() {
     if (!a) return;
     try {
       await guardarConfig('logo', await reducirLogo(a));
-      aplicarLogo(); aviso('Logotipo actualizado.', 'ok'); vistaConfig();
+      aplicarLogo(); aviso('Logo guardado.', 'ok'); vistaConfig();
     } catch (e) { aviso(e.message, 'roja'); }
   });
   const elegirColor = async (c) => {
@@ -135,9 +157,14 @@ function vistaConfig() {
     await guardarConfig('cierre_horas', e.target.value);
     aplicarLogo(); aviso('Guardado. Los demás aparatos lo toman al sincronizar.', 'ok');
   });
-  $('#b-sin-logo')?.addEventListener('click', async () => {
-    if (!confirm('¿Quitar el logotipo?')) return;
-    await guardarConfig('logo', ''); aplicarLogo(); vistaConfig();
+  $('#b-sin-logo')?.addEventListener('click', async (ev) => {
+    const b = ev.currentTarget;
+    if (!b.dataset.seguro) { // dos toques: el primero pide confirmar (sin ventanas del navegador)
+      b.dataset.seguro = '1'; b.textContent = 'Toca otra vez para quitarlo';
+      setTimeout(() => { if (b.isConnected) { delete b.dataset.seguro; b.textContent = 'Quitar logo'; } }, 4000);
+      return;
+    }
+    await guardarConfig('logo', ''); aplicarLogo(); aviso('Se quitó tu logo: se muestra el de Atelier.', 'ok'); vistaConfig();
   });
   $('#b-agencia').addEventListener('click', () => editarAgencia(null));
   $('#t-agencias').addEventListener('click', (e) => { const tr = e.target.closest('[data-ag]'); if (tr) editarAgencia(D.agencias.get(tr.dataset.ag)); });

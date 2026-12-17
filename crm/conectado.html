@@ -3,12 +3,15 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#7a1f2b">
+  <meta name="theme-color" content="#7A1E2B">
   <meta name="referrer" content="no-referrer">
   <!-- Solo sus propios archivos y la base del negocio. -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.supabase.co; frame-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'">
   <title>CRM</title>
-  <link rel="icon" href="icono.svg">
+  <link rel="icon" href="../favicon.ico" sizes="any">
+  <link rel="icon" href="../icono.svg" type="image/svg+xml">
+  <link rel="icon" href="../icono-32.png" type="image/png" sizes="32x32">
+  <link rel="apple-touch-icon" href="../icono-180.png">
   <link rel="stylesheet" href="estilos.css">
   <link rel="stylesheet" href="nube.css">
   <link rel="stylesheet" href="diseno.css">
@@ -17,13 +20,13 @@
 </head>
 <body>
   <div id="carga" class="carga" role="status" aria-live="polite">
-    <div class="carga-marca">Atelier</div>
+    <div class="carga-marca"><img src="../logo-atelier.svg" alt="Atelier"></div>
     <div class="carga-texto">Cargando</div>
     <div class="carga-giro" aria-hidden="true"></div>
     <div class="carga-error" hidden><button type="button" class="boton primario" data-carga="reintentar">Reintentar</button><button type="button" class="boton" data-carga="cerrar">Cerrar aviso</button></div>
   </div>
   <header class="barra">
-    <a href="#/" class="marca"><img src="icono.svg" alt=""><span id="negocio">CRM</span></a>
+    <a href="#/" class="marca"><img src="../logo-atelier-crema.svg" alt="" class="logo-atelier"><span id="negocio"></span></a>
     <nav id="menu"></nav>
     <span class="espacio"></span>
     <button type="button" class="boton chico" id="abrir-menu" aria-controls="menu" aria-expanded="false">Menú</button>

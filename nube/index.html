@@ -3,14 +3,16 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
-  <meta name="theme-color" content="#7a1f2b">
+  <meta name="theme-color" content="#7A1E2B">
   <meta name="referrer" content="no-referrer">
   <!-- Blindaje: la página solo ejecuta los archivos de la propia app (nada de código metido en el texto ni de otros
        sitios) y solo habla con Supabase. Si alguien lograra colar código en un nombre o una nota, el navegador no lo corre
        ni podría mandar los datos a otro lado. Las imágenes data:/blob: son el logotipo, el QR y las fotos guardadas. -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://*.supabase.co; media-src 'self' blob:; worker-src 'self'; manifest-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'self'">
   <title>Mi negocio</title>
-  <link rel="icon" href="../icono-192.png" type="image/png">
+  <link rel="icon" href="../favicon.ico" sizes="any">
+  <link rel="icon" href="../icono.svg" type="image/svg+xml">
+  <link rel="icon" href="../icono-32.png" type="image/png" sizes="32x32">
   <link rel="apple-touch-icon" href="../icono-180.png">
   <link rel="preload" href="../jost.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="manifest" href="manifest.webmanifest">
@@ -21,13 +23,13 @@
 </head>
 <body>
   <div id="carga" class="carga" role="status" aria-live="polite">
-    <div class="carga-marca">Atelier</div>
+    <div class="carga-marca"><img src="../logo-atelier.svg" alt="Atelier"></div>
     <div class="carga-texto">Cargando</div>
     <div class="carga-giro" aria-hidden="true"></div>
     <div class="carga-error" hidden><button type="button" class="boton primario" data-carga="reintentar">Reintentar</button><button type="button" class="boton" data-carga="cerrar">Cerrar aviso</button></div>
   </div>
   <header class="barra">
-    <a href="#/" class="marca"><img src="../icono.svg" alt=""><span>Mi negocio</span></a>
+    <a href="#/" class="marca"><img src="../logo-atelier-crema.svg" alt="" class="logo-atelier"><span></span></a>
     <nav id="menu" hidden></nav>
     <span class="espacio"></span>
     <button id="sync" class="sync" hidden type="button">…</button>

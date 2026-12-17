@@ -257,10 +257,17 @@ const sinCorreo = (u) => String(u?.correo || '').endsWith('@' + DOMINIO_USUARIO)
 const cuentaDe = (u) => (sinCorreo(u) ? String(u.correo).split('@')[0] : String(u?.correo || ''));
 const correoDeAcceso = (t) => (t.includes('@') ? t : `${t.toLowerCase()}@${DOMINIO_USUARIO}`);
 
+// En la entrada todavía no hay datos: se usa el logo que este aparato guardó la última vez, o el de Atelier.
+function logoDeEntrada() {
+  try { const l = localStorage.getItem('logo-negocio'); if (l) return { src: l, propio: true }; } catch { /* sin localStorage */ }
+  return { src: '../logo-atelier.svg', propio: false };
+}
 function pantallaLogin(mensaje = '') {
   pintarBarra(null);
+  const logo = logoDeEntrada();
   app.innerHTML = `
     <section class="panel acceso">
+      <img class="login-logo${logo.propio ? ' logo-empresa' : ''}" src="${esc(logo.src)}" alt="${logo.propio ? '' : 'Atelier'}">
       <h1>Iniciar sesión</h1>
       <p class="tenue">Solo entran los usuarios que da de alta el administrador.</p>
       ${mensaje ? `<p class="alerta roja">${esc(mensaje)}</p>` : ''}

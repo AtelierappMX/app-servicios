@@ -270,6 +270,17 @@ async function seguimiento(codigo) {
 }
 
 // ---------- rutas ----------
+// Barra lateral: el logo del negocio si lo subió; si no, el de Atelier.
+function logoBarra() {
+  const img = $('.barra .marca img'), nombre = (D?.config?.nombre_taller || '').trim(), logo = D?.config?.logo || '';
+  if (img) {
+    const src = logo || '../logo-atelier-crema.svg';
+    if (img.getAttribute('src') !== src) img.src = src;
+    img.classList.toggle('logo-empresa', !!logo); img.classList.toggle('logo-atelier', !logo);
+  }
+  $('#negocio').textContent = logo ? '' : nombre;
+  document.title = nombre || 'CRM';
+}
 function pintar() {
   const [, ruta = '', id] = location.hash.slice(1).split('/');
   if (!D) {
@@ -277,7 +288,7 @@ function pintar() {
     $('#menu').innerHTML = '';
     return;
   }
-  $('#negocio').textContent = D.config.nombre_taller || 'CRM';
+  logoBarra();
   $('#menu').innerHTML = [['#/', '', 'Hoy'], ['#/resumen', 'resumen', 'Resumen'], ['#/buscar', 'buscar', 'Buscar'], ['#/bandeja', 'bandeja', 'Bandeja'], ['#/clientes', 'clientes', 'Clientes'], ['#/embudo', 'embudo', 'Embudo'], ['#/vistas', 'vistas', 'Vistas'], ['#/agenda', 'agenda', 'Agenda'], ['#/plantillas', 'plantillas', 'Plantillas'], ...(yo.rol === 'admin' ? [['#/envios', 'envios', 'Envíos']] : []), ...(vende() ? [['#/importar', 'importar', 'Importar']] : []), ['#/catalogo', 'catalogo', 'Catálogo'], ['#/reportes', 'reportes', 'Reportes'], ['#/conocimiento', 'conocimiento', 'Conocimiento'], ['#/bitacora', 'bitacora', 'Bitácora'], ...(yo.rol === 'admin' ? [['#/auto', 'auto', 'Diagrama'], ['#/ajustes', 'ajustes', 'Configuración']] : [])].map(([h, r, t]) => `<a href="${h}" class="${r === ruta || (ruta === 'cliente' && r === 'clientes') ? 'activo' : ''}">${t}</a>`).join('');
   app.innerHTML = ruta === 'clientes' ? clientesVista() : ruta === 'cliente' ? ficha(id) : ruta === 'embudo' ? embudo() : ruta === 'bandeja' ? bandeja() : ruta === 'catalogo' ? catalogoVista() : ruta === 'reportes' ? reportesPeriodo() : ruta === 'vistas' ? vistasVista(id) : ruta === 'agenda' ? agendaVista() : ruta === 'plantillas' ? plantillasVista() : ruta === 'envios' ? enviosVista() : ruta === 'importar' ? importarVista() : ruta === 'ajustes' ? ajustesVista() : ruta === 'auto' && yo.rol === 'admin' ? CRM.editor.vista() : ruta === 'resumen' ? resumenVista() : ruta === 'buscar' ? buscarVista() : ruta === 'bitacora' ? bitacoraVista() : ruta === 'conocimiento' ? conocimientoVista() : hoyVista();
   const chat = $('.chat-real'); if (chat) chat.scrollTop = chat.scrollHeight;

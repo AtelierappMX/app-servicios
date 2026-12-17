@@ -1,23 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <!-- Monograma: H con remates finos, adorno curvo y doble aro, en beige sobre negro. -->
-  <circle cx="32" cy="32" r="32" fill="#151515"/>
-  <circle cx="32" cy="32" r="29.2" fill="none" stroke="#cdbb98" stroke-width=".45"/>
-  <circle cx="32" cy="32" r="27.4" fill="none" stroke="#cdbb98" stroke-width=".9"/>
-  <path d="M32 2.2l1.5 2.6-1.5 2.6-1.5-2.6zM32 56.6l1.5 2.6-1.5 2.6-1.5-2.6z" fill="#cdbb98"/>
-  <g fill="#f3ece0">
-    <!-- astas gruesas -->
-    <path d="M21.2 18.6h4.4v26.8h-4.4z"/>
-    <path d="M38.4 18.6h4.4v26.8h-4.4z"/>
-    <!-- travesaño fino -->
-    <path d="M25.6 31.3h12.8v1.2H25.6z"/>
-    <!-- remates (con pequeña curva hacia el asta) -->
-    <path d="M17.6 17.6h11.6v.9c-1.6 0-2.9.4-3.6 1.4h-4.4c-.7-1-2-1.4-3.6-1.4z"/>
-    <path d="M34.8 17.6h11.6v.9c-1.6 0-2.9.4-3.6 1.4h-4.4c-.7-1-2-1.4-3.6-1.4z"/>
-    <path d="M17.6 46.4h11.6v-.9c-1.6 0-2.9-.4-3.6-1.4h-4.4c-.7 1-2 1.4-3.6 1.4z"/>
-    <path d="M34.8 46.4h11.6v-.9c-1.6 0-2.9-.4-3.6-1.4h-4.4c-.7 1-2 1.4-3.6 1.4z"/>
-  </g>
-  <!-- adorno curvo que cruza la H -->
-  <path d="M12.8 39.5c3.4-5.6 9.6-7.6 19.2-7.2s15.8-1.6 19.2-7.4" fill="none" stroke="#cdbb98" stroke-width=".8" stroke-linecap="round"/>
-  <circle cx="12.6" cy="39.8" r="1" fill="#cdbb98"/>
-  <circle cx="51.4" cy="24.6" r="1" fill="#cdbb98"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="102.4" fill="#7A1E2B"/>
+  <rect x="43.5" y="43.5" width="425.0" height="425.0" rx="64.9" fill="none" stroke="#F3F1EA" stroke-opacity=".5" stroke-width="4.8" stroke-linecap="round" stroke-dasharray="13.8 13.8"/>
+  <path fill="#F3F1EA" d="M197.7 316.4H315.6L308.4 284.7H204.8ZM256 213.7 291.5 296.5 292.3 305.9 322.6 373.8H365.2L256 138.2L146.8 373.8H189.4L220.4 303.9L220.9 295.6Z"/>
 </svg>
