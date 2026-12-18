@@ -32,6 +32,19 @@
   ].map(([nombre, desde, categoria]) => ({ nombre, desde, categoria }));
   let filtro = 'todas';
 
+  const ICONOS = {
+    bolsas: 'M5 8h14l-1 12H6L5 8zM9 8V6a3 3 0 0 1 6 0v2',
+    alta_gama: 'M6 4h12l3 5-9 11L3 9l3-5zM3 9h18',
+    calzado: 'M3 16v-4l4-1 2 2h4l3 1c3 0 5 1 5 3v1H3z',
+    otra: 'M12 3v4M12 17v4M3 12h4M17 12h4M12 9l1 2 2 1-2 1-1 2-1-2-2-1 2-1z',
+  };
+  function icono(cat) {
+    const ns = 'http://www.w3.org/2000/svg', s = document.createElementNS(ns, 'svg'), p = document.createElementNS(ns, 'path');
+    s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true');
+    p.setAttribute('d', ICONOS[cat] || ICONOS.otra); s.append(p);
+    return s;
+  }
+
   function pintarCatalogo() {
     const f = $('filtros'), l = $('servicios-lista');
     f.replaceChildren(...['todas', ...new Set(catalogo.map((s) => s.categoria))].map((c) => {
@@ -43,7 +56,7 @@
       const d = hacer('div', 'serv');
       const b = hacer('button', '', 'Cotizar este servicio', { type: 'button' });
       b.addEventListener('click', () => { abrir(); enviar('Hola, me interesa: ' + s.nombre); });
-      d.append(hacer('span', '', CATS[s.categoria] || ''), hacer('b', '', s.nombre), hacer('div', 'precio', 'desde ' + pesos(s.desde)), b);
+      d.append(icono(s.categoria), hacer('span', '', CATS[s.categoria] || ''), hacer('b', '', s.nombre), hacer('div', 'precio', 'desde ' + pesos(s.desde)), b);
       return d;
     }));
   }
@@ -68,6 +81,7 @@
     d.append(document.createTextNode(String(texto)));
     lista.append(d);
     lista.scrollTop = lista.scrollHeight;
+    if (de !== 'cliente' && !abierto()) avisarNuevo(String(texto));
   }
   function escribiendo(si) {
     let e = lista.querySelector('.escribiendo');
@@ -101,8 +115,7 @@
   function programar() {
     clearTimeout(sondeo);
     if (!real || Date.now() - ultimoUso > 15 * 60e3) return; // deja de preguntar tras 15 minutos sin uso
-    const abierto = $('panel').classList.contains('abierto');
-    sondeo = setTimeout(async () => { if (!document.hidden) await leer(); programar(); }, abierto ? 4000 : 20000);
+    sondeo = setTimeout(async () => { if (!document.hidden) await leer(); programar(); }, abierto() ? 4000 : 15000);
   }
 
   // Respuestas de ejemplo para la vista previa (no es el asistente real).
@@ -153,21 +166,85 @@
     burbuja('ia', nombre ? `Gracias, ${nombre.split(' ')[0]}. Ya quedaron tus datos.` : 'Gracias, ya quedaron tus datos.');
   });
 
+  // ── Burbuja flotante: aviso «Habla con nosotros», globo rojo de mensajes nuevos, abrir y minimizar ──
+  const TITULO = document.title;
+  let sinLeer = 0, bienvenidaVista = false, retardoInv = null;
+  try { bienvenidaVista = sessionStorage.getItem('atelier_chat_inv') === '1'; } catch { /* nada */ }
+  const abierto = () => $('panel').classList.contains('abierto');
+  function pintarInsignia() {
+    const i = $('insignia'), era = i.hidden ? 0 : Number(i.textContent) || 0;
+    i.hidden = sinLeer <= 0;
+    i.textContent = sinLeer > 9 ? '9+' : String(sinLeer);
+    if (sinLeer > era) { i.classList.remove('nuevo'); void i.offsetWidth; i.classList.add('nuevo'); }
+    $('burbuja').setAttribute('aria-label', sinLeer > 0 ? `Abrir el chat, ${sinLeer} mensaje${sinLeer === 1 ? '' : 's'} nuevo${sinLeer === 1 ? '' : 's'}` : 'Abrir el chat');
+    document.title = sinLeer > 0 ? `(${sinLeer}) ${TITULO}` : TITULO;
+  }
+  function mostrarInvitacion(titulo, texto) {
+    $('inv-titulo').textContent = titulo; $('inv-texto').textContent = texto;
+    $('invitacion').classList.add('ver');
+    $('burbuja').classList.remove('llama'); void $('burbuja').offsetWidth; $('burbuja').classList.add('llama');
+  }
+  function ocultarInvitacion() { $('invitacion').classList.remove('ver'); }
+  function avisarNuevo(texto) {
+    sinLeer += 1; pintarInsignia();
+    const t = texto.replace(/\s+/g, ' ');
+    mostrarInvitacion('Nuevo mensaje', t.length > 90 ? t.slice(0, 87) + '…' : t);
+  }
+  function bienvenida() {
+    if (bienvenidaVista || abierto() || iniciado) return;
+    bienvenidaVista = true;
+    try { sessionStorage.setItem('atelier_chat_inv', '1'); } catch { /* nada */ }
+    sinLeer = 1; pintarInsignia();
+    mostrarInvitacion('Habla con nosotros', 'Cotiza tu pieza en un minuto.');
+  }
+  retardoInv = setTimeout(bienvenida, 2500);
+
   async function abrir() {
+    clearTimeout(retardoInv);
+    ocultarInvitacion();
+    sinLeer = 0; pintarInsignia();
+    $('panel').inert = false;
     $('panel').classList.add('abierto');
-    $('burbuja').hidden = true;
+    document.body.classList.add('chat-abierto');
+    $('burbuja').setAttribute('aria-expanded', 'true');
     ultimoUso = Date.now();
     if (!iniciado) {
       iniciado = true;
       burbuja('ia', AJUSTES.saludo);
       if (real) { try { recibir((await llamar('leer', {})).mensajes); } catch { /* primera vez */ } }
     }
+    sinLeer = 0; pintarInsignia();
     programar();
-    setTimeout(() => $('texto').focus(), 50);
+    setTimeout(() => $('texto').focus({ preventScroll: true }), 120);
+  }
+  function minimizar() {
+    $('panel').classList.remove('abierto');
+    $('panel').inert = true;
+    document.body.classList.remove('chat-abierto');
+    $('burbuja').setAttribute('aria-expanded', 'false');
+    $('burbuja').focus({ preventScroll: true });
+    programar();
   }
   document.querySelectorAll('[data-abrir]').forEach((b) => b.addEventListener('click', abrir));
-  $('cerrar').addEventListener('click', () => { $('panel').classList.remove('abierto'); $('burbuja').hidden = false; programar(); });
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('panel').classList.contains('abierto')) $('cerrar').click(); });
+  $('burbuja').addEventListener('click', () => (abierto() ? minimizar() : abrir()));
+  $('inv-abrir').addEventListener('click', abrir);
+  $('inv-x').addEventListener('click', () => { ocultarInvitacion(); });
+  $('cerrar').addEventListener('click', minimizar);
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && abierto()) minimizar(); });
+
+  // Detalles de la página: sombra del menú al bajar, tarjetas de tipo que filtran, y aparición suave al desplazarse.
+  const cab = $('cabecera');
+  const sombra = () => cab.classList.toggle('sombra', window.scrollY > 8);
+  window.addEventListener('scroll', sombra, { passive: true }); sombra();
+  document.querySelectorAll('[data-cat]').forEach((b) => b.addEventListener('click', () => {
+    filtro = b.dataset.cat; pintarCatalogo();
+    $('servicios').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }));
+  if ('IntersectionObserver' in window && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    document.documentElement.classList.add('js');
+    const ver = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add('ya'); ver.unobserve(e.target); } }), { threshold: 0.08 });
+    document.querySelectorAll('.rev').forEach((s) => ver.observe(s));
+  }
   document.addEventListener('visibilitychange', () => { if (!document.hidden && iniciado) { ultimoUso = Date.now(); leer(); programar(); } });
 
   if (!real) { $('aviso-modo').hidden = false; $('aviso-modo').textContent = 'Vista previa: respuestas de ejemplo, no se guarda nada en el CRM.'; $('nota-catalogo').textContent = 'Precios copiados del CRM el 18 de diciembre.'; }
