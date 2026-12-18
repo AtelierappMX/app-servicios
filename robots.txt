@@ -1,0 +1,5 @@
+User-agent: *
+Allow: /
+Disallow: /nube/
+Disallow: /crm/
+Sitemap: https://atelierapp.com.mx/sitemap.xml

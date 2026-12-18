@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- Esta página vive en el mismo dominio que la app: por eso no lleva código en línea ni nada de terceros. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://hlfaiircafqhfzxzyozu.supabase.co; base-uri 'none'; form-action 'none'; frame-src 'none'; object-src 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#7A1E2B">
+<title>Olga Haeberli · Restauración de bolsas y calzado</title>
+<meta name="description" content="Restauración de bolsas, bolsas de alta gama y calzado. Mira los servicios y cotiza por chat.">
+<link rel="icon" href="../favicon.ico" sizes="any">
+<link rel="icon" href="../icono.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="../icono-180.png">
+<link rel="stylesheet" href="olga.css">
+</head>
+<body>
+<header>
+  <a class="marca" href="#"><svg viewBox="0 0 512 512" aria-hidden="true"><rect width="512" height="512" rx="115" fill="#7A1E2B"/><path transform="translate(112.84,412.67)" d="M67.99 -70.04H219.55L211.35 -113.46H76.6ZM142.95 -201.11 187.6 -97.08 188.01 -83.97 226.1 0H285.49L142.95 -303.1L0.82 0H60.21L99.12 -86.84V-98.3Z" fill="#F3F1EA"/></svg><span id="nombreNegocio">Olga Haeberli</span></a>
+  <div class="acciones"><a class="btn claro" href="../nube/">Abrir app</a><button class="btn" type="button" data-abrir>Cotizar por chat</button></div>
+</header>
+
+<section class="hero">
+  <div>
+    <h1>Restauración de bolsas y calzado, con el cuidado que merecen</h1>
+    <p>Limpieza, color, herrajes, asas, cierres y piezas de alta gama. Cuéntanos qué le pasó a tu pieza y te decimos cuánto cuesta y cuándo queda.</p>
+    <div class="acciones">
+      <button class="btn" type="button" data-abrir>Platicar con nosotros</button>
+      <a class="btn claro" href="#servicios">Ver servicios</a>
+    </div>
+  </div>
+  <svg viewBox="0 0 420 340" role="img" aria-label="Dibujo de una bolsa con costura dorada">
+    <path d="M140 120 C140 40 280 40 280 120" fill="none" stroke="#C8A46A" stroke-width="14" stroke-linecap="round"/>
+    <path d="M150 120 C150 55 270 55 270 120" fill="none" stroke="#F3F1EA" stroke-width="3" stroke-dasharray="7 7" opacity=".7"/>
+    <rect x="60" y="115" width="300" height="200" rx="34" fill="#F3F1EA"/>
+    <rect x="76" y="131" width="268" height="168" rx="24" fill="none" stroke="#C8A46A" stroke-width="3" stroke-dasharray="9 8"/>
+    <path d="M60 175 H360" stroke="#e2d8c8" stroke-width="3"/>
+    <rect x="186" y="160" width="48" height="34" rx="8" fill="#C8A46A"/>
+    <circle cx="210" cy="177" r="7" fill="#7A1E2B"/>
+  </svg>
+</section>
+
+<section class="sec" id="servicios">
+  <h2>Servicios y precios</h2>
+  <p class="sub">Son precios desde. El precio final depende de la pieza; mándanos una foto por el chat y te lo confirmamos.</p>
+  <div class="filtros" id="filtros"></div>
+  <div class="servicios" id="servicios-lista"></div>
+  <p class="nota" id="nota-catalogo"></p>
+</section>
+
+<section class="sec sin-arriba">
+  <h2>Cómo funciona</h2>
+  <p class="sub">Todo empieza con un mensaje.</p>
+  <div class="pasos">
+    <div class="paso"><b>1. Escríbenos</b>Dinos qué pieza es y qué le quieres arreglar.</div>
+    <div class="paso"><b>2. Recibe tu precio</b>Te damos el precio desde al momento y el final con una foto.</div>
+    <div class="paso"><b>3. Trae tu pieza</b>Te apartamos el día y te avisamos cuando esté lista.</div>
+  </div>
+</section>
+
+<section class="sec sin-arriba">
+  <h2>Nuestro trabajo</h2>
+  <p class="sub">Antes y después de piezas restauradas en el taller.</p>
+  <div class="galeria">
+    <div class="foto">Foto del taller 1</div><div class="foto">Foto del taller 2</div><div class="foto">Foto del taller 3</div><div class="foto">Foto del taller 4</div>
+  </div>
+  <p class="nota">Espacios para las fotos de Olga, con su permiso.</p>
+</section>
+
+<footer>
+  <span>© <span id="anio"></span> Olga Haeberli · Restauración de bolsas y calzado</span>
+  <span>Aviso de privacidad (pendiente) · Hecho con Atelier</span>
+</footer>
+
+<button id="burbuja" class="btn" type="button" data-abrir aria-label="Abrir el chat">Escríbenos</button>
+
+<div id="panel" role="dialog" aria-label="Chat con Olga Haeberli">
+  <div class="cab">
+    <svg viewBox="0 0 512 512" width="34" height="34" aria-hidden="true"><rect width="512" height="512" rx="115" fill="#F3F1EA"/><path transform="translate(112.84,412.67)" d="M67.99 -70.04H219.55L211.35 -113.46H76.6ZM142.95 -201.11 187.6 -97.08 188.01 -83.97 226.1 0H285.49L142.95 -303.1L0.82 0H60.21L99.12 -86.84V-98.3Z" fill="#7A1E2B"/></svg>
+    <div><b>Olga Haeberli</b><small>Te contestamos aquí mismo</small></div>
+    <button id="cerrar" type="button" aria-label="Cerrar el chat">×</button>
+  </div>
+  <div class="aviso" id="aviso-modo" hidden></div>
+  <div id="lista" aria-live="polite"></div>
+  <div class="rapidas" id="rapidas"></div>
+  <form id="datos" class="datos">
+    <b>¿Te avisamos por WhatsApp?</b>
+    <div class="fila"><input type="text" id="d-nombre" placeholder="Tu nombre" autocomplete="name" maxlength="80" aria-label="Tu nombre"><input type="tel" id="d-tel" placeholder="WhatsApp, 10 dígitos" autocomplete="tel" maxlength="20" inputmode="tel" aria-label="Tu WhatsApp"></div>
+    <label class="ok"><input type="checkbox" id="d-acepta"> Acepto que me escriban por WhatsApp sobre mi pieza.</label>
+    <div class="fila"><button class="btn" type="submit">Guardar</button><button class="btn claro" type="button" id="d-no">Ahora no</button></div>
+  </form>
+  <form class="env" id="env">
+    <input class="trampa" id="sitio" tabindex="-1" autocomplete="off" aria-hidden="true">
+    <textarea id="texto" placeholder="Escribe tu mensaje" maxlength="1000" aria-label="Tu mensaje"></textarea>
+    <button class="btn" type="submit">Enviar</button>
+  </form>
+</div>
+
+<script src="olga.js"></script>
+</body>
+</html>
