@@ -25,7 +25,29 @@
     let cerrado = false;
     return () => { if (cerrado) return; cerrado = true; clearTimeout(espera); if (--abiertas <= 0) { abiertas = 0; if (!caja.hidden) listo(); } };
   }
-  window.Carga = { mostrar, listo, ocupado };
+  // Aviso discreto para actualizaciones en segundo plano (esquina inferior derecha). No tapa ni bloquea nada.
+  // Si la actualización dura menos de 400 ms no se muestra; una vez visible se queda al menos 700 ms para que no titile.
+  const pildora = document.createElement('div');
+  pildora.className = 'carga-fondo'; pildora.hidden = true; pildora.setAttribute('aria-hidden', 'true'); pildora.textContent = 'Cargando…';
+  document.body.append(pildora);
+  let enFondo = 0, aparece = 0, desaparece = 0, visibleDesde = 0;
+  function fondo() {
+    enFondo++;
+    clearTimeout(desaparece);
+    if (enFondo === 1) {
+      clearTimeout(aparece);
+      aparece = setTimeout(() => { visibleDesde = Date.now(); pildora.hidden = false; requestAnimationFrame(() => pildora.classList.add('ver')); }, 400);
+    }
+    let cerrado = false;
+    return () => {
+      if (cerrado) return; cerrado = true;
+      if (--enFondo > 0) return;
+      enFondo = 0; clearTimeout(aparece);
+      if (pildora.hidden) return;
+      desaparece = setTimeout(() => { pildora.classList.remove('ver'); setTimeout(() => { if (!enFondo) pildora.hidden = true; }, 250); }, Math.max(0, 700 - (Date.now() - visibleDesde)));
+    };
+  }
+  window.Carga = { mostrar, listo, ocupado, fondo };
 
   caja.querySelector('[data-carga=reintentar]').addEventListener('click', () => location.reload());
   caja.querySelector('[data-carga=cerrar]').addEventListener('click', () => { clearTimeout(tope); caja.hidden = true; });
@@ -49,5 +71,13 @@
   window.addEventListener('pageshow', (ev) => { if (ev.persisted) { clearTimeout(tope); caja.hidden = true; } });
 
   // Entrada suave solo al cambiar de pantalla (no cuando se actualiza sola).
-  window.addEventListener('hashchange', () => { if (!app) return; app.classList.remove('entra'); requestAnimationFrame(() => app.classList.add('entra')); });
+  // La clase se quita al terminar la entrada: si se quedara puesta, cada vez que la pantalla se vuelve a dibujar sola
+  // (sincronización, actualización cada 20 s) todo volvería a desvanecerse y a brincar 6 px, y se vería como parpadeo.
+  let quitaEntra = 0;
+  window.addEventListener('hashchange', () => {
+    if (!app) return;
+    clearTimeout(quitaEntra);
+    app.classList.remove('entra');
+    requestAnimationFrame(() => { app.classList.add('entra'); quitaEntra = setTimeout(() => app.classList.remove('entra'), 500); });
+  });
 })();

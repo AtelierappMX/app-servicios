@@ -13,7 +13,9 @@ const DEL_SERVIDOR = new Set(['version', 'creado_en', 'creado_por', 'actualizado
 
 // Datos en memoria (rápido para pintar): D.unidades = Map(id → fila)
 const D = Object.fromEntries(TABLAS.map((t) => [t, new Map()]));
-const estadoSync = { enLinea: navigator.onLine, sincronizando: false, pendientes: 0, ultima: null, error: '', rechazados: [] };
+// «cambios» cuenta lo que de verdad se movió en cada sincronización (filas que bajaron o subieron). La pantalla solo se
+// vuelve a pintar si ese número cambia: una sincronización sin novedades ya no toca nada (antes redibujaba cada minuto).
+const estadoSync = { enLinea: navigator.onLine, sincronizando: false, pendientes: 0, ultima: null, error: '', rechazados: [], cambios: 0 };
 const alCambiarSync = new Set();
 const avisarSync = () => alCambiarSync.forEach((f) => { try { f(estadoSync); } catch { /* vista ya no existe */ } });
 
@@ -276,6 +278,7 @@ async function subirCambios() {
       if (c.tipo === 'avance') await metaPoner('cursor:unidades', 0);
     }
     await tx(['cola'], 'readwrite', (t) => { t.objectStore('cola').delete(c.n); });
+    estadoSync.cambios++;
   }
 }
 
@@ -290,7 +293,7 @@ async function subirFotos() {
     try {
       r = await conTiempo(`${SB}/functions/v1/fotos`, { method: 'POST', headers: { apikey: LLAVE, Authorization: `Bearer ${await token()}` }, body: form }, 90_000);
     } catch { throw new Error('Sin conexión'); }
-    if (r.ok) { await imagenQuitar(p.k); continue; }
+    if (r.ok) { await imagenQuitar(p.k); estadoSync.cambios++; continue; }
     const d = await r.json().catch(() => ({}));
     if (r.status >= 500) throw new Error(d.error || 'No se pudo subir una foto; se reintenta después.');
     estadoSync.rechazados.push({ tabla: 'fotos', motivo: d.error || `Error ${r.status}`, cuando: new Date().toISOString() });
@@ -328,6 +331,7 @@ async function bajarCambios() {
       if (t === 'unidades' && cursor > 0) nuevas.push(...filas.filter((f) => !f.borrado && !D.unidades.has(f.id)).map((f) => f.id));
       await tx([t], 'readwrite', (x) => { const s = x.objectStore(t); for (const f of filas) s.put(f); });
       for (const f of filas) D[t].set(f[pk(t)], f);
+      estadoSync.cambios += filas.length;
       cursor = filas[filas.length - 1].version;
       if (t === 'unidades') await quitarCopiaDeEliminadas(filas.filter((f) => f.borrado).map((f) => f.id));
       await metaPoner('cursor:' + t, cursor);
@@ -342,6 +346,7 @@ async function bajarCambios() {
       if (!filas.length) continue;
       await tx([t], 'readwrite', (x) => { const s = x.objectStore(t); for (const f of filas) s.put(f); });
       for (const f of filas) D[t].set(f[pk(t)], f);
+      estadoSync.cambios += filas.length;
     }
   }
   // Artesana: si una pieza se reasignó a otra persona, ya no la ve; se quita de su celular.
@@ -352,6 +357,7 @@ async function bajarCambios() {
       await quitarCopiaDeEliminadas(fuera);
       await tx(['unidades'], 'readwrite', (x) => { for (const id of fuera) x.objectStore('unidades').delete(id); });
       for (const id of fuera) D.unidades.delete(id);
+      estadoSync.cambios += fuera.length;
     }
   }
   for (const c of await leerTodo('cola')) aplicarEnMemoria(c.tabla, c.fila); // lo que no subió se sigue viendo

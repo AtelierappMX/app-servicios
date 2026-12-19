@@ -278,22 +278,35 @@ function logoBarra() {
     if (img.getAttribute('src') !== src) img.src = src;
     img.classList.toggle('logo-empresa', !!logo); img.classList.toggle('logo-atelier', !logo);
   }
-  $('#negocio').textContent = logo ? '' : nombre;
+  const rotulo = logo ? '' : nombre; if ($('#negocio').textContent !== rotulo) $('#negocio').textContent = rotulo;
   document.title = nombre || 'CRM';
 }
+// Actualización automática (cada 20 s): si lo que se va a dibujar es idéntico a lo que ya está en pantalla, no se toca nada
+// (antes se reemplazaba todo cada vez y se veía como parpadeo). Si cambió algo, se conserva el desplazamiento y el chat.
+let modoSuave = false, htmlPintado = '', menuPintado = '', hashPintado = '';
+function pintarSuave() { modoSuave = true; try { pintar(); } finally { modoSuave = false; } }
 function pintar() {
   const [, ruta = '', id] = location.hash.slice(1).split('/');
   if (!D) {
     app.innerHTML = '<div class="panel vacio">Abre primero el taller: si tu cuenta te pide el código de verificación, escríbelo. Si no, tu usuario no tiene acceso al CRM. <a href="../nube/index.html">Ir al taller</a></div>';
-    $('#menu').innerHTML = '';
+    $('#menu').innerHTML = ''; menuPintado = ''; htmlPintado = '';
     return;
   }
   logoBarra();
-  $('#menu').innerHTML = [['#/', '', 'Hoy'], ['#/resumen', 'resumen', 'Resumen'], ['#/buscar', 'buscar', 'Buscar'], ['#/bandeja', 'bandeja', 'Bandeja'], ['#/clientes', 'clientes', 'Clientes'], ['#/embudo', 'embudo', 'Embudo'], ['#/vistas', 'vistas', 'Vistas'], ['#/agenda', 'agenda', 'Agenda'], ['#/plantillas', 'plantillas', 'Plantillas'], ...(yo.rol === 'admin' ? [['#/envios', 'envios', 'Envíos']] : []), ...(vende() ? [['#/importar', 'importar', 'Importar']] : []), ['#/catalogo', 'catalogo', 'Catálogo'], ['#/reportes', 'reportes', 'Reportes'], ['#/conocimiento', 'conocimiento', 'Conocimiento'], ['#/bitacora', 'bitacora', 'Bitácora'], ...(yo.rol === 'admin' ? [['#/auto', 'auto', 'Diagrama'], ['#/ajustes', 'ajustes', 'Configuración']] : [])].map(([h, r, t]) => `<a href="${h}" class="${r === ruta || (ruta === 'cliente' && r === 'clientes') ? 'activo' : ''}">${t}</a>`).join('');
-  app.innerHTML = ruta === 'clientes' ? clientesVista() : ruta === 'cliente' ? ficha(id) : ruta === 'embudo' ? embudo() : ruta === 'bandeja' ? bandeja() : ruta === 'catalogo' ? catalogoVista() : ruta === 'reportes' ? reportesPeriodo() : ruta === 'vistas' ? vistasVista(id) : ruta === 'agenda' ? agendaVista() : ruta === 'plantillas' ? plantillasVista() : ruta === 'envios' ? enviosVista() : ruta === 'importar' ? importarVista() : ruta === 'ajustes' ? ajustesVista() : ruta === 'auto' && yo.rol === 'admin' ? CRM.editor.vista() : ruta === 'resumen' ? resumenVista() : ruta === 'buscar' ? buscarVista() : ruta === 'bitacora' ? bitacoraVista() : ruta === 'conocimiento' ? conocimientoVista() : hoyVista();
-  const chat = $('.chat-real'); if (chat) chat.scrollTop = chat.scrollHeight;
+  const menu = [['#/', '', 'Hoy'], ['#/resumen', 'resumen', 'Resumen'], ['#/buscar', 'buscar', 'Buscar'], ['#/bandeja', 'bandeja', 'Bandeja'], ['#/clientes', 'clientes', 'Clientes'], ['#/embudo', 'embudo', 'Embudo'], ['#/vistas', 'vistas', 'Vistas'], ['#/agenda', 'agenda', 'Agenda'], ['#/plantillas', 'plantillas', 'Plantillas'], ...(yo.rol === 'admin' ? [['#/envios', 'envios', 'Envíos']] : []), ...(vende() ? [['#/importar', 'importar', 'Importar']] : []), ['#/catalogo', 'catalogo', 'Catálogo'], ['#/reportes', 'reportes', 'Reportes'], ['#/conocimiento', 'conocimiento', 'Conocimiento'], ['#/bitacora', 'bitacora', 'Bitácora'], ...(yo.rol === 'admin' ? [['#/auto', 'auto', 'Diagrama'], ['#/ajustes', 'ajustes', 'Configuración']] : [])].map(([h, r, t]) => `<a href="${h}" class="${r === ruta || (ruta === 'cliente' && r === 'clientes') ? 'activo' : ''}">${t}</a>`).join('');
+  if (menu !== menuPintado) { menuPintado = menu; $('#menu').innerHTML = menu; }
+  const html = ruta === 'clientes' ? clientesVista() : ruta === 'cliente' ? ficha(id) : ruta === 'embudo' ? embudo() : ruta === 'bandeja' ? bandeja() : ruta === 'catalogo' ? catalogoVista() : ruta === 'reportes' ? reportesPeriodo() : ruta === 'vistas' ? vistasVista(id) : ruta === 'agenda' ? agendaVista() : ruta === 'plantillas' ? plantillasVista() : ruta === 'envios' ? enviosVista() : ruta === 'importar' ? importarVista() : ruta === 'ajustes' ? ajustesVista() : ruta === 'auto' && yo.rol === 'admin' ? CRM.editor.vista() : ruta === 'resumen' ? resumenVista() : ruta === 'buscar' ? buscarVista() : ruta === 'bitacora' ? bitacoraVista() : ruta === 'conocimiento' ? conocimientoVista() : hoyVista();
+  const mismoLugar = location.hash === hashPintado;
+  if (modoSuave && mismoLugar && html === htmlPintado) return; // nada cambió: la pantalla no se toca
+  const y = window.scrollY, chat0 = $('.chat-real');
+  const pegado = !chat0 || chat0.scrollHeight - chat0.scrollTop - chat0.clientHeight < 40, chatY = chat0 ? chat0.scrollTop : 0;
+  htmlPintado = html; hashPintado = location.hash;
+  app.innerHTML = html;
+  const chat = $('.chat-real');
+  if (modoSuave && mismoLugar) { window.scrollTo(0, y); if (chat) chat.scrollTop = pegado ? chat.scrollHeight : chatY; }
+  else if (chat) chat.scrollTop = chat.scrollHeight;
 }
-const sinSesion = () => { $('#menu').innerHTML = ''; app.innerHTML = '<div class="panel vacio">Entra primero en la app del taller con tu usuario. <a href="../nube/index.html">Iniciar sesión</a></div>'; };
+const sinSesion = () => { menuPintado = ''; htmlPintado = ''; $('#menu').innerHTML = ''; app.innerHTML = '<div class="panel vacio">Entra primero en la app del taller con tu usuario. <a href="../nube/index.html">Iniciar sesión</a></div>'; };
 async function refrescar() {
   if (location.hash.startsWith('#seg=')) return seguimiento(location.hash.slice(5));
   if (rutaPublica()) return publica(rutaPublica()[1], rutaPublica()[2]);
@@ -389,5 +402,9 @@ document.addEventListener('input', (ev) => { if (ev.target.id === 'buscar') { fi
 window.addEventListener('hashchange', (ev) => { window.scrollTo(0, 0); if (location.hash.startsWith('#seg=') || rutaPublica() || !D || /#(seg|cot|pago)=/.test(ev.oldURL || '')) refrescar(); else pintar(); });
 // Se pone al día solo (cada 20 s), sin interrumpir a quien está escribiendo.
 const escribiendo = () => document.activeElement?.matches?.('input, textarea, select') || [...document.querySelectorAll('#app textarea')].some((e) => e.value !== e.defaultValue) || [...document.querySelectorAll('#app form')].some((f) => [...f.elements].some((e) => e.type === 'checkbox' ? e.checked !== e.defaultChecked : e.tagName === 'INPUT' && e.value !== e.defaultValue));
-setInterval(() => { if (!document.hidden && D && !rutaPublica() && !location.hash.startsWith('#seg=') && !location.hash.startsWith('#/auto') && !escribiendo()) refrescar(); }, 20_000);
+async function refrescarSuave() {
+  const fin = window.Carga?.fondo?.();
+  try { await cargar(); if (!escribiendo()) pintarSuave(); } catch (e) { if (e.status === 401) sinSesion(); else avisar(e.message, true); } finally { fin?.(); }
+}
+setInterval(() => { if (!document.hidden && D && !rutaPublica() && !location.hash.startsWith('#seg=') && !location.hash.startsWith('#/auto') && !escribiendo()) refrescarSuave(); }, 20_000);
 window.addEventListener('DOMContentLoaded', refrescar); // cuando ya cargó diario.js

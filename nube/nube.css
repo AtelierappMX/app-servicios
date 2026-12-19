@@ -16,7 +16,7 @@ td .boton + .boton { margin-left: .3rem; }
 
 /* App con sincronización */
 #menu[hidden] { display: none; }
-.sync { border: 0; border-radius: 999px; padding: .25rem .7rem; font: inherit; font-size: .8rem; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.sync { border: 0; border-radius: 999px; padding: .25rem .7rem; font: inherit; font-size: .8rem; font-weight: 600; cursor: pointer; white-space: nowrap; min-width: 8.2rem; text-align: center; } /* ancho fijo: «Al día» ↔ «Sincronizando…» ya no mueve la barra */
 .sync::before { content: '●'; margin-right: .35rem; }
 .sync.ok { background: #2b2723; color: #e7dccb; }
 .sync.pend { background: #4a3f31; color: #f0e2c6; }

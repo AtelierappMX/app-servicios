@@ -78,6 +78,12 @@ h1, h2, h3, p, dd, .burbuja, .aviso-cliente { overflow-wrap: anywhere; }
 .carga-error { display: flex; gap: .6rem; flex-wrap: wrap; justify-content: center; }
 .carga-error[hidden] { display: none; }
 @keyframes giro { to { transform: rotate(360deg); } }
+/* Aviso «Cargando…» discreto de las actualizaciones en segundo plano (esquina inferior derecha, no tapa nada). */
+.carga-fondo { position: fixed; right: 14px; bottom: 14px; bottom: calc(14px + env(safe-area-inset-bottom, 0px)); z-index: 900; display: flex; align-items: center; gap: .45rem; padding: .35rem .8rem; border-radius: 999px; background: rgba(34, 28, 24, .88); color: #f3ece4; font-size: .8rem; line-height: 1.2; pointer-events: none; opacity: 0; transform: translateY(6px); transition: opacity .2s, transform .2s; }
+.carga-fondo[hidden] { display: none; }
+.carga-fondo.ver { opacity: 1; transform: none; }
+.carga-fondo::before { content: ''; width: .7rem; height: .7rem; border-radius: 50%; border: 2px solid rgba(243, 236, 228, .35); border-top-color: #f3ece4; animation: giro .8s linear infinite; }
+body:has(#tabs:not([hidden])) .carga-fondo { bottom: calc(86px + env(safe-area-inset-bottom, 0px)); }
 
 /* Logo de la marca: el wordmark ya trae su margen libre (la altura de la «e»). */
 .barra .marca img.logo-atelier { width: auto; height: 44px; max-width: 170px; }
@@ -91,4 +97,5 @@ body:has(#tabs:not([hidden])) .barra .marca img.logo-empresa { width: auto; heig
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition-duration: .01ms !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; }
   .carga-giro { animation: none; border-color: var(--marca); }
+  .carga-fondo::before { animation: none; border-color: #f3ece4; }
 }

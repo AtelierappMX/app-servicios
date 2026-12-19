@@ -905,13 +905,24 @@ app.addEventListener('click', (e) => {
   if (b) exportarExcel(b);
 });
 // Al terminar de sincronizar, se refresca la pantalla (si no hay una ventana abierta).
-let ultimaPintada = null;
+// Solo se redibuja si la sincronización de verdad trajo o subió algo (estadoSync.cambios). Antes se redibujaba la
+// pantalla cada minuto aunque no hubiera nada nuevo, y se veía como un parpadeo. Se conserva el desplazamiento.
+let cambiosPintados = 0;
 alCambiarSync.add((e) => {
-  if (!e.sincronizando && e.ultima !== ultimaPintada) { aplicarLogo(); pintarContadorAvisos(); }
-  if (!e.sincronizando && e.ultima !== ultimaPintada && repintar && !document.getElementById('modal').open && !document.activeElement?.matches('input,textarea,select')) {
-    ultimaPintada = e.ultima;
+  if (!e.sincronizando && e.cambios !== cambiosPintados) { aplicarLogo(); pintarContadorAvisos(); }
+  if (!e.sincronizando && !repintar) cambiosPintados = e.cambios; // aún no hay vista dibujada: cuando se dibuje ya leerá lo nuevo
+  if (!e.sincronizando && e.cambios !== cambiosPintados && repintar && !document.getElementById('modal').open && !document.activeElement?.matches('input,textarea,select')) {
+    cambiosPintados = e.cambios;
+    const y = window.scrollY;
     repintar();
+    if (window.scrollY !== y) window.scrollTo(0, y);
   }
+});
+// Aviso discreto «Cargando…» (esquina inferior derecha) mientras se sincroniza en segundo plano.
+let cierraFondo = null;
+alCambiarSync.add((e) => {
+  if (e.sincronizando && !cierraFondo) cierraFondo = window.Carga?.fondo?.() || null;
+  else if (!e.sincronizando && cierraFondo) { cierraFondo(); cierraFondo = null; }
 });
 
 // ---------- cierre automático por inactividad ----------
