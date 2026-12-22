@@ -19,7 +19,7 @@ const ROLES = { admin: 'Administrador', ventas: 'Ventas / especialista', lector:
 const FORMAS = ['Efectivo', 'Transferencia', 'Tarjeta'];
 const CERRADAS = ['entregado', 'postventa'];
 
-let sesion = null, yo = null, D = null, filtro = '';
+let sesion = null, yo = null, D = null, filtro = '', crmApagado = false;
 const vende = () => ['admin', 'ventas'].includes(yo?.rol);
 const cobra = () => ['admin', 'lector'].includes(yo?.rol);
 
@@ -86,6 +86,8 @@ async function cargar() {
   if (!yo?.activo || !ROLES[yo.rol]) { D = null; return; }
   // Con dos pasos activados en la cuenta, el servidor no entrega nada hasta escribir el código (se pide en el taller).
   if ((await rest('rpc/mi_rol', { metodo: 'POST', cuerpo: {} })) === null) { D = null; return; }
+  crmApagado = (await rest('taller_modulos?select=modulo&prendido=eq.false&modulo=eq.crm').catch(() => [])).length > 0;
+  if (crmApagado) { D = null; return; }
   const t = (ruta) => rest(ruta);
   const vivas = 'borrado=eq.false';
   const [clientes, unidades, cobros, estatus, oportunidades, cotizaciones, actividades, pagos, enlaces, config, historial, catalogo, mensajes, flujoFilas, conocimiento, dudas, bitacora, iaUso, ligas, plantillas, equipo] = await Promise.all([
@@ -288,7 +290,7 @@ function pintarSuave() { modoSuave = true; try { pintar(); } finally { modoSuave
 function pintar() {
   const [, ruta = '', id] = location.hash.slice(1).split('/');
   if (!D) {
-    app.innerHTML = '<div class="panel vacio">Abre primero el taller: si tu cuenta te pide el código de verificación, escríbelo. Si no, tu usuario no tiene acceso al CRM. <a href="../nube/index.html">Ir al taller</a></div>';
+    app.innerHTML = crmApagado ? '<div class="panel vacio">El CRM no está activado para este taller. <a href="../nube/index.html">Ir al taller</a></div>' : '<div class="panel vacio">Abre primero el taller: si tu cuenta te pide el código de verificación, escríbelo. Si no, tu usuario no tiene acceso al CRM. <a href="../nube/index.html">Ir al taller</a></div>';
     $('#menu').innerHTML = ''; menuPintado = ''; htmlPintado = '';
     return;
   }

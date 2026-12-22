@@ -183,7 +183,9 @@ globalThis.CRM = globalThis.CRM || {};
       tarea(D, id, 'entrega', `Confirmar la entrega del folio ${u.folio}: «${c.entrega}»`);
       return decir('Anotado, gracias. {especialista} se lo confirmará.');
     }
-    if (/c[oó]mo va|estatus|estado de|avance|en qu[eé] (va|est[aá])|ya (est[aá]|qued)|mi (bolsa|pieza)\?|folio/i.test(texto)) {
+    // «¿Y mi bolsa?» pregunta por su pieza; «¿cuánto cuesta cambiar las asas de mi bolsa?» pregunta un precio o un servicio.
+    const porSuPieza = /mi (bolsa|pieza)\?/i.test(texto) && !/precio|costo|cotiz|cu[aá]nto (cuesta|cuestan|cobran|sale|vale|es)\b/i.test(texto) && !D.catalogo.some((x) => new RegExp(x.claves, 'i').test(texto));
+    if (porSuPieza || /c[oó]mo va|estatus|estado de|avance|en qu[eé] (va|est[aá])|ya (est[aá]|qued)|folio/i.test(texto)) {
       // Solo se habla de las piezas de esta clienta. Un folio que no es suyo no se confirma ni se niega: lo ve una persona.
       const propias = D.unidades.filter((x) => x.cliente_id === id), folios = texto.match(/\b\d{4,6}\b/g) || [];
       const activas = propias.filter((x) => estatusDe(x)?.tipo !== 'entregada');

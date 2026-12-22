@@ -344,7 +344,7 @@ function pintarBarra(perfil) {
     ...(['admin', 'lector'].includes(perfil.rol) ? [['../crm/conectado.html', 'crm', 'CRM']] : []),
     ...(perfil.rol === 'admin' ? [['../crm/index.html', 'crm', 'Demostración']] : []),
     ['#/perfil', 'perfil', 'Mi perfil'],
-  ]).map(([h, r, t]) => `<a href="${h}" data-ruta="${r}">${t}</a>`).join('') : '';
+  ]).filter(([, r, t]) => !(r === 'crm' && t === 'CRM' && perfil.apagados?.includes('crm'))).map(([h, r, t]) => `<a href="${h}" data-ruta="${r}">${t}</a>`).join('') : '';
   pintarTabs(perfil, [...menu.querySelectorAll('a')].map((a) => [a.getAttribute('href'), a.dataset.ruta, a.textContent]));
   document.getElementById('sync').hidden = !perfil;
   const salir = document.getElementById('salir');
@@ -988,6 +988,7 @@ async function iniciar(enlace = leerEnlaceCorreo()) {
     const usuario = await authHttp('GET', '/user', null, await token());
     [perfil] = await rest(`/perfiles?id=eq.${usuario.id}&select=id,correo,nombre,rol,activo,foto`);
     if (!perfil || !perfil.activo) return sesionTerminada('Tu usuario no está activo. Pide al administrador que lo active.');
+    perfil.apagados = (await rest('/taller_modulos?select=modulo&prendido=eq.false').catch(() => [])).map((m) => m.modulo);
     const anterior = JSON.parse(localStorage.getItem(CLAVE_PERFIL) || 'null');
     if (anterior && anterior.id !== perfil.id) await borrarLocal(); // otro usuario en este teléfono
     else if (anterior && anterior.rol !== perfil.rol) {

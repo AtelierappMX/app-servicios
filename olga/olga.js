@@ -4,6 +4,7 @@
 (() => {
   'use strict';
   const AJUSTES = {
+    taller: document.querySelector('meta[name=taller]')?.content || '', // de qué taller es esta página
     servidor: 'https://hlfaiircafqhfzxzyozu.supabase.co/functions/v1/chat-web',
     dominiosReales: ['atelierapp.com.mx'],
     saludo: 'Hola, gracias por escribir a Olga Haeberli. ¿Qué pieza quieres restaurar? Si tienes una foto, me ayuda mucho para darte el precio.',
@@ -94,7 +95,7 @@
   async function llamar(accion, extra = {}) {
     const corte = new AbortController(), reloj = setTimeout(() => corte.abort(), 45000);
     try {
-      const r = await fetch(AJUSTES.servidor, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ accion, token, ...extra }), signal: corte.signal, credentials: 'omit', referrerPolicy: 'no-referrer' });
+      const r = await fetch(AJUSTES.servidor, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ accion, token, taller: AJUSTES.taller, ...extra }), signal: corte.signal, credentials: 'omit', referrerPolicy: 'no-referrer' });
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(typeof j.error === 'string' ? j.error : 'No se pudo enviar. Intenta de nuevo.');
       return j;
@@ -210,7 +211,7 @@
     ultimoUso = Date.now();
     if (!iniciado) {
       iniciado = true;
-      burbuja('ia', AJUSTES.saludo);
+      burbuja('ia', AJUSTES.saludo.replace('Olga Haeberli', $('nombreNegocio').textContent));
       if (real) { try { recibir((await llamar('leer', {})).mensajes); } catch { /* primera vez */ } }
     }
     sinLeer = 0; pintarInsignia();

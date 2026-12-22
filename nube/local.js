@@ -254,13 +254,14 @@ async function restSync(metodo, ruta, cuerpo, prefer) {
 async function subirCambios() {
   for (const c of await leerTodo('cola')) {
     const llave = pk(c.tabla);
+    const unica = c.tabla === 'config' ? 'taller_id,clave' : llave; // cada taller tiene su propia configuración
     try {
       if (c.tipo === 'avance') {
-        await restSync('POST', `/${c.tabla}?on_conflict=${llave}`, [c.fila], 'resolution=ignore-duplicates,return=minimal');
+        await restSync('POST', `/${c.tabla}?on_conflict=${unica}`, [c.fila], 'resolution=ignore-duplicates,return=minimal');
       } else if (c.tipo === 'nuevo') {
         // Folio vacío no se manda: lo pone el servidor, y si el envío se repite no se borra el que ya asignó.
         const { folio, ...resto } = c.fila;
-        await restSync('POST', `/${c.tabla}?on_conflict=${llave}`, [folio == null || folio === '' ? resto : c.fila], 'resolution=merge-duplicates,return=minimal');
+        await restSync('POST', `/${c.tabla}?on_conflict=${unica}`, [folio == null || folio === '' ? resto : c.fila], 'resolution=merge-duplicates,return=minimal');
       } else {
         const { [llave]: id, ...campos } = c.fila;
         await restSync('PATCH', `/${c.tabla}?${llave}=eq.${encodeURIComponent(id)}`, campos, 'return=minimal');
