@@ -329,6 +329,14 @@ function pantallaNuevaClave(tipo) {
   });
 }
 
+function pantallaPausa() {
+  pintarBarra(null);
+  app.innerHTML = `<section class="panel acceso"><h1>Tu taller está en pausa</h1>
+    <p>Por ahora nadie de tu equipo puede entrar. Tu información sigue guardada. Comunícate con Atelier para reactivarlo.</p>
+    <button class="boton primario separa" data-recargar>Volver a intentar</button>
+    <button class="boton chico enlace separa" data-salir>Entrar con otra cuenta</button></section>`;
+}
+
 let yo = null;
 function pintarBarra(perfil) {
   document.getElementById('quien').textContent = perfil ? `${perfil.nombre || cuentaDe(perfil)} · ${ROL_TXT[perfil.rol]}` : '';
@@ -340,6 +348,7 @@ function pintarBarra(perfil) {
     ...(['supervisora', 'lector'].includes(perfil.rol) ? [['#/notificaciones', 'notificaciones', 'Notificaciones']] : []),
     ...(['admin', 'lector'].includes(perfil.rol) ? [['#/cobros', 'cobros', 'Por cobrar'], ['#/entregadas', 'entregadas', 'Entregadas'], ['#/compras', 'compras', 'Compras']] : []),
     ...(perfil.rol === 'admin' ? [['#/config', 'config', 'Configuración'], ['#/admin', 'admin', 'Administración']] : []),
+    ...(perfil.plataforma ? [['#/talleres', 'talleres', 'Talleres']] : []), // solo quien administra Atelier
     // CRM conectado a la base del taller (../crm/conectado.html): administrador y recepción. La demostración, con datos inventados, solo el administrador.
     ...(['admin', 'lector'].includes(perfil.rol) ? [['../crm/conectado.html', 'crm', 'CRM']] : []),
     ...(perfil.rol === 'admin' ? [['../crm/index.html', 'crm', 'Demostración']] : []),
@@ -368,6 +377,7 @@ const ICONOS = {
   compras: '<path d="M6 3.5h12v17l-2-1.3-2 1.3-2-1.3-2 1.3-2-1.3-2 1.3z"/><path d="M9 8.5h6M9 12h6"/>',
   config: '<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>',
   admin: '<circle cx="9" cy="8.5" r="3"/><path d="M3.5 19a5.5 5.5 0 0 1 11 0M15.5 5.8a3 3 0 0 1 0 5.4M17.5 19a5.5 5.5 0 0 0-2.3-4.4"/>',
+  talleres: '<path d="M4 9.5 5.5 4h13L20 9.5M4 9.5a2.7 2.7 0 0 0 5.3 0 2.7 2.7 0 0 0 5.4 0 2.7 2.7 0 0 0 5.3 0M5.5 12.5V20h13v-7.5M10 20v-4.5h4V20"/>',
   mas: '<circle cx="5.5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="18.5" cy="12" r="1.3"/>',
   mas_activo: '<rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/>',
   nueva: '<path d="M12 5v14M5 12h14"/>',
@@ -820,6 +830,7 @@ function navegar() {
     [/^\/compras$/, () => (puede('dinero') ? vistaCompras() : (location.hash = '#/')), 'compras'],
     [/^\/config$/, () => (yo.rol === 'admin' ? vistaConfig() : (location.hash = '#/')), 'config'],
     [/^\/admin$/, () => (yo.rol === 'admin' ? pantallaAdmin() : (location.hash = '#/')), 'admin'],
+    [/^\/talleres(?:\/([\w-]+))?$/, (m) => (yo.plataforma ? vistaTalleres(m[1]) : (location.hash = '#/')), 'talleres'],
     [/^\/perfil$/, () => vistaPerfil(), 'perfil'],
     [/^\/notificaciones$/, () => (['supervisora', 'lector'].includes(yo.rol) ? vistaNotificaciones() : (location.hash = '#/')), 'notificaciones'],
   ];
@@ -987,8 +998,11 @@ async function iniciar(enlace = leerEnlaceCorreo()) {
   try {
     const usuario = await authHttp('GET', '/user', null, await token());
     [perfil] = await rest(`/perfiles?id=eq.${usuario.id}&select=id,correo,nombre,rol,activo,foto`);
+    // Taller en pausa: no entra nadie. No se cierra la sesión ni se borra la copia (puede haber cambios sin subir).
+    if ((await rest('/rpc/mi_taller_en_pausa', { method: 'POST', body: '{}' }).catch(() => false)) === true) return pantallaPausa();
     if (!perfil || !perfil.activo) return sesionTerminada('Tu usuario no está activo. Pide al administrador que lo active.');
     perfil.apagados = (await rest('/taller_modulos?select=modulo&prendido=eq.false').catch(() => [])).map((m) => m.modulo);
+    perfil.plataforma = perfil.rol === 'admin' && (await rest('/rpc/soy_plataforma', { method: 'POST', body: '{}' }).catch(() => false)) === true;
     const anterior = JSON.parse(localStorage.getItem(CLAVE_PERFIL) || 'null');
     if (anterior && anterior.id !== perfil.id) await borrarLocal(); // otro usuario en este teléfono
     else if (anterior && anterior.rol !== perfil.rol) {
