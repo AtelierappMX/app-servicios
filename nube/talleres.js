@@ -119,7 +119,9 @@ function pintarFichaTaller(t) {
     </section>
 
     <section class="panel"><h2>Espacio de fotos</h2>${espacioHtml(t.fotos_bytes, datosTalleres.limite_fotos)}
-      <p class="tenue chica">Al llenarse, sus fotos nuevas esperan en el teléfono hasta que haya lugar. Todo lo demás sigue funcionando.</p></section>
+      <p class="tenue chica">Al llenarse, sus fotos nuevas esperan en el teléfono hasta que haya lugar. Todo lo demás sigue funcionando.</p>
+      ${t.carpeta ? `<p class="separa"><a class="boton" href="https://drive.google.com/drive/folders/${encodeURIComponent(t.carpeta)}" target="_blank" rel="noopener noreferrer">Abrir su carpeta en Drive</a></p>
+      <p class="tenue chica">Ahí están sus fotos y la hoja «Datos del taller». Solo se abre con la cuenta de Google de Atelier.</p>` : '<p class="alerta">Su carpeta de Drive todavía no se pudo crear. Se intenta otra vez cada que abres Talleres.</p>'}</section>
 
     <section class="panel">
       <div class="entre"><h2>Usuarios</h2><button class="boton" data-ta="invitar">Invitar administrador/a</button></div>
