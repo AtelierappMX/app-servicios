@@ -36,7 +36,7 @@ function inicio() {
 
 function avisos() {
   return `<h1>Tareas y avisos</h1><section class="panel separa"><h2>Pendientes</h2>${listaTareas(O.tareasDe(D, rolActual()))}</section>
-    ${O.base(rolActual()) === 'Artesana' ? '' : `<section class="panel separa"><h2>Resumen de cada mañana</h2>${D.resumenes.slice(-5).reverse().map((r) => `<p><b>${T.texto(r.en)}</b><br><span class="chica">${r.nuevos} nuevos · ${r.por_cotizar} por cotizar · ${r.esperan_persona} esperan persona · ${r.entregas_hoy} entregas${puedo('dinero') ? ' · por cobrar ' + dinero(r.saldos) : ''}</span></p>`).join('') || '<p class="tenue">El primero se guarda al abrir el próximo día hábil (adelanta el reloj para verlo).</p>'}</section>`}`;
+    ${O.base(rolActual()) === 'Técnico/a' ? '' : `<section class="panel separa"><h2>Resumen de cada mañana</h2>${D.resumenes.slice(-5).reverse().map((r) => `<p><b>${T.texto(r.en)}</b><br><span class="chica">${r.nuevos} nuevos · ${r.por_cotizar} por cotizar · ${r.esperan_persona} esperan persona · ${r.entregas_hoy} entregas${puedo('dinero') ? ' · por cobrar ' + dinero(r.saldos) : ''}</span></p>`).join('') || '<p class="tenue">El primero se guarda al abrir el próximo día hábil (adelanta el reloj para verlo).</p>'}</section>`}`;
 }
 
 // ---------- clientes ----------
@@ -113,8 +113,8 @@ function cuerpoAjustes(x) {
     <p><a class="boton" href="#/auto">Editar lo que dice la IA (Automatización)</a></p>
     <h3>Reglas con candado</h3><ul><li>Solo precios «desde» del catálogo; la cotización la envía una persona.</li><li>No inventa fechas, no ofrece descuentos y no afirma ser una persona.</li><li>Cliente molesto, negociación, autenticidad, alto valor o fuera de catálogo: pasa a una persona y la IA se calla.</li></ul>`;
   if (pestanaAj === 'catalogo') return `<p class="tenue">Los precios «desde» que la IA puede decir.</p>${x.catalogo.map((s, i) => `<fieldset><legend>${esc(s.nombre || 'Servicio nuevo')}</legend>${campo(`catalogo.${i}.nombre`, 'Servicio', s.nombre)}${campo(`catalogo.${i}.desde`, 'Precio «desde»', s.desde, 'num')}${campo(`catalogo.${i}.sinonimos`, 'También se dice (separado por comas)', (s.sinonimos || []).join(', '), 'lista')}<button type="button" class="boton chico peligro" data-p="quitar-serv" data-v="${i}">Quitar</button></fieldset>`).join('')}<button type="button" class="boton" data-p="nuevo-serv">Agregar servicio</button>`;
-  if (pestanaAj === 'equipo') return `${campo('ajustes.artesanas', 'Artesanas (separadas por coma)', a.artesanas.join(', '), 'lista')}
-    <h3>Quién puede qué</h3>${[['Administrador', 'Todo.'], ['Ventas / especialista', 'Clientes, conversaciones y cotizaciones. Ve precios, no cambia ajustes.'], ['Recepción', 'Clientes, conversaciones, recibir, cobrar, entregar y registrar garantías.'], ['Supervisora', 'Producción: asignar, avanzar y aprobar calidad. Ve nombre y teléfono, sin dinero.'], ['Artesana', 'No entra al CRM. Trabaja en el taller, sin teléfonos ni precios.']].map(([r, t]) => `<div class="opcion"><b>${r}</b><span class="chica">${t}</span></div>`).join('')}
+  if (pestanaAj === 'equipo') return `${campo('ajustes.artesanas', 'Técnicos/as (separados por coma)', a.artesanas.join(', '), 'lista')}
+    <h3>Quién puede qué</h3>${[['Administrador', 'Todo.'], ['Ventas / especialista', 'Clientes, conversaciones y cotizaciones. Ve precios, no cambia ajustes.'], ['Recepción', 'Clientes, conversaciones, recibir, cobrar, entregar y registrar garantías.'], ['Supervisor/a', 'Producción: asignar, avanzar y aprobar calidad. Ve nombre y teléfono, sin dinero.'], ['Técnico/a', 'No entra al CRM. Trabaja en el taller, sin teléfonos ni precios.']].map(([r, t]) => `<div class="opcion"><b>${r}</b><span class="chica">${t}</span></div>`).join('')}
     <p class="tenue chica">En la demostración se prueba con «Ver como», arriba. En la app real cada quien entra con su usuario.</p>`;
   if (pestanaAj === 'plantillas') return `<p class="tenue">Aprobación de Meta: <b>simulada</b>. En la operación real Meta revisa cada plantilla antes de usarla.</p>
     ${area('ajustes.plantillas.cot_recordatorio', 'Cotización sin contestar: recordatorio (dentro de 24 h)', a.plantillas.cot_recordatorio)}${area('ajustes.plantillas.cot_plantilla', 'Cotización sin contestar: plantilla a los días (utilidad)', a.plantillas.cot_plantilla)}${area('ajustes.plantillas.reactivacion', 'Reactivación (mercadotecnia). Variables: {nombre} {pieza} {dias}', a.plantillas.reactivacion)}
@@ -140,7 +140,7 @@ function revisarAjustes(x) {
   if (!x.catalogo.length || x.catalogo.some((s) => !s.nombre.trim() || !(s.desde > 0))) return 'Cada servicio necesita nombre y precio mayor que cero.';
   if (new Set(x.catalogo.map((s) => s.nombre.trim().toLowerCase())).size !== x.catalogo.length) return 'Hay dos servicios con el mismo nombre.';
   if (!a.especialista.trim() || /[{}]/.test(a.especialista)) return 'Escribe cómo se le llama a quien atiende.';
-  if (!a.artesanas.length) return 'Deja al menos una artesana.';
+  if (!a.artesanas.length) return 'Deja al menos un técnico/a.';
   const conPieza = D.unidades.find((u) => u.asignado_a && !a.artesanas.includes(u.asignado_a) && Dt.estatusDe(u).tipo !== 'entregada');
   if (conPieza) return `${conPieza.asignado_a} todavía tiene piezas (folio ${conPieza.folio}).`;
   const marca = (t) => t.replace(/\{\w+\}/g, 'x');

@@ -81,7 +81,7 @@ globalThis.CRM = globalThis.CRM || {};
   function asignarGarantia(D, unidadId, artesana) {
     const u = M.unidad(D, unidadId), g = garantiaDe(D, unidadId);
     if (!u || estatusDe(u).tipo !== 'garantia' || g?.cubre !== true) return no('Primero el administrador debe aprobar la garantía.');
-    if (!artesana) return no('Elige a la artesana.');
+    if (!artesana) return no('Elige al técnico/a.');
     u.asignado_a = artesana;
     const est = CRM.datos.ESTATUS.find((e) => e.nombre === 'En reparación');
     u.estatus_id = est.id;

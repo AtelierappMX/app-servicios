@@ -15,7 +15,7 @@ const DEL_SERVIDOR = new Set(['version', 'creado_en', 'creado_por', 'actualizado
 const D = Object.fromEntries(TABLAS.map((t) => [t, new Map()]));
 // «cambios» cuenta lo que de verdad se movió en cada sincronización (filas que bajaron o subieron). La pantalla solo se
 // vuelve a pintar si ese número cambia: una sincronización sin novedades ya no toca nada (antes redibujaba cada minuto).
-const estadoSync = { enLinea: navigator.onLine, sincronizando: false, pendientes: 0, ultima: null, error: '', rechazados: [], cambios: 0 };
+const estadoSync = { enLinea: navigator.onLine, sincronizando: false, pendientes: 0, ultima: null, error: '', rechazados: [], cambios: 0, sinEspacio: '' };
 const alCambiarSync = new Set();
 const avisarSync = () => alCambiarSync.forEach((f) => { try { f(estadoSync); } catch { /* vista ya no existe */ } });
 
@@ -283,8 +283,11 @@ async function subirCambios() {
   }
 }
 
+let espacioLlenoEn = 0; // última vez que el servidor dijo que ya no caben fotos: se vuelve a intentar a los 10 minutos
 async function subirFotos() {
   const pendientes = (await leerTodo('imagenes')).filter((i) => i.k.startsWith('pend:'));
+  if (!pendientes.length) estadoSync.sinEspacio = '';
+  if (Date.now() - espacioLlenoEn < 600_000) return;
   for (const p of pendientes) {
     const form = new FormData();
     if (p.ticket_id) form.append('ticket_id', p.ticket_id); // foto de un ticket de compra
@@ -294,8 +297,10 @@ async function subirFotos() {
     try {
       r = await conTiempo(`${SB}/functions/v1/fotos`, { method: 'POST', headers: { apikey: LLAVE, Authorization: `Bearer ${await token()}` }, body: form }, 90_000);
     } catch { throw new Error('Sin conexión'); }
-    if (r.ok) { await imagenQuitar(p.k); estadoSync.cambios++; continue; }
+    if (r.ok) { estadoSync.sinEspacio = ''; await imagenQuitar(p.k); estadoSync.cambios++; continue; }
     const d = await r.json().catch(() => ({}));
+    // Espacio de fotos lleno: las fotos se quedan en el teléfono y lo demás sigue sincronizando.
+    if (r.status === 507) { espacioLlenoEn = Date.now(); estadoSync.sinEspacio = d.error || 'Se llenó el espacio de fotos del taller.'; return; }
     if (r.status >= 500) throw new Error(d.error || 'No se pudo subir una foto; se reintenta después.');
     estadoSync.rechazados.push({ tabla: 'fotos', motivo: d.error || `Error ${r.status}`, cuando: new Date().toISOString() });
     await imagenQuitar(p.k);

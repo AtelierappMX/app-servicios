@@ -129,7 +129,7 @@ function tarjetaPieza(u) {
   } else if (e.tipo === 'garantia') {
     hacer = M.garantiaPendiente(D, u)
       ? `<h3>¿La garantía cubre? (decide el administrador)</h3><label>Nota o motivo<textarea id="nota-${u.id}" rows="2"></textarea></label><div class="fila">${boton('cubre', u, 'Sí cubre', 'verde')}${boton('nocubre', u, 'No cubre', 'peligro')}</div>`
-      : `<h3>Asignar la garantía</h3><label>Artesana<select id="art-${u.id}">${D.ajustes.artesanas.map((a) => `<option ${a === u.asignado_a ? 'selected' : ''}>${a}</option>`).join('')}</select></label>${boton('asignar', u, 'Asignar (sin costo)')}`;
+      : `<h3>Asignar la garantía</h3><label>Técnico/a<select id="art-${u.id}">${D.ajustes.artesanas.map((a) => `<option ${a === u.asignado_a ? 'selected' : ''}>${a}</option>`).join('')}</select></label>${boton('asignar', u, 'Asignar (sin costo)')}`;
   } else hacer = '<a class="boton" href="#/taller">Ver en el taller</a>';
   const cobrar = saldo && e.tipo !== 'por_ingresar' && puedo('cobrar') ? `<h3>Liquidar saldo</h3><label>Forma de pago<select id="lforma-${u.id}">${opcionesForma}</select></label><label>Comprobante (referencia)<input id="lcomp-${u.id}"></label>${boton('liquidar', u, `Registrar pago de ${dinero(saldo)}`, 'verde')}` : '';
   return `<section class="panel tarjeta-pieza"><h2>Folio <span class="mono">${u.folio}</span> · ${esc(u.marca_modelo)}</h2>
@@ -198,7 +198,7 @@ function taller() {
     const l = O.misPiezas(D, rolActual()).filter((u) => u.estatus_id === e.id);
     if (e.tipo === 'garantia' && !l.length) return '';
     return `<section class="columna ${l.length ? '' : 'sin-piezas'}" style="--c:${e.color}"><header>${e.nombre}<span class="cuenta">${l.length}</span></header>${l.map((u) => { return `<div class="tarjeta-lead">${puedo('cliente') ? `<a href="#/cliente/${u.cliente_id}">` : '<span>'}<b class="mono">${u.folio}</b> · ${esc(u.marca_modelo)}${puedo('cliente') ? '</a>' : '</span>'}<div class="tenue chica">${puedo('cliente') ? esc(M.cliente(D, u.cliente_id)?.nombre) + ' · ' : ''}${esc(u.trabajo)}</div>
-      ${puedo('asignar') ? `<label class="chica">Artesana<select data-artesana="${u.id}">${artesanas().map((a) => `<option ${a === (u.asignado_a || 'Sin asignar') ? 'selected' : ''}>${a}</option>`).join('')}</select></label>` : `<div class="chica">Artesana: ${esc(u.asignado_a || 'sin asignar')}</div>`}
+      ${puedo('asignar') ? `<label class="chica">Técnico/a<select data-artesana="${u.id}">${artesanas().map((a) => `<option ${a === (u.asignado_a || 'Sin asignar') ? 'selected' : ''}>${a}</option>`).join('')}</select></label>` : `<div class="chica">Técnico/a: ${esc(u.asignado_a || 'sin asignar')}</div>`}
       ${accionTaller(u, e)}</div>`; }).join('') || '<div class="vacia">—</div>'}</section>`;
   }).join('')}</div>`;
 }
@@ -250,7 +250,7 @@ function pintar() {
   const publico = ruta === 'seguimiento';
   $('#menu').hidden = publico;
   $('#tabs').hidden = publico;
-  app.innerHTML = !O.puedeVer(rolActual(), ruta) ? (O.base(rolActual()) === 'Artesana' ? '<div class="panel vacio">La artesana trabaja en el taller y no entra al CRM. <a href="../nube/index.html">Ir al taller</a></div>' : '<div class="panel vacio">Tu rol no puede ver esta pantalla. <a href="#/">Ir al inicio</a></div>')
+  app.innerHTML = !O.puedeVer(rolActual(), ruta) ? (O.base(rolActual()) === 'Técnico/a' ? '<div class="panel vacio">El técnico/a trabaja en el taller y no entra al CRM. <a href="../nube/index.html">Ir al taller</a></div>' : '<div class="panel vacio">Tu rol no puede ver esta pantalla. <a href="#/">Ir al inicio</a></div>')
     : { bandeja: () => bandeja(id), embudo, clientes, taller, meta, reportes, avisos, buscar: () => buscarVista(decodeURIComponent(id || '')), auto: () => CRM.editor.vista(), cliente: () => ficha(id), seguimiento: () => seguimiento(id), ajustes }[ruta]?.() ?? inicio();
   for (const charla of $$('.charla')) charla.scrollTop = charla.scrollHeight;
   if (escribiendo) { const i = $(`form[data-${escribiendo.forma}] input`); if (i) { i.value = escribiendo.valor; i.focus(); } }

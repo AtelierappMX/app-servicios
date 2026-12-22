@@ -82,7 +82,7 @@ function preguntarUrgencia(u) {
         ${u.urgente ? '<div class="urg-titulo">URGENTE</div>' : ''}
         <div>Entrega: <b>${esc(cuandoEntrega(u))}</b></div></div>
       <label class="check separa"><input type="checkbox" id="c-urg"> Sí, leí que es urgente y la fecha de entrega.</label>
-      <div class="fila fin separa"><button type="button" class="boton" data-no>Cancelar</button><button type="button" class="boton primario" data-si disabled>Estoy enterada</button></div>`);
+      <div class="fila fin separa"><button type="button" class="boton" data-no>Cancelar</button><button type="button" class="boton primario" data-si disabled>Estoy enterado/a</button></div>`);
     m.addEventListener('close', () => { if (!hecho) listo(false); }, { once: true });
     $('#c-urg', m).addEventListener('change', (e) => ($('[data-si]', m).disabled = !e.target.checked));
     $('[data-no]', m).onclick = cerrarModal;
@@ -99,17 +99,17 @@ async function confirmarEnterada(u) {
     comentario: nota, borrado: false }, 'avance');
   await reflejarLocal('unidades', { id: u.id, enterada_en: new Date().toISOString() }); // para verlo ya, aun sin internet
   actualizarPuntoMenu();
-  aviso(navigator.onLine ? 'Listo. El administrador y la supervisora ya saben que la recibiste.' : 'Listo. Se les avisa en cuanto haya internet.', 'ok');
+  aviso(navigator.onLine ? 'Listo. El administrador y el supervisor/a ya saben que la recibiste.' : 'Listo. Se les avisa en cuanto haya internet.', 'ok');
   return true;
 }
 // ---------- pieza que se le quitó a la artesana (reasignada o sin asignar) ----------
 // El servidor se la sigue mandando (en gris, sin poder cambiarla) hasta que toque «Enterada»; luego deja de verla.
 const esRetiradaParaMi = (u) => yo?.rol === 'editor' && !u.borrado && u.asignado_a !== yo.id && u.asignado_antes === yo.id && !u.retiro_visto_en;
 const esMiaArtesana = (u) => yo?.rol !== 'editor' || u.asignado_a === yo.id;
-const textoRetiro = (u) => (u.asignado_a ? `Se reasignó a ${nombrePersona(u.asignado_a) || 'otra artesana'}` : 'Se te quitó la asignación');
+const textoRetiro = (u) => (u.asignado_a ? `Se reasignó a ${nombrePersona(u.asignado_a) || 'otro técnico/a'}` : 'Se te quitó la asignación');
 async function confirmarRetiro(u) {
   await guardar('historial', { id: crypto.randomUUID(), unidad_id: u.id, estatus_id: null, estatus_nombre: 'Retirada', fecha: hoyISO(),
-    comentario: u.asignado_a ? `Supo que la pieza se reasignó a ${nombrePersona(u.asignado_a) || 'otra artesana'}` : 'Supo que se le quitó la pieza', borrado: false }, 'avance');
+    comentario: u.asignado_a ? `Supo que la pieza se reasignó a ${nombrePersona(u.asignado_a) || 'otro técnico/a'}` : 'Supo que se le quitó la pieza', borrado: false }, 'avance');
   await reflejarLocal('unidades', { id: u.id, retiro_visto_en: new Date().toISOString() });
   actualizarPuntoMenu();
   aviso('Listo. Esta pieza ya no aparecerá en tus trabajos.', 'ok');
@@ -123,8 +123,8 @@ function actualizarPuntoMenu() {
 }
 alCambiarSync.add((e) => { if (!e.sincronizando) actualizarPuntoMenu(); });
 const estadoConfirmacion = (u) => (!u.asignado_a ? '' : u.enterada_en
-  ? `<span class="pastilla si" title="La artesana confirmó que la recibió">✓ Enterada ${esc(horaRegistro(u.enterada_en))}</span>`
-  : '<span class="pastilla pend" title="La artesana todavía no toca «Estoy enterada»">Sin confirmar</span>');
+  ? `<span class="pastilla si" title="El técnico/a confirmó que la recibió">✓ Enterado/a ${esc(horaRegistro(u.enterada_en))}</span>`
+  : '<span class="pastilla pend" title="El técnico/a todavía no toca «Estoy enterado/a»">Sin confirmar</span>');
 
 const buscable = (u) => [u.folio, u.vin, u.tipo, u.marca, u.modelo, u.color, u.material, u.trabajo, D.cobros.get(u.id)?.cliente, D.cobros.get(u.id)?.telefono, nombrePersona(u.asignado_a)];
 const coincide = (u, q) => !q || buscable(u).some((v) => String(v || '').toLowerCase().includes(q));
@@ -137,7 +137,7 @@ function tarjetaPieza(u, conEstatus) {
       <div class="tu-cab"><span class="mono tu-folio">${esc(u.folio || '—')}</span></div>
       <div class="tu-veh">${vehiculo(u) || 'Pieza'}</div>
       <div class="tu-sub"><b>${esc(textoRetiro(u))}.</b> Ya no puedes cambiarle el estatus.</div>
-      <div class="tu-pie"><span class="pastilla no">Ya no es tuya</span><button class="boton chico" data-retiro="${u.id}">Enterada</button></div>
+      <div class="tu-pie"><span class="pastilla no">Ya no es tuya</span><button class="boton chico" data-retiro="${u.id}">Enterado/a</button></div>
     </article>`;
   }
   const cb = puede('cliente') ? D.cobros.get(u.id) : null;
@@ -150,8 +150,8 @@ function tarjetaPieza(u, conEstatus) {
     <div class="tu-cab">${nueva ? '<span class="punto-rojo" title="Pieza nueva"></span>' : ''}<span class="mono tu-folio">${esc(u.folio || '—')}</span><span class="tu-ag">${quien}</span>${pildoraDias(dias(u.fecha_ingreso))}</div>
     <div class="tu-veh">${vehiculo(u) || '<span class="tenue">Sin descripción</span>'}</div>
     <div class="tu-sub">${esc((u.trabajo || '').slice(0, 70))}${cb?.cliente ? ` · ${esc(cb.cliente)}` : ''}${pendiente(u)}</div>
-    <div class="tu-pie">${nueva ? '<span class="etiqueta-nueva">Nueva</span>' : ''}${reasignada && nueva ? '<span class="pastilla pend" title="Antes la tenía otra artesana">Reasignada</span>' : ''}${yo.rol !== 'editor' && sinConfirmar(u) ? '<span class="pastilla pend" title="La artesana todavía no confirma que la recibió">Sin confirmar</span>' : ''}${conEstatus ? etiquetaEstatus(estatusDe(u)) : ''}${pildoraEntrega(u)}
-      ${nueva ? `<button class="boton chico primario" data-enterada="${u.id}">Estoy enterada</button>` : puede('avance') ? `<button class="boton chico" data-mover="${u.id}">Avance</button>` : ''}</div>
+    <div class="tu-pie">${nueva ? '<span class="etiqueta-nueva">Nueva</span>' : ''}${reasignada && nueva ? '<span class="pastilla pend" title="Antes la tenía otro técnico/a">Reasignada</span>' : ''}${yo.rol !== 'editor' && sinConfirmar(u) ? '<span class="pastilla pend" title="El técnico/a todavía no confirma que la recibió">Sin confirmar</span>' : ''}${conEstatus ? etiquetaEstatus(estatusDe(u)) : ''}${pildoraEntrega(u)}
+      ${nueva ? `<button class="boton chico primario" data-enterada="${u.id}">Estoy enterado/a</button>` : puede('avance') ? `<button class="boton chico" data-mover="${u.id}">Avance</button>` : ''}</div>
   </article>`;
 }
 
@@ -180,7 +180,7 @@ function vistaTablero() {
     </section>
     <div id="t-avisos"></div><div id="t-crm"></div><div id="panel-avisos"></div>
     <div class="barra-filtros">
-      ${artesana ? '' : `<select id="t-artesana"><option value="">Todas las artesanas</option><option value="-">Sin asignar</option>${opcionesArtesanas(p.get('a')).replace('<option value="">— Sin asignar —</option>', '')}</select>`}
+      ${artesana ? '' : `<select id="t-artesana"><option value="">Todos los técnicos/as</option><option value="-">Sin asignar</option>${opcionesArtesanas(p.get('a')).replace('<option value="">— Sin asignar —</option>', '')}</select>`}
       <span style="margin-left:auto" class="fila">
         ${artesana ? '' : `<a class="chip ${vista === 'lista' ? 'activo' : ''}" href="#/?vista=lista">Lista</a>`}
         <a class="chip ${vista === 'estatus' ? 'activo' : ''}" href="#/?vista=estatus">${artesana ? 'Por estatus' : 'Tablero'}</a>
@@ -209,7 +209,7 @@ function vistaTablero() {
       <p class="tenue chica">Vienen del CRM. Cuando lleguen, ábrelas, toma las fotos de ingreso y toca «Confirmar llegada».</p>
       <div class="rejilla-tarjetas">${enCamino.map((u) => tarjetaPieza(u, true)).join('')}</div></section>` : '';
     const arriba = camino + (retiradas.length ? `<section class="panel retiradas"><h2>Se reasignaron (${retiradas.length})</h2>
-      <p class="tenue chica">Estas piezas ya no son tuyas: no puedes cambiarles el estatus. Toca «Enterada» para quitarlas de tu lista.</p>
+      <p class="tenue chica">Estas piezas ya no son tuyas: no puedes cambiarles el estatus. Toca «Enterado/a» para quitarlas de tu lista.</p>
       <div class="rejilla-tarjetas">${retiradas.map((u) => tarjetaPieza(u)).join('')}</div></section>` : '');
     $('#cuantas').textContent = `(${lista.length})`;
     // Cifras de la portada: de todas las piezas en proceso (sin los filtros de búsqueda).
@@ -270,11 +270,11 @@ function pintarAvisosTablero(artesana) {
   const enProceso = vivos('unidades').filter(enTaller);
   if (artesana) {
     const n = enProceso.filter(esNuevaParaMi).length;
-    caja.innerHTML = n ? `<div class="aviso-nuevas"><span class="punto-rojo"></span><div><b>${n === 1 ? 'Tienes 1 pieza nueva asignada.' : `Tienes ${n} piezas nuevas asignadas.`}</b> Revísala${n === 1 ? '' : 's'} y toca «Estoy enterada» para que el administrador y la supervisora sepan que la recibiste.</div></div>` : '';
+    caja.innerHTML = n ? `<div class="aviso-nuevas"><span class="punto-rojo"></span><div><b>${n === 1 ? 'Tienes 1 pieza nueva asignada.' : `Tienes ${n} piezas nuevas asignadas.`}</b> Revísala${n === 1 ? '' : 's'} y toca «Estoy enterado/a» para que el administrador y el supervisor/a sepan que la recibiste.</div></div>` : '';
     return;
   }
   const n = puede('asignar') ? enProceso.filter(sinConfirmar).length : 0;
-  caja.innerHTML = n ? `<p class="alerta separa">${n === 1 ? '1 pieza asignada todavía no la confirma su artesana' : `${n} piezas asignadas todavía no las confirma su artesana`} (dicen «Sin confirmar»).</p>` : '';
+  caja.innerHTML = n ? `<p class="alerta separa">${n === 1 ? '1 pieza asignada todavía no la confirma su técnico/a' : `${n} piezas asignadas todavía no las confirma su técnico/a`} (dicen «Sin confirmar»).</p>` : '';
 }
 
 // Vista "Lista" (oficina): renglones agrupados por estatus, cada grupo se puede plegar.
@@ -298,7 +298,7 @@ function listaAgrupada(lista) {
   };
   return grupos.filter((g) => g.l.length).map(({ e, l }) => `<details class="grupo-estatus" open style="--c:${esc(e.color || '#999999')}">
     <summary><span class="punto-grupo"></span>${esc(e.nombre)} <span class="cuenta">${l.length}</span></summary>
-    <div class="tabla-caja"><table class="tabla-piezas"><thead><tr><th class="c-foto"></th><th class="c-folio">Folio</th><th>Pieza</th>${cliente ? '<th class="c-cliente">Cliente</th>' : ''}<th class="c-artesana">Artesana</th><th class="c-dias">Días</th><th class="c-entrega">Entrega</th><th class="c-boton"></th></tr></thead>
+    <div class="tabla-caja"><table class="tabla-piezas"><thead><tr><th class="c-foto"></th><th class="c-folio">Folio</th><th>Pieza</th>${cliente ? '<th class="c-cliente">Cliente</th>' : ''}<th class="c-artesana">Técnico/a</th><th class="c-dias">Días</th><th class="c-entrega">Entrega</th><th class="c-boton"></th></tr></thead>
     <tbody>${l.map(fila).join('')}</tbody></table></div></details>`).join('');
 }
 
@@ -330,8 +330,8 @@ function vistaNuevaPieza() {
       <section class="panel rejilla separa"><h2 class="ancho">Entrega</h2>
         <label>Fecha de recepción<input type="date" name="fecha_ingreso" value="${hoyISO()}" required></label>
         <label>Fecha de entrega<input type="date" name="fecha_promesa" value="${promesa}"></label>
-        <label class="check casilla-urgente"><input type="checkbox" name="urgente"> Urgente <span class="tenue chica">(la artesana lo verá en amarillo y en el aviso)</span></label>
-        ${puede('asignar') ? `<label>Artesana<select name="asignado_a">${opcionesArtesanas('')}</select></label>` : ''}
+        <label class="check casilla-urgente"><input type="checkbox" name="urgente"> Urgente <span class="tenue chica">(el técnico/a lo verá en amarillo y en el aviso)</span></label>
+        ${puede('asignar') ? `<label>Técnico/a<select name="asignado_a">${opcionesArtesanas('')}</select></label>` : ''}
         ${puede('editar') ? `<label>Estatus inicial<select name="estatus_id">${opcionesEstatus(inicial?.id, (e) => e.tipo !== 'por_recibir')}</select></label>`
           : `<input type="hidden" name="estatus_id" value="${esc(inicial?.id || '')}">`}</section>
       <section class="panel rejilla separa"><h2 class="ancho">Cobro</h2>
@@ -425,7 +425,7 @@ function confirmarPieza(u, cb, nFotos) {
         ${fila('Pieza', vehiculo(u))}${fila('Material', esc(u.material))}${fila('No. de serie', u.vin && `<span class="mono">${esc(u.vin)}</span>`)}
         ${fila('Trabajo', esc(u.trabajo))}${fila('Cómo llega', esc(u.notas))}${fila('Fotos', nFotos ? String(nFotos) : '')}
         ${fila('Recibida', fFecha(u.fecha_ingreso))}${fila('Entrega', fFecha(u.fecha_promesa) + (u.urgente ? ' <span class="dias dias-amarillo">Urgente</span>' : ''))}
-        ${puede('asignar') ? fila('Artesana', esc(nombrePersona(u.asignado_a)) || 'Sin asignar') : ''}${fila('Estatus', esc(D.estatus.get(u.estatus_id)?.nombre || ''))}
+        ${puede('asignar') ? fila('Técnico/a', esc(nombrePersona(u.asignado_a)) || 'Sin asignar') : ''}${fila('Estatus', esc(D.estatus.get(u.estatus_id)?.nombre || ''))}
         ${fila('Precio', fDinero(cb.precio))}${fila('Anticipo', fDinero(cb.anticipo))}
         ${cb.precio ? fila('Saldo', `<b>${fDinero(Math.max(0, (cb.precio || 0) - (cb.anticipo || 0)))}</b>`) : ''}
       </dl>
@@ -459,9 +459,9 @@ function despuesDeRecibir(id, reducidas) {
 // ================= FICHA DE LA PIEZA =================
 // Un renglón del historial: qué pasó, fecha del avance, quién lo registró y a qué hora (la hora la pone el servidor).
 const horaRegistro = (iso) => (iso ? new Date(iso).toLocaleString('es-MX', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '');
-const tituloHistorial = (h) => (!h.estatus_id && h.estatus_nombre === 'Enterada' ? '✓ Enterada'
+const tituloHistorial = (h) => (!h.estatus_id && h.estatus_nombre === 'Enterada' ? '✓ Enterado/a'
   : !h.estatus_id && h.estatus_nombre === 'Retirada' ? '✓ Supo que ya no es suya'
-  : !h.estatus_id && h.estatus_nombre === 'Calidad enterada' ? '✓ Supervisora enterada (revisar calidad)'
+  : !h.estatus_id && h.estatus_nombre === 'Calidad enterada' ? '✓ Supervisor/a enterado/a (revisar calidad)'
   : !h.estatus_id && h.estatus_nombre === 'Entrega enterada' ? '✓ Recepción enterada (lista para entregar)'
   : !h.estatus_id && h.estatus_nombre === 'Urgencia' ? '⚠ Urgencia'
   : !h.estatus_id && h.estatus_nombre === 'Garantía cubierta' ? '✓ Garantía cubierta'
@@ -511,9 +511,9 @@ function bloqueGarantia(u) {
   } else if (puede('asignar')) {
     accion = `<div class="fila separa"><label>La garantía sí cubre. Asignar a<select id="g-artesana">${opcionesArtesanas(u.asignado_a)}</select></label>
       <button type="button" class="boton primario" id="g-asignar">Asignar para la garantía</button></div>
-      <p class="tenue chica">Puede ser la misma artesana u otra. Le llega el aviso y confirma con «Estoy enterada».</p>`;
+      <p class="tenue chica">Puede ser el mismo técnico/a u otro/a. Le llega el aviso y confirma con «Estoy enterado/a».</p>`;
   } else {
-    accion = `<p class="tenue chica separa">La garantía sí cubre. ${yo.rol === 'editor' ? 'Corrige lo que dice el motivo y avánzala como siempre.' : 'La supervisora la asigna a una artesana.'}</p>`;
+    accion = `<p class="tenue chica separa">La garantía sí cubre. ${yo.rol === 'editor' ? 'Corrige lo que dice el motivo y avánzala como siempre.' : 'El supervisor/a la asigna a un técnico/a.'}</p>`;
   }
   return `<div class="alerta separa"><b>↩ Pieza en garantía</b>${motivo}${cuando}${accion}</div>`;
 }
@@ -523,7 +523,7 @@ function registrarGarantia(u, alTerminar) {
   const fotos = [];
   const m = abrirModal(`<h2>Regresó por garantía</h2>
     <p><b class="mono">${esc(u.folio || 'Sin folio')}</b> · ${vehiculo(u)}</p>
-    <p class="tenue chica">La pieza pasa a ${etiquetaEstatus(g)}. El precio y el cobro no cambian. Se le avisa al administrador y a la supervisora.</p>
+    <p class="tenue chica">La pieza pasa a ${etiquetaEstatus(g)}. El precio y el cobro no cambian. Se le avisa al administrador y al supervisor/a.</p>
     <form id="f-gar" class="rejilla">
       <label class="ancho">Motivo *<textarea name="motivo" placeholder="Ej. Se despegó el asa a los 10 días"></textarea></label>
       <div class="ancho campo-fotos"><span class="etiqueta-campo">Fotos de cómo regresa</span>
@@ -563,7 +563,7 @@ function registrarGarantia(u, alTerminar) {
       }
       fotos.forEach((x) => x.url && URL.revokeObjectURL(x.url));
       cerrarModal();
-      aviso(navigator.onLine ? 'Garantía registrada. El administrador y la supervisora reciben el aviso.' : 'Guardada en el teléfono. Los avisos salen cuando haya internet.', 'ok');
+      aviso(navigator.onLine ? 'Garantía registrada. El administrador y el supervisor/a reciben el aviso.' : 'Guardada en el teléfono. Los avisos salen cuando haya internet.', 'ok');
       alTerminar?.();
     } catch (e) { aviso(e.message, 'roja'); delete f.dataset.guardando; $$('button', f).forEach((b) => (b.disabled = false)); }
   });
@@ -656,7 +656,7 @@ function decidirGarantia(u, cubre, alTerminar) {
   if (!cubre && !entregada) return aviso('No hay un estatus de tipo «Entregada» para regresarla.', 'roja');
   const m = abrirModal(`<h2>${cubre ? 'La garantía sí cubre' : 'La garantía no cubre'}</h2>
     <p><b class="mono">${esc(u.folio || 'Sin folio')}</b> · ${vehiculo(u)}</p>
-    <p>${cubre ? 'La supervisora recibe el aviso para asignarla a una artesana (la misma u otra). No se cobra de nuevo.'
+    <p>${cubre ? 'El supervisor/a recibe el aviso para asignarla a un técnico/a (el mismo u otro/a). No se cobra de nuevo.'
       : `La pieza regresa a ${etiquetaEstatus(entregada)} y queda registrado el motivo en el historial.`}</p>
     <label class="separa">${cubre ? 'Nota (opcional)' : 'Motivo *'}<textarea id="dg-nota" placeholder="${cubre ? 'Ej. Defecto de mano de obra' : 'Ej. Daño por mal uso'}"></textarea></label>
     <div class="fila fin separa"><button type="button" class="boton" data-cancelar>Cancelar</button><button type="button" class="boton primario" id="dg-si">${cubre ? 'Sí, cubrir' : 'Sí, no cubre'}</button></div>`);
@@ -671,18 +671,18 @@ function decidirGarantia(u, cubre, alTerminar) {
       cerrarModal();
       if (!cubre && bloqueoEntrega(u)) return frenaEntrega(u, alTerminar); // vuelve a entregarse: misma regla
       if (!cubre) await registrarAvance(u, entregada.id, hoyISO(), 'Regresa a Entregada: la garantía no cubre');
-      aviso(cubre ? (navigator.onLine ? 'Garantía cubierta. La supervisora recibe el aviso para asignarla.' : 'Guardado en el teléfono. El aviso sale cuando haya internet.') : 'La pieza regresó a Entregada y quedó el motivo.', 'ok');
+      aviso(cubre ? (navigator.onLine ? 'Garantía cubierta. El supervisor/a recibe el aviso para asignarla.' : 'Guardado en el teléfono. El aviso sale cuando haya internet.') : 'La pieza regresó a Entregada y quedó el motivo.', 'ok');
       alTerminar?.();
     } catch (e) { aviso(e.message, 'roja'); $('#dg-si', m).disabled = false; }
   };
 }
 // Supervisora (o administrador): asignar la garantía ya aprobada a la misma artesana o a otra.
 function asignarGarantia(u, nueva, alTerminar) {
-  if (!nueva) return aviso('Elige a la artesana.', 'roja');
+  if (!nueva) return aviso('Elige al técnico/a.', 'roja');
   const misma = nueva === u.asignado_a;
   const m = abrirModal(`<h2>Confirmar asignación de la garantía</h2>
-    <p>¿Asignar la garantía de <b>${esc(u.folio || 'Sin folio')} · ${vehiculo(u) || 'Pieza'}</b> a <b>${esc(nombrePersona(nueva))}</b>${misma ? ' (la misma artesana que la tenía)' : ''}?</p>
-    <p class="tenue chica">Le llegará un aviso y tendrá que tocar «Estoy enterada».</p>
+    <p>¿Asignar la garantía de <b>${esc(u.folio || 'Sin folio')} · ${vehiculo(u) || 'Pieza'}</b> a <b>${esc(nombrePersona(nueva))}</b>${misma ? ' (el mismo técnico/a que la tenía)' : ''}?</p>
+    <p class="tenue chica">Le llegará un aviso y tendrá que tocar «Estoy enterado/a».</p>
     <div class="fila fin separa"><button type="button" class="boton" data-cancelar>Cancelar</button><button type="button" class="boton primario" id="ag-si">Sí, asignar</button></div>`);
   $('[data-cancelar]', m).onclick = cerrarModal;
   $('#ag-si', m).onclick = async () => {
@@ -729,8 +729,8 @@ function vistaPieza(id) {
   const mia = esMiaArtesana(u); // la artesana solo trabaja en las suyas
   app.innerHTML = `
     <a href="#/" class="tenue">← ${yo.rol === 'editor' ? 'Mis trabajos' : 'Tablero'}</a>
-    ${retirada ? `<div class="aviso-retirada separa"><div><b>${esc(textoRetiro(u))}.</b> Ya no es tuya: no puedes cambiarle el estatus, ni agregar notas o fotos. Toca «Enterada» para quitarla de tu lista.</div><button type="button" class="boton" id="b-retiro">Enterada</button></div>` : ''}
-    ${esNuevaParaMi(u) ? `<div class="aviso-nuevas separa${urg ? ' urg-' + urg : ''}"><span class="punto-rojo"></span><div><b>${u.asignado_antes && u.asignado_antes !== yo.id ? 'Te reasignaron esta pieza.' : 'Te asignaron esta pieza.'}</b>${urg ? ` <b>${u.urgente ? 'Es URGENTE.' : 'Entrega muy cercana.'}</b> Entrega: ${esc(cuandoEntrega(u))}.` : ''} Revisa el trabajo y las fotos, y confirma que estás enterada.</div><button type="button" class="boton primario" id="b-enterada">Estoy enterada</button></div>` : ''}
+    ${retirada ? `<div class="aviso-retirada separa"><div><b>${esc(textoRetiro(u))}.</b> Ya no es tuya: no puedes cambiarle el estatus, ni agregar notas o fotos. Toca «Enterado/a» para quitarla de tu lista.</div><button type="button" class="boton" id="b-retiro">Enterado/a</button></div>` : ''}
+    ${esNuevaParaMi(u) ? `<div class="aviso-nuevas separa${urg ? ' urg-' + urg : ''}"><span class="punto-rojo"></span><div><b>${u.asignado_antes && u.asignado_antes !== yo.id ? 'Te reasignaron esta pieza.' : 'Te asignaron esta pieza.'}</b>${urg ? ` <b>${u.urgente ? 'Es URGENTE.' : 'Entrega muy cercana.'}</b> Entrega: ${esc(cuandoEntrega(u))}.` : ''} Revisa el trabajo y las fotos, y confirma que ya la viste.</div><button type="button" class="boton primario" id="b-enterada">Estoy enterado/a</button></div>` : ''}
     ${yo.rol === 'editor' && !retirada && u.asignado_antes && u.asignado_antes !== yo.id ? `<p class="alerta separa">Esta pieza se te reasignó${nombrePersona(u.asignado_antes) ? `: antes la tenía <b>${esc(nombrePersona(u.asignado_antes))}</b>` : ''}. Revisa el historial para ver lo que ya se hizo.</p>` : ''}
     ${u.archivada ? '<p class="alerta separa">Pieza archivada: no aparece en el tablero.</p>' : ''}
     ${bloqueGarantia(u)}
@@ -754,7 +754,7 @@ function vistaPieza(id) {
           ${dato('No. de serie', u.vin && `<span class="mono">${esc(u.vin)}</span>`)}
           ${dato('Trabajo', esc(u.trabajo))}${dato('Cómo llegó', esc(u.notas))}
           ${dato('Recibida', fFecha(u.fecha_ingreso))}${dato('Entrega prometida', fFecha(u.fecha_promesa))}${dato('Terminada', fFecha(u.fecha_terminacion))}${dato('Entregada', fFecha(u.fecha_entrega))}
-          ${yo.rol === 'editor' ? '' : `<div><dt>Artesana</dt><dd>${puede('asignar') && !porRecibir(u) ? `<select id="s-artesana"${garantiaPendiente(u) ? ' disabled title="La garantía espera la decisión del administrador"' : ''}>${opcionesArtesanas(u.asignado_a)}</select>` : esc(nombrePersona(u.asignado_a)) || 'Sin asignar'}<div class="confirmacion">${estadoConfirmacion(u)}</div>${u.asignado_antes && u.asignado_antes !== u.asignado_a && !u.retiro_visto_en && nombrePersona(u.asignado_antes) ? `<div class="tenue chica">${esc(nombrePersona(u.asignado_antes))} todavía no ve que se le quitó.</div>` : ''}</dd></div>`}
+          ${yo.rol === 'editor' ? '' : `<div><dt>Técnico/a</dt><dd>${puede('asignar') && !porRecibir(u) ? `<select id="s-artesana"${garantiaPendiente(u) ? ' disabled title="La garantía espera la decisión del administrador"' : ''}>${opcionesArtesanas(u.asignado_a)}</select>` : esc(nombrePersona(u.asignado_a)) || 'Sin asignar'}<div class="confirmacion">${estadoConfirmacion(u)}</div>${u.asignado_antes && u.asignado_antes !== u.asignado_a && !u.retiro_visto_en && nombrePersona(u.asignado_antes) ? `<div class="tenue chica">${esc(nombrePersona(u.asignado_antes))} todavía no ve que se le quitó.</div>` : ''}</dd></div>`}
         </dl></section>
         <section class="panel"><h2>Fotos (${fotos.length})</h2>
           ${ETAPAS_FOTO.filter((x) => x.e !== 'garantia' || fotosDeEtapa(id, 'garantia').length || enGarantia(u)).map(({ e, titulo, vacio }) => {
@@ -827,9 +827,9 @@ function vistaPieza(id) {
     let hecho = false;
     const m = abrirModal(`<h2>${nueva ? 'Confirmar asignación' : 'Quitar asignación'}</h2>
       <p>${nueva ? `¿Asignar la pieza ${pieza} a <b>${esc(nombrePersona(nueva))}</b>?` : `¿Quitarle la pieza ${pieza} a <b>${esc(antes)}</b> y dejarla sin asignar?`}</p>
-      ${antes ? `<p class="tenue">Se le quitará a ${esc(antes)}: la verá en gris («${nueva ? 'Se reasignó' : 'Se te quitó'}») hasta que toque «Enterada», sin poder cambiarla.</p>` : ''}
+      ${antes ? `<p class="tenue">Se le quitará a ${esc(antes)}: la verá en gris («${nueva ? 'Se reasignó' : 'Se te quitó'}») hasta que toque «Enterado/a», sin poder cambiarla.</p>` : ''}
       ${nueva ? `<label class="check casilla-urgente"><input type="checkbox" data-urg ${u.urgente ? 'checked' : ''}> Es urgente</label>
-        <p class="tenue chica">Le llegará un aviso${u.fecha_promesa ? ` con la fecha de entrega (${esc(cuandoEntrega(u))})` : ''} y tendrá que tocar «Estoy enterada». Aquí verás cuándo lo haga.</p>` : ''}
+        <p class="tenue chica">Le llegará un aviso${u.fecha_promesa ? ` con la fecha de entrega (${esc(cuandoEntrega(u))})` : ''} y tendrá que tocar «Estoy enterado/a». Aquí verás cuándo lo haga.</p>` : ''}
       <div class="fila fin separa"><button type="button" class="boton" data-no>Cancelar</button><button type="button" class="boton primario" data-si>${nueva ? 'Sí, asignar' : 'Sí, quitar'}</button></div>`);
     m.addEventListener('close', () => { if (!hecho) sel.value = u.asignado_a || ''; }, { once: true });
     $('[data-no]', m).onclick = cerrarModal;
@@ -913,7 +913,7 @@ function editarPieza(u, alTerminar) {
     <label>Tipo<select name="tipo">${tipos.map((t) => `<option ${t === u.tipo ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>
     ${campo('marca', 'Marca')}${campo('modelo', 'Modelo')}${campo('color', 'Color')}${campo('material', 'Material')}${campo('vin', 'No. de serie', 'class="mayus"')}
     ${admin ? fecha('fecha_ingreso', 'Recibida') : ''}${fecha('fecha_promesa', 'Entrega prometida')}${admin ? fecha('fecha_entrega', 'Entregada') : ''}
-    <label class="check casilla-urgente"><input type="checkbox" name="urgente" ${u.urgente ? 'checked' : ''}> Urgente <span class="tenue chica">(si la marcas, la artesana tiene que volver a confirmar)</span></label>
+    <label class="check casilla-urgente"><input type="checkbox" name="urgente" ${u.urgente ? 'checked' : ''}> Urgente <span class="tenue chica">(si la marcas, el técnico/a tiene que volver a confirmar)</span></label>
     <label class="ancho">Trabajo<textarea name="trabajo">${esc(u.trabajo || '')}</textarea></label>
     <label class="ancho">Cómo llegó<textarea name="notas">${esc(u.notas || '')}</textarea></label>
     <div class="fila fin ancho"><button type="button" class="boton" data-cancelar>Cancelar</button><button class="boton primario">Guardar</button></div></form>`);
@@ -926,7 +926,7 @@ function editarPieza(u, alTerminar) {
     if (!Object.keys(c).length) return cerrarModal();
     await guardar('unidades', { id: u.id, ...c });
     if (c.urgente === true && u.asignado_a) await reflejarLocal('unidades', { id: u.id, enterada_en: null }); // el servidor pide que la vuelva a confirmar
-    cerrarModal(); aviso(c.urgente === true && u.asignado_a ? 'Marcada urgente. A la artesana le llega el aviso.' : 'Datos guardados.', 'ok'); alTerminar?.();
+    cerrarModal(); aviso(c.urgente === true && u.asignado_a ? 'Marcada urgente. Al técnico/a le llega el aviso.' : 'Datos guardados.', 'ok'); alTerminar?.();
   });
 }
 
@@ -1001,7 +1001,7 @@ function vistaTerminadas() {
     .sort((a, b) => String(a.fecha_promesa || '9').localeCompare(String(b.fecha_promesa || '9')));
   const grupos = new Map();
   for (const p of piezas) { const k = p.u.asignado_a || ''; if (!grupos.has(k)) grupos.set(k, []); grupos.get(k).push(p); }
-  const nombre = (k) => (k ? nombrePersona(k) || 'Artesana' : 'Sin artesana');
+  const nombre = (k) => (k ? nombrePersona(k) || 'Técnico/a' : 'Sin técnico/a');
   const orden = [...grupos.keys()].sort((a, b) => nombre(a).localeCompare(nombre(b)));
   const fila = ({ u, desde }) => `<tr class="clic" data-id="${u.id}"><td class="mono">${esc(u.folio || '—')}</td><td>${vehiculo(u)}</td><td>${esc((u.trabajo || '').slice(0, 60))}</td>
       <td>${desde ? fFecha(desde) : ''} <span class="tenue chica">${hace(desde)}</span></td><td>${fFecha(u.fecha_promesa)} ${u.urgente ? '<span class="dias dias-amarillo">Urgente</span>' : ''}</td>
@@ -1010,17 +1010,17 @@ function vistaTerminadas() {
       ${artesana ? '' : `<td>${esc(nombrePersona(u.asignado_a))}</td>`}<td>${fFecha(fechaTerminada(u))}</td><td>${fFecha(u.fecha_promesa)}</td></tr>`;
   app.innerHTML = `<div id="terminadas"><div class="entre"><h1>${artesana ? 'Mis terminadas' : 'Piezas terminadas'} <span class="tenue">(${piezas.length})</span></h1></div>
     <p class="tenue">${artesana
-      ? `Las piezas que ya acabaste. Cuando termines una, ponle el estatus <b>${esc(terminada?.nombre || 'de terminada')}</b> y aparece aquí. La supervisora revisa la calidad y la aprueba para entregarse.`
-      : aprueba ? `Piezas que las artesanas ya acabaron. Revisa la calidad y toca <b>Aprobar calidad</b>: pasa a «${esc(lista?.nombre || 'Lista para entregar')}» y a recepción le llega el aviso.`
-      : 'Piezas que las artesanas ya acabaron y esperan que la supervisora revise la calidad. Cuando la apruebe te llega el aviso y aparecen abajo, listas para entregar.'}</p>
-    ${!terminada ? '<div class="alerta">No hay un estatus de tipo «Terminada por la artesana». ' + (yo.rol === 'admin' ? 'Créalo en Configuración → Estatus.' : 'Pídele al administrador que lo cree.') + '</div>' : ''}
+      ? `Las piezas que ya acabaste. Cuando termines una, ponle el estatus <b>${esc(terminada?.nombre || 'de terminada')}</b> y aparece aquí. El supervisor/a revisa la calidad y la aprueba para entregarse.`
+      : aprueba ? `Piezas que los técnicos/as ya acabaron. Revisa la calidad y toca <b>Aprobar calidad</b>: pasa a «${esc(lista?.nombre || 'Lista para entregar')}» y a recepción le llega el aviso.`
+      : 'Piezas que los técnicos/as ya acabaron y esperan que el supervisor/a revise la calidad. Cuando la apruebe te llega el aviso y aparecen abajo, listas para entregar.'}</p>
+    ${!terminada ? '<div class="alerta">No hay un estatus de tipo «Terminada por el técnico/a». ' + (yo.rol === 'admin' ? 'Créalo en Configuración → Estatus.' : 'Pídele al administrador que lo cree.') + '</div>' : ''}
     ${!piezas.length ? `<div class="panel vacio separa">${artesana ? 'Todavía no tienes piezas terminadas.' : 'No hay piezas terminadas por recoger.'}</div>` : orden.map((k) => `
       ${artesana ? '' : `<h2 class="separa">${esc(nombre(k))} <span class="tenue">· ${grupos.get(k).length}</span></h2>`}
       <div class="tabla-caja"><table><thead><tr><th>Folio</th><th>Pieza</th><th>Trabajo</th><th>Terminada</th><th>Entrega</th>${artesana ? '' : '<th></th>'}</tr></thead>
       <tbody>${grupos.get(k).map(fila).join('')}</tbody></table></div>`).join('')}
     ${listas.length ? `<h2 class="separa">${esc(lista?.nombre || 'Listas para entregar')} <span class="tenue">· ${listas.length}</span></h2>
       <p class="tenue chica">Ya pasaron control de calidad; esperan a que el cliente pase por ellas.</p>
-      <div class="tabla-caja"><table><thead><tr><th>Folio</th><th>Pieza</th>${artesana ? '' : '<th>Artesana</th>'}<th>Terminada</th><th>Entrega</th></tr></thead>
+      <div class="tabla-caja"><table><thead><tr><th>Folio</th><th>Pieza</th>${artesana ? '' : '<th>Técnico/a</th>'}<th>Terminada</th><th>Entrega</th></tr></thead>
       <tbody>${listas.map(filaLista).join('')}</tbody></table></div>` : ''}</div>`;
   $('#terminadas').addEventListener('click', (e) => {
     const b = e.target.closest('[data-aprobar]');
@@ -1040,11 +1040,11 @@ function vistaTerminadas() {
 // a los 3 días. Deslizar (opcional): izquierda = borrar de su lista (ya hecha); derecha = fijar arriba.
 // Borradas y fijadas se guardan en este teléfono.
 const AVISOS_ROL = {
-  supervisora: { tipo: 'bunker', de: ['editor'], confirma: false, marca: 'Calidad enterada', nota: 'La supervisora recibió el aviso para revisar la calidad',
-    intro: 'Bolsas y zapatos que las artesanas marcaron como terminados. Revisa la pieza y, si está bien, toca <b>Aprobar calidad</b> (aquí o en Piezas terminadas): pasa a «Lista para entregar» y a recepción le llega el aviso.',
-    verbo: 'terminó', vacio: 'Todavía no hay piezas terminadas por las artesanas.' },
+  supervisora: { tipo: 'bunker', de: ['editor'], confirma: false, marca: 'Calidad enterada', nota: 'El supervisor/a recibió el aviso para revisar la calidad',
+    intro: 'Bolsas y zapatos que los técnicos/as marcaron como terminados. Revisa la pieza y, si está bien, toca <b>Aprobar calidad</b> (aquí o en Piezas terminadas): pasa a «Lista para entregar» y a recepción le llega el aviso.',
+    verbo: 'terminó', vacio: 'Todavía no hay piezas terminadas por los técnicos/as.' },
   lector: { tipo: 'lista', de: ['supervisora', 'admin'], marca: 'Entrega enterada', nota: 'Recepción vio que ya está lista para entregar',
-    intro: 'Bolsas y zapatos que ya pasaron control de calidad (la supervisora los aprobó) y están listos para entregar. Toca <b>Estoy enterada</b> para confirmar que ya los viste.',
+    intro: 'Bolsas y zapatos que ya pasaron control de calidad (el supervisor/a los aprobó) y están listos para entregar. Toca <b>Estoy enterado/a</b> para confirmar que ya los viste.',
     verbo: 'aprobó la calidad de', vacio: 'Todavía no hay piezas aprobadas para entregar.' },
 };
 const confAvisos = () => AVISOS_ROL[yo?.rol];
@@ -1147,14 +1147,14 @@ function vistaNotificaciones() {
     return `<li class="aviso-desliza" data-h="${h.id}">
       <div class="aviso-fondo"><span class="fondo-fijar">📌 ${fijo ? 'Soltar' : 'Fijar'}</span><span class="fondo-borrar">Borrar 🗑</span></div>
       <div class="aviso-item ${enterada ? '' : 'nuevo'} ${pendiente ? '' : 'hecho'} ${fijo ? 'fijo' : ''}" data-id="${u.id}" tabindex="0" role="link">
-        <div>${fijo ? '<span class="chica fijo-txt">📌 Fijada</span> ' : ''}<b>${esc(nombrePersona(h.creado_por) || (supervisora ? 'Una artesana' : 'La supervisora'))}</b> ${c.verbo} <b class="mono">${esc(u.folio || '—')}</b> · ${vehiculo(u)}
+        <div>${fijo ? '<span class="chica fijo-txt">📌 Fijada</span> ' : ''}<b>${esc(nombrePersona(h.creado_por) || (supervisora ? 'Un técnico/a' : 'El supervisor/a'))}</b> ${c.verbo} <b class="mono">${esc(u.folio || '—')}</b> · ${vehiculo(u)}
           ${u.trabajo ? `<div class="tenue chica">${esc(String(u.trabajo).slice(0, 80))}</div>` : ''}
           ${!supervisora && u.fecha_promesa ? `<div class="chica">Entrega prometida: <b>${fFecha(u.fecha_promesa)}</b></div>` : ''}
           ${h.comentario ? `<div class="chica">“${esc(String(h.comentario).slice(0, 120))}”</div>` : ''}</div>
         <div class="aviso-lado"><span class="tenue chica">${hace(h.creado_en)}</span>
           ${estado(u)}
           ${supervisora ? (pendiente ? '<button type="button" class="boton chico primario" data-aprobar>Aprobar calidad</button>' : '')
-            : enterada ? '<span class="pastilla si">✓ Enterada</span>' : '<button type="button" class="boton chico primario" data-enterada>Estoy enterada</button>'}
+            : enterada ? '<span class="pastilla si">✓ Enterado/a</span>' : '<button type="button" class="boton chico primario" data-enterada>Estoy enterado/a</button>'}
           <span class="aviso-acciones"><button type="button" class="boton chico" data-fijar>${fijo ? 'Soltar' : 'Fijar'}</button>${enterada ? '<button type="button" class="boton chico peligro" data-borrar>Borrar</button>' : ''}</span></div>
       </div></li>`;
   };
@@ -1172,7 +1172,7 @@ Lo ya hecho se quita solo a los 3 días.
   };
   const borrar = (hid) => {
     const a = porH.get(hid);
-    if (a && !a.enterada) { aviso(supervisora ? 'Primero aprueba la calidad de esta pieza.' : 'Primero toca «Estoy enterada» para aceptarla.', 'roja'); return false; }
+    if (a && !a.enterada) { aviso(supervisora ? 'Primero aprueba la calidad de esta pieza.' : 'Primero toca «Estoy enterado/a» para aceptarla.', 'roja'); return false; }
     const s = leerSet('borrados'); s.add(hid); guardarSet('borrados', s);
     const f = leerSet('fijados'); f.delete(hid); guardarSet('fijados', f);
     aviso('Notificación borrada. La pieza y su historial no cambian.', 'ok');
@@ -1185,7 +1185,7 @@ Lo ya hecho se quita solo a los 3 días.
     const a = porH.get(li.dataset.h);
     if (e.target.closest('[data-enterada]')) {
       e.target.disabled = true;
-      try { await marcarAvisoEnterado(a.u); aviso('Listo: quedó anotado que estás enterada.', 'ok'); } catch (err) { aviso(err.message, 'roja'); }
+      try { await marcarAvisoEnterado(a.u); aviso('Listo: quedó anotado que ya lo viste.', 'ok'); } catch (err) { aviso(err.message, 'roja'); }
       return vistaNotificaciones();
     }
     if (e.target.closest('[data-aprobar]')) return aprobarCalidad(a.u, vistaNotificaciones);
@@ -1256,10 +1256,10 @@ function vistaPiezas() {
   app.innerHTML = `<div class="entre"><h1>Piezas</h1>${dinero ? '<button class="boton chico" data-excel>Descargar Excel</button>' : ''}</div>
     <div class="barra-filtros">
       <input type="search" id="u-buscar" placeholder="Buscar folio, marca, trabajo${artesana ? '' : ', cliente, teléfono'}…" value="${esc(p.get('q') || '')}">
-      ${artesana ? '' : `<select id="u-artesana"><option value="">Todas las artesanas</option><option value="-">Sin asignar</option>${opcionesArtesanas().replace('<option value="">— Sin asignar —</option>', '')}</select>`}
+      ${artesana ? '' : `<select id="u-artesana"><option value="">Todos los técnicos/as</option><option value="-">Sin asignar</option>${opcionesArtesanas().replace('<option value="">— Sin asignar —</option>', '')}</select>`}
       <select id="u-estado"><option value="proceso">Por terminar</option><option value="terminadas">Terminadas (sin entregar)</option><option value="entregadas">Entregadas</option><option value="archivadas">Archivadas</option><option value="todas">Todas</option></select>
     </div><p class="conteo" id="u-conteo"></p><div class="tabla-caja"><table class="responsiva tabla-lista"><thead><tr>
-      <th>Folio</th><th>Pieza</th>${cliente ? '<th>Cliente</th>' : ''}<th>Trabajo</th>${artesana ? '' : '<th>Artesana</th>'}<th>Recibida</th><th>Entrega</th><th>Estatus</th><th>Último cambio</th>${dinero ? '<th>Cobro</th>' : ''}</tr></thead><tbody id="u-filas"></tbody></table></div>`;
+      <th>Folio</th><th>Pieza</th>${cliente ? '<th>Cliente</th>' : ''}<th>Trabajo</th>${artesana ? '' : '<th>Técnico/a</th>'}<th>Recibida</th><th>Entrega</th><th>Estatus</th><th>Último cambio</th>${dinero ? '<th>Cobro</th>' : ''}</tr></thead><tbody id="u-filas"></tbody></table></div>`;
   const pintar = () => {
     const q = $('#u-buscar').value.trim().toLowerCase();
     const a = $('#u-artesana')?.value || '';
@@ -1273,7 +1273,7 @@ function vistaPiezas() {
     const cols = 7 + (dinero ? 1 : 0) + (cliente ? 1 : 0) + (artesana ? 0 : 1);
     $('#u-filas').innerHTML = l.slice(0, 300).map((u) => `<tr class="clic" data-id="${u.id}"><td class="mono folio-l" data-t="Folio">${esc(u.folio || '—')}</td><td class="principal" data-t="Pieza">${vehiculo(u)}</td>
       ${cliente ? `<td data-t="Cliente">${esc(D.cobros.get(u.id)?.cliente || '')}</td>` : ''}<td data-t="Trabajo">${esc((u.trabajo || '').slice(0, 60))}</td>
-      ${artesana ? '' : `<td data-t="Artesana">${u.asignado_a ? esc(nombrePersona(u.asignado_a)) : '<span class="tenue">Sin asignar</span>'}${u.asignado_antes && u.asignado_antes !== u.asignado_a ? `<div class="tenue chica">antes: ${esc(nombrePersona(u.asignado_antes))}</div>` : ''}</td>`}<td data-t="Recibida">${fFecha(u.fecha_ingreso)}</td><td data-t="Entrega">${fFecha(u.fecha_entrega || u.fecha_promesa)} ${pildoraEntrega(u)}</td>
+      ${artesana ? '' : `<td data-t="Técnico/a">${u.asignado_a ? esc(nombrePersona(u.asignado_a)) : '<span class="tenue">Sin asignar</span>'}${u.asignado_antes && u.asignado_antes !== u.asignado_a ? `<div class="tenue chica">antes: ${esc(nombrePersona(u.asignado_antes))}</div>` : ''}</td>`}<td data-t="Recibida">${fFecha(u.fecha_ingreso)}</td><td data-t="Entrega">${fFecha(u.fecha_entrega || u.fecha_promesa)} ${pildoraEntrega(u)}</td>
       <td data-t="Estatus">${etiquetaEstatus(estatusDe(u))}</td><td data-t="Último cambio">${celdaCambio(u)}</td>${dinero ? `<td data-t="Cobro">${estadoCobro(D.cobros.get(u.id))}</td>` : ''}</tr>`).join('')
       || `<tr><td colspan="${cols}" class="tenue">Sin resultados.</td></tr>`;
   };
@@ -1389,7 +1389,7 @@ function vistaEntregadas() {
       <div class="tarjeta"><div class="cifra dinero">${fDinero(r.debe)}</div><div class="etiqueta">Entregadas que aún deben (${r.pendiente.length})</div></div>
     </div>
     <h2 class="separa">Piezas entregadas en ${mesTxt}</h2>
-    <div class="tabla-caja"><table><thead><tr><th>Entregada</th><th>Folio</th><th>Pieza</th><th>Cliente</th><th>Artesana</th>
+    <div class="tabla-caja"><table><thead><tr><th>Entregada</th><th>Folio</th><th>Pieza</th><th>Cliente</th><th>Técnico/a</th>
       <th class="derecha">Precio</th><th class="derecha">Anticipo</th><th class="derecha">Saldo</th></tr></thead><tbody>
       ${r.ent.map(({ u, cb }) => `<tr class="clic" data-id="${u.id}"><td>${fFecha(u.fecha_entrega)}</td><td class="mono">${esc(u.folio || '—')}</td><td>${vehiculo(u)}</td>
         <td>${esc(cb.cliente || '')}<div class="tenue chica">${esc(cb.telefono || '')}</div></td><td>${esc(nombrePersona(u.asignado_a))}</td>
@@ -1432,7 +1432,7 @@ const fecX = (v) => ({ v: v || null, s: 'fecha' });
 const filtroX = (n, filas) => `A1:${letraCol(n - 1)}${Math.max(1, filas)}`;
 function hojasDelTaller() {
   const piezas = vivos('unidades').sort((a, b) => String(b.fecha_ingreso || '').localeCompare(String(a.fecha_ingreso || '')));
-  const tP = ['Folio', 'Tipo', 'Marca', 'Modelo', 'Color', 'Material', 'No. de serie', 'Trabajo', 'Artesana', 'Cliente', 'Teléfono', 'Recibida', 'Entrega prometida',
+  const tP = ['Folio', 'Tipo', 'Marca', 'Modelo', 'Color', 'Material', 'No. de serie', 'Trabajo', 'Técnico/a', 'Cliente', 'Teléfono', 'Recibida', 'Entrega prometida',
     'Estatus', 'Entregada', 'Archivada', 'Precio', 'Anticipo', 'Saldo', 'Liquidado'];
   const filasP = piezas.map((u) => {
     const c = D.cobros.get(u.id) || {};
@@ -1616,7 +1616,7 @@ async function notaRecepcion(id) {
 // Excel del reporte "Entregadas y cobrado": el mes elegido (piezas y pagos) más el resumen de todos los meses.
 function hojasEntregadas(m) {
   const r = resumenMes(m);
-  const tE = ['Entregada', 'Folio', 'Tipo', 'Marca', 'Modelo', 'Trabajo', 'Cliente', 'Teléfono', 'Artesana', 'Precio', 'Anticipo', 'Saldo', 'Liquidado'];
+  const tE = ['Entregada', 'Folio', 'Tipo', 'Marca', 'Modelo', 'Trabajo', 'Cliente', 'Teléfono', 'Técnico/a', 'Precio', 'Anticipo', 'Saldo', 'Liquidado'];
   const filasE = r.ent.map(({ u, cb }) => [fecX(u.fecha_entrega), u.folio, u.tipo, u.marca, u.modelo, u.trabajo, cb.cliente, cb.telefono, nombrePersona(u.asignado_a),
     dinX(cb.precio), dinX(cb.anticipo), dinX(saldoDe(cb)), cb.liquidado ? 'Sí' : '']);
   const tP = ['Fecha', 'Folio', 'Cliente', 'Pieza', 'Concepto', 'Forma de pago', 'Monto'];

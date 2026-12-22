@@ -13,11 +13,11 @@ const CLAVE_ACTIVIDAD = APP_ID + '-actividad'; // última vez que se usó la app
 // ---------- utilidades ----------
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fechaHora = (v) => (v ? new Date(v).toLocaleString('es-MX', { dateStyle: 'medium', timeStyle: 'short' }) : '—');
-const ROL_TXT = { admin: 'Administrador', supervisora: 'Supervisora', editor: 'Artesana / técnico', lector: 'Recepción', ventas: 'Ventas / especialista' };
+const ROL_TXT = { admin: 'Administrador', supervisora: 'Supervisor/a', editor: 'Técnico/a', lector: 'Recepción', ventas: 'Ventas / especialista' };
 const ROL_AYUDA = {
   admin: 'Todo: piezas, clientes, cobros, usuarios.',
   supervisora: 'Ve todas las piezas y los datos del cliente; asigna piezas, registra avances, sube fotos y corrige datos. No ve precios ni pagos.',
-  editor: 'Solo ve las piezas que tiene asignadas: confirma con «Estoy enterada» cada pieza nueva, cambia estatus, sube fotos y escribe notas. No ve precios ni datos del cliente.',
+  editor: 'Solo ve las piezas que tiene asignadas: confirma con «Estoy enterado/a» cada pieza nueva, cambia estatus, sube fotos y escribe notas. No ve precios ni datos del cliente.',
   lector: 'Recibe piezas (cliente, precio, anticipo y nota), sube fotos, registra la entrega y cobra saldos. No asigna ni corrige precios.',
   ventas: 'Trabaja en el CRM: clientes, cotizaciones, agenda y seguimiento. No asigna piezas, no registra pagos ni entra a la configuración.',
 };
@@ -429,10 +429,11 @@ function pintarSync(e = estadoSync) {
   const txt = !e.enLinea ? `Sin internet${e.pendientes ? ` · ${e.pendientes} por subir` : ''}`
     : e.sincronizando ? 'Sincronizando…'
     : e.error ? 'Error al sincronizar'
+    : e.sinEspacio ? 'Fotos: espacio lleno'
     : e.pendientes ? `${e.pendientes} por subir` : 'Al día';
   b.textContent = txt;
-  b.className = 'sync ' + (!e.enLinea ? 'fuera' : e.error ? 'error' : e.pendientes || e.sincronizando ? 'pend' : 'ok');
-  b.title = (e.error ? e.error + ' · ' : '') + (e.ultima ? 'Última sincronización: ' + fechaHora(e.ultima) : 'Sin sincronizar');
+  b.className = 'sync ' + (!e.enLinea ? 'fuera' : e.error || e.sinEspacio ? 'error' : e.pendientes || e.sincronizando ? 'pend' : 'ok');
+  b.title = (e.error || e.sinEspacio ? (e.error || e.sinEspacio) + ' · ' : '') + (e.ultima ? 'Última sincronización: ' + fechaHora(e.ultima) : 'Sin sincronizar');
   if (e.rechazados.length) {
     const r = e.rechazados.splice(0);
     const motivo = /row-level security|permission denied|42501/i.test(r[0].motivo) ? 'tu usuario no tiene permiso para ese cambio' : r[0].motivo;
@@ -454,10 +455,10 @@ async function pantallaAdmin() {
     error: ['roja', 'Google no completó la autorización. Intenta de nuevo.'],
   };
   app.innerHTML = `
-    <div class="entre"><div><h1>Administración</h1><p class="tenue">Usuarios, permisos, Google Drive y bitácora de cambios.</p></div></div>
+    <div class="entre"><div><h1>Administración</h1><p class="tenue">Usuarios, permisos, fotos y bitácora de cambios.</p></div></div>
     ${google && MENSAJES_GOOGLE[google] ? `<p class="alerta ${MENSAJES_GOOGLE[google][0]} separa">${esc(MENSAJES_GOOGLE[google][1])}</p>` : ''}
     <div id="avisos"></div>
-    <section class="panel separa" id="p-google"><h2>Google Drive (fotos)</h2><p class="tenue">Revisando…</p></section>
+    <section class="panel separa" id="p-google"><h2>Fotos</h2><p class="tenue">Revisando…</p></section>
     <section class="panel" id="p-respaldo"><h2>Respaldo semanal</h2><p class="tenue">Revisando…</p></section>
     <section class="panel" id="p-usuarios"><h2>Usuarios</h2><p class="tenue">Cargando…</p></section>
     <section class="panel" id="p-bitacora"><h2>Bitácora de cambios</h2><p class="tenue">Cargando…</p></section>`;
@@ -484,6 +485,12 @@ async function pintarRespaldo() {
     p.innerHTML = `<h2>Respaldo semanal</h2><p class="alerta roja">${esc(/preparar/.test(err.message) ? 'Falta activar el respaldo: pega supabase/004_respaldo.sql en Supabase → SQL Editor → Run.' : 'No se pudo revisar: ' + err.message)}</p>`;
     return;
   }
+  if (e.administrado) { // los respaldos los hace Atelier para todos los talleres: aquí no hay nada que conectar
+    p.innerHTML = `<h2>Respaldo semanal</h2><p>${e.programado
+      ? '<span class="pastilla si">Incluido</span> Atelier guarda cada domingo una copia de la información de tu taller. No tienes que hacer nada.'
+      : '<span class="pastilla pend">En revisión</span> El respaldo automático está detenido. Comunícate con Atelier.'}</p>`;
+    return;
+  }
   const kb = (n) => (n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB');
   p.innerHTML = `<h2>Respaldo semanal</h2>
     <p class="tenue chica">Cada domingo a las 3 a. m. se guarda una copia de toda la información (sin las fotos, que ya están en Drive) en tu Drive, carpeta privada de respaldos. Se guardan las últimas ${e.guardar}.</p>
@@ -503,15 +510,29 @@ async function pintarRespaldo() {
   });
 }
 
+// Cuánto lleva usado un taller de su espacio de fotos.
+const gb = (n) => (n > 0 && n < 107374182 ? 'menos de 0.1' : (n / 1073741824).toFixed(1).replace(/\.0$/, '')) + ' GB';
+function espacioHtml(usado, limite) {
+  const parte = Math.min(100, Math.round(usado / limite * 100));
+  return `<div class="espacio"><progress max="100" value="${parte}" class="${parte >= 80 ? 'casi' : ''}" aria-label="Espacio de fotos usado"></progress>
+    <p>${gb(usado)} de ${gb(limite)}${parte >= 100 ? ' <span class="pastilla venc">Lleno</span>' : parte >= 80 ? ' <span class="pastilla pend">Casi lleno</span>' : ''}</p></div>`;
+}
+
 async function pintarGoogle() {
   const p = document.getElementById('p-google');
   let e;
   try { e = await funcion('google-auth', { accion: 'estado' }); } catch (err) {
-    p.innerHTML = `<h2>Google Drive (fotos)</h2><p class="alerta roja">No se pudo consultar: ${esc(err.message)}</p>`;
+    p.innerHTML = `<h2>Fotos</h2><p class="alerta roja">No se pudo consultar: ${esc(err.message)}</p>`;
+    return;
+  }
+  const espacio = e.limite ? espacioHtml(e.usado, e.limite) : '';
+  if (e.administrado) {
+    p.innerHTML = `<h2>Fotos</h2>${espacio}<p class="tenue">Tus fotos se guardan privadas en el espacio de Atelier. No tienes que conectar nada. Si se llena, las fotos nuevas esperan en el teléfono hasta que haya lugar. Para hacer lugar entra a <a href="#/config">Configuración</a>.</p>`;
     return;
   }
   p.innerHTML = `
     <h2>Google Drive (fotos)</h2>
+    ${espacio}
     ${e.conectado
       ? `<p><span class="pastilla si">Conectado</span> ${e.correo ? `con <strong>${esc(e.correo)}</strong>` : ''} <span class="tenue">desde ${fechaHora(e.actualizado_en)}</span></p>
          <p class="tenue">Las fotos se guardan privadas en tu Drive (carpeta privada de fotos), sin enlaces públicos. El permiso de Google solo vive en el servidor, nunca en el teléfono.</p>`

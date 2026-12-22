@@ -9,31 +9,31 @@ globalThis.CRM = globalThis.CRM || {};
 
   // ---------- roles ----------
   const ADMIN = ['Administrador'], VENTAS = 'Ventas / especialista';
-  const base = (rol) => (String(rol).startsWith('Artesana') ? 'Artesana' : rol);
+  const base = (rol) => (String(rol).startsWith('Técnico/a') ? 'Técnico/a' : rol);
   const artesanaDe = (rol) => String(rol).split(' · ')[1] || '';
-  const roles = (D) => [...ADMIN, VENTAS, 'Recepción', 'Supervisora', ...D.ajustes.artesanas.map((a) => 'Artesana · ' + a)];
+  const roles = (D) => [...ADMIN, VENTAS, 'Recepción', 'Supervisor/a', ...D.ajustes.artesanas.map((a) => 'Técnico/a · ' + a)];
   const PERMISOS = {
-    dinero: [...ADMIN, VENTAS, 'Recepción'], cliente: [...ADMIN, VENTAS, 'Recepción', 'Supervisora'], conversar: [...ADMIN, VENTAS, 'Recepción'],
+    dinero: [...ADMIN, VENTAS, 'Recepción'], cliente: [...ADMIN, VENTAS, 'Recepción', 'Supervisor/a'], conversar: [...ADMIN, VENTAS, 'Recepción'],
     cotizar: [...ADMIN, VENTAS], recibir: [...ADMIN, 'Recepción'], cobrar: [...ADMIN, 'Recepción'], entregar: [...ADMIN, 'Recepción'],
-    garantia: [...ADMIN, 'Recepción'], decidir: ADMIN, asignar: [...ADMIN, 'Supervisora'],
+    garantia: [...ADMIN, 'Recepción'], decidir: ADMIN, asignar: [...ADMIN, 'Supervisor/a'],
     automatizar: ADMIN, ajustes: ADMIN, reportes: ADMIN, exportar: ADMIN,
   };
   const puede = (rol, accion) => !!PERMISOS[accion]?.includes(base(rol));
-  const RUTAS = { inicio: [...ADMIN, VENTAS, 'Recepción', 'Supervisora'], bandeja: PERMISOS.conversar, embudo: [...ADMIN, VENTAS, 'Recepción'], clientes: PERMISOS.cliente, cliente: PERMISOS.cliente, reportes: ADMIN, auto: ADMIN, meta: ADMIN, ajustes: ADMIN };
+  const RUTAS = { inicio: [...ADMIN, VENTAS, 'Recepción', 'Supervisor/a'], bandeja: PERMISOS.conversar, embudo: [...ADMIN, VENTAS, 'Recepción'], clientes: PERMISOS.cliente, cliente: PERMISOS.cliente, reportes: ADMIN, auto: ADMIN, meta: ADMIN, ajustes: ADMIN };
   // La artesana trabaja en el taller y no entra al CRM. Las demás rutas sin lista las abre cualquiera del equipo.
-  const puedeVer = (rol, ruta) => ruta === 'seguimiento' || (base(rol) !== 'Artesana' && (!RUTAS[ruta || 'inicio'] || RUTAS[ruta || 'inicio'].includes(base(rol))));
-  const misPiezas = (D, rol) => (base(rol) === 'Artesana' ? D.unidades.filter((u) => u.asignado_a === artesanaDe(rol)) : D.unidades);
+  const puedeVer = (rol, ruta) => ruta === 'seguimiento' || (base(rol) !== 'Técnico/a' && (!RUTAS[ruta || 'inicio'] || RUTAS[ruta || 'inicio'].includes(base(rol))));
+  const misPiezas = (D, rol) => (base(rol) === 'Técnico/a' ? D.unidades.filter((u) => u.asignado_a === artesanaDe(rol)) : D.unidades);
   // La artesana avanza solo las suyas y hasta «terminada»; la supervisora aprueba la calidad; entregar es de la oficina.
   function puedeAvanzar(D, rol, u) {
     const sig = M.siguienteEstatus(u), r = base(rol);
     if (!sig || estatusDe(u).tipo === 'por_ingresar') return false;
-    if (r === 'Artesana') return u.asignado_a === artesanaDe(rol) && ['proceso', 'bunker'].includes(sig.tipo);
-    if (r === 'Supervisora') return ['proceso', 'bunker', 'lista'].includes(sig.tipo);
+    if (r === 'Técnico/a') return u.asignado_a === artesanaDe(rol) && ['proceso', 'bunker'].includes(sig.tipo);
+    if (r === 'Supervisor/a') return ['proceso', 'bunker', 'lista'].includes(sig.tipo);
     return ADMIN.includes(r);
   }
 
   // ---------- tareas (la lista diaria) ----------
-  const TAREAS_DE = { 'Recepción': ['cita', 'entrega', 'proxima', 'atrasada'], Supervisora: ['proxima', 'atrasada'], Artesana: [], [VENTAS]: ['responder', 'cotizar', 'vencida', 'seguimiento', 'avisar', 'cita', 'entrega', 'proxima', 'atrasada'] };
+  const TAREAS_DE = { 'Recepción': ['cita', 'entrega', 'proxima', 'atrasada'], 'Supervisor/a': ['proxima', 'atrasada'], 'Técnico/a': [], [VENTAS]: ['responder', 'cotizar', 'vencida', 'seguimiento', 'avisar', 'cita', 'entrega', 'proxima', 'atrasada'] };
   function tareasDe(D, rol) {
     const tipos = TAREAS_DE[base(rol)];
     return D.tareas.filter((t) => !t.hecha && (!tipos || tipos.includes(t.tipo))).sort((a, b) => (b.prioridad === 'alta') - (a.prioridad === 'alta') || a.en - b.en);

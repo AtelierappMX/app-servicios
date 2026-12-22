@@ -86,7 +86,7 @@ function vistaConfig() {
   const logo = cfg('logo');
   const agencias = vivos('agencias').sort((a, b) => a.nombre.localeCompare(b.nombre));
   const estatus = estatusOrdenados();
-  const TIPOS_EST = { inicio: 'Ingreso', proceso: 'En proceso', bunker: 'Terminada por la artesana', lista: 'Lista para entregar', entregada: 'Entregada', garantia: 'Garantía' };
+  const TIPOS_EST = { inicio: 'Ingreso', proceso: 'En proceso', bunker: 'Terminada por el técnico/a', lista: 'Lista para entregar', entregada: 'Entregada', garantia: 'Garantía' };
   app.innerHTML = `<h1>Configuración</h1>
     <section class="panel separa"><h2>Datos del negocio</h2>
       <form id="f-taller" class="rejilla">
@@ -113,6 +113,7 @@ function vistaConfig() {
       <p class="tenue chica">Si un teléfono o computadora no usa la app durante este tiempo, la sesión se cierra sola y se borra la copia de los datos de ese aparato (por si se pierde o lo agarra alguien más). Al volver se pide contraseña y código.</p>
       <label>Cerrar la sesión tras<select id="s-cierre">${[[1, '1 hora'], [4, '4 horas'], [8, '8 horas (recomendado)'], [12, '12 horas'], [24, '1 día'], [72, '3 días']]
         .map(([h, t]) => `<option value="${h}"${String(cfg('cierre_horas') || HORAS_CIERRE_OMISION) === String(h) ? ' selected' : ''}>${t} sin usarla</option>`).join('')}</select></label></section>
+    <section class="panel" id="p-espacio"></section>
     <section class="panel" hidden><div class="entre"><h2>Agencias</h2><button class="boton chico" id="b-agencia">+ Agregar agencia</button></div>
       <div class="tabla-caja"><table><thead><tr><th>Agencia</th><th>RFC</th><th>Folio</th><th>Crédito</th><th></th></tr></thead><tbody id="t-agencias">
       ${agencias.map((a) => `<tr class="clic" data-ag="${a.id}"><td><strong>${esc(a.nombre)}</strong>${a.activa === false ? ' <span class="pastilla no">inactiva</span>' : ''}${pendiente(a)}</td>
@@ -128,6 +129,7 @@ function vistaConfig() {
         <button class="boton chico" data-bajar="${i}" ${i < estatus.length - 1 ? '' : 'disabled'} aria-label="Bajar ${esc(e.nombre)}">↓</button>
         <button class="boton chico" data-editar-est="${e.id}">Editar</button></li>`).join('')}</ul></section>`;
 
+  pintarEspacio();
   $('#f-taller').addEventListener('submit', async (ev) => {
     ev.preventDefault();
     const d = datosForm(ev.target);
@@ -184,6 +186,56 @@ function vistaConfig() {
   return vistaConfig;
 }
 
+// ---------- espacio de fotos: cuánto lleva el taller y borrar las de más de 2 meses ----------
+let espacioFotos = null; // { en, datos }: la pantalla se repinta sola al sincronizar; no se pregunta al servidor cada vez
+async function pintarEspacio(deNuevo = false) {
+  const pon = (html) => { const p = $('#p-espacio'); if (p) p.innerHTML = `<h2>Espacio de fotos</h2>${html}`; };
+  if (deNuevo || !espacioFotos || Date.now() - espacioFotos.en > 60_000) {
+    if (!espacioFotos) pon('<p class="tenue">Revisando…</p>');
+    try { espacioFotos = { en: Date.now(), datos: await funcion('admin-usuarios', { accion: 'espacio_revisar' }) }; } catch (e) {
+      return pon(`<p class="alerta">No se pudo revisar: ${esc(e.message)}</p>`);
+    }
+  }
+  const d = espacioFotos.datos;
+  pon(`${espacioHtml(d.usado, d.limite)}
+    <p class="tenue chica">Para hacer lugar puedes borrar las fotos más viejas y dejar solo las de los últimos 2 meses. Las piezas, los clientes y los pagos no se tocan.</p>
+    ${d.fotos ? `<p>Hay <b>${d.fotos === 1 ? '1 foto' : `${d.fotos} fotos`}</b> de antes del ${fFecha(d.desde)} (${gb(d.bytes)}).</p>
+      <button type="button" class="boton peligro separa" id="b-liberar">Liberar espacio</button>` : `<p>No hay fotos de antes del ${fFecha(d.desde)}: por ahora no hay nada que borrar.</p>`}`);
+  $('#b-liberar')?.addEventListener('click', () => confirmarLiberar(espacioFotos.datos));
+}
+function confirmarLiberar(d) {
+  const cuantas = d.fotos === 1 ? '1 foto' : `${d.fotos} fotos`;
+  const m = abrirModal(`<h2>Eliminar fotos viejas</h2>
+    <p>Se ${d.fotos === 1 ? 'eliminará' : 'eliminarán'} <b>${cuantas}</b> de piezas y del chat, tomadas antes del ${fFecha(d.desde)}. Solo se quedan las de los últimos 2 meses.</p>
+    <p class="alerta roja"><b>No se puede deshacer.</b> Las fotos se borran para siempre, también de los respaldos: no hay otra copia.</p>
+    ${d.sin_entregar ? `<p class="alerta">${d.sin_entregar === 1 ? 'Una es de una pieza que todavía no se entrega' : `${d.sin_entregar} son de piezas que todavía no se entregan`}. Si las necesitas para comprobar cómo llegó la pieza, guárdalas antes.</p>` : ''}
+    <form id="f-liberar" class="pila"><label>Para confirmar escribe la palabra <b>Eliminar</b><input name="palabra" autocomplete="off" autocapitalize="words" spellcheck="false" required></label>
+      <p class="tenue chica" id="liberar-avance" aria-live="polite"></p>
+      <div class="fila fin separa"><button type="button" class="boton" data-cancelar>Cancelar</button><button class="boton peligro" id="b-eliminar" disabled>Eliminar ${cuantas}</button></div></form>`);
+  const f = $('#f-liberar', m), si = $('#b-eliminar', m), bien = () => f.palabra.value.trim().toLowerCase() === 'eliminar';
+  let trabajando = false;
+  $('[data-cancelar]', m).onclick = cerrarModal;
+  f.palabra.addEventListener('input', () => { si.disabled = trabajando || !bien(); });
+  f.addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    if (trabajando || !bien()) return;
+    trabajando = true; si.disabled = true; f.palabra.disabled = true; $('[data-cancelar]', m).disabled = true;
+    let hechas = 0, bytes = 0, error = '';
+    try {
+      for (let quedan = 1; quedan > 0;) { // el servidor borra por tandas
+        $('#liberar-avance', m).textContent = `Eliminando… ${hechas} de ${d.fotos}`;
+        const r = await funcion('admin-usuarios', { accion: 'espacio_liberar', confirmar: 'Eliminar' });
+        hechas += r.fotos; bytes += r.bytes; quedan = r.fotos ? r.quedan : 0;
+      }
+    } catch (e) { error = e.message; }
+    cerrarModal();
+    const listo = `Se ${hechas === 1 ? 'eliminó 1 foto' : `eliminaron ${hechas} fotos`} y se liberaron ${gb(bytes)}.`;
+    if (error) aviso(hechas ? `${listo} Faltaron algunas: ${error}` : error, 'roja'); else aviso(listo, 'ok');
+    await pintarEspacio(true);
+    sincronizar(); // para que las fotos borradas desaparezcan también de este teléfono
+  });
+}
+
 function editarAgencia(a) {
   const v = (k, def = '') => esc(a?.[k] ?? def);
   const m = abrirModal(`<h2>${a ? 'Editar agencia' : 'Nueva agencia'}</h2><form id="f-ag" class="rejilla">
@@ -212,7 +264,7 @@ function editarAgencia(a) {
 }
 
 function editarEstatus(e) {
-  const tipos = [['inicio', 'Ingreso (primer estatus)'], ['proceso', 'En proceso'], ['bunker', 'Terminada: la artesana la acabó (lo más lejos que llega ella)'], ['lista', 'Lista para entregar (la oficina recogió la terminada)'], ['entregada', 'Entregada (sale del tablero)'], ['garantia', 'Garantía (pieza entregada que regresó; solo recepción o el administrador la ponen)']];
+  const tipos = [['inicio', 'Ingreso (primer estatus)'], ['proceso', 'En proceso'], ['bunker', 'Terminada: el técnico/a la acabó (hasta aquí puede avanzarla)'], ['lista', 'Lista para entregar (la oficina recogió la terminada)'], ['entregada', 'Entregada (sale del tablero)'], ['garantia', 'Garantía (pieza entregada que regresó; solo recepción o el administrador la ponen)']];
   const m = abrirModal(`<h2>${e ? 'Editar estatus' : 'Nuevo estatus'}</h2><form id="f-est" class="rejilla">
     <label class="ancho">Nombre<input name="nombre" value="${esc(e?.nombre || '')}" required></label>
     <label>Color<input type="color" name="color" value="${esc(e?.color || '#a99d8b')}"></label>

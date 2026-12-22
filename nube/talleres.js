@@ -46,6 +46,17 @@ async function refrescarTalleres(id) {
   if (t) pintarFichaTaller(t); else pintarListaTalleres();
 }
 
+// Aviso si al Drive (uno solo para todos) no le cabe lo que se les prometió a los talleres.
+function avisoDrive() {
+  const { drive, talleres, limite_fotos: tope } = datosTalleres;
+  if (!drive) return '<p class="alerta separa">No se pudo revisar el espacio de Google Drive. Si las fotos no suben, vuelve a autorizar Google en Administración.</p>';
+  if (!drive.limite) return `<p class="tenue chica separa">Google Drive de todos los talleres: ${gb(drive.usado)} usados, sin límite.</p>`;
+  const libre = Math.max(0, drive.limite - drive.usado), falta = talleres.filter((t) => t.activo).reduce((a, t) => a + Math.max(0, tope - t.fotos_bytes), 0);
+  const base = `Google Drive de todos los talleres: quedan <b>${gb(libre)}</b> libres de ${gb(drive.limite)}.`;
+  return falta <= libre ? `<p class="tenue chica separa">${base}</p>`
+    : `<p class="alerta ${libre < 2 * 1024 ** 3 ? 'roja' : ''} separa">${base} Si todos llenan sus ${gb(tope)}, harían falta ${gb(falta)}. Amplía el plan de Google antes de que se acabe.</p>`;
+}
+
 function pintarListaTalleres() {
   const { talleres, hoy } = datosTalleres;
   const filas = talleres.map((t) => ({ t, s: suscripcionDe(t, hoy) }));
@@ -61,9 +72,10 @@ function pintarListaTalleres() {
       <div class="tarjeta"><div class="cifra">${cuantos('pronto')}</div><div class="etiqueta">Vencen en 7 días o menos</div></div>
       <div class="tarjeta"><div class="cifra">${cuantos('vencida')}</div><div class="etiqueta">Vencidas</div></div>
     </div>
+    ${avisoDrive()}
     <div class="ta-lista separa">${filas.map(({ t, s }) => `
       <a class="panel ta-fila" href="#/talleres/${esc(t.id)}">
-        <div class="ta-nombre"><b>${esc(t.nombre)}</b><div class="tenue chica">${plural(t.usuarios.filter((u) => u.activo).length, 'usuario', 'usuarios')}</div></div>
+        <div class="ta-nombre"><b>${esc(t.nombre)}</b><div class="tenue chica">${plural(t.usuarios.filter((u) => u.activo).length, 'usuario', 'usuarios')} · fotos ${gb(t.fotos_bytes)}</div></div>
         <div>${pastillaTaller(t, s)}<div class="tenue chica">${esc(s.detalle)}</div></div>
         <div><b>${t.precio == null ? 'Sin precio' : fDinero(t.precio)}</b><div class="tenue chica">${t.precio == null ? 'Captúralo en su ficha' : 'al mes'}</div></div>
         <div><b>${ultimoAcceso(t) ? fechaHora(ultimoAcceso(t)) : 'Nadie ha entrado'}</b><div class="tenue chica">Último acceso</div></div>
@@ -106,18 +118,21 @@ function pintarFichaTaller(t) {
       ${t.principal ? '' : '<p class="tenue chica">WhatsApp y los cobros en línea necesitan además conectar las cuentas propias de este taller. Eso todavía no está disponible.</p>'}
     </section>
 
+    <section class="panel"><h2>Espacio de fotos</h2>${espacioHtml(t.fotos_bytes, datosTalleres.limite_fotos)}
+      <p class="tenue chica">Al llenarse, sus fotos nuevas esperan en el teléfono hasta que haya lugar. Todo lo demás sigue funcionando.</p></section>
+
     <section class="panel">
-      <div class="entre"><h2>Usuarios</h2><button class="boton" data-ta="invitar">Invitar administradora</button></div>
+      <div class="entre"><h2>Usuarios</h2><button class="boton" data-ta="invitar">Invitar administrador/a</button></div>
       ${t.usuarios.length ? `<div class="tabla-caja separa"><table>
         <thead><tr><th>Persona</th><th>Permiso</th><th>Último acceso</th><th>Estado</th><th></th></tr></thead>
         <tbody>${t.usuarios.map((u) => `<tr>
           <td><b>${esc(u.nombre || '')}</b> <span class="${u.nombre ? 'tenue' : ''}">${esc(cuentaDe(u))}</span></td>
-          <td>${esc(ROL_TXT[u.rol] || u.rol)}${u.es_dueno ? ' <span class="pastilla no">Dueña</span>' : ''}</td>
+          <td>${esc(ROL_TXT[u.rol] || u.rol)}${u.es_dueno ? ' <span class="pastilla no">Dueño/a</span>' : ''}</td>
           <td>${u.ultimo_acceso ? fechaHora(u.ultimo_acceso) : 'No ha entrado'}</td>
           <td>${!u.activo ? '<span class="pastilla venc">Desactivado</span>' : u.pendiente ? '<span class="pastilla pend">Invitación pendiente</span>' : '<span class="pastilla si">Activo</span>'}</td>
           <td class="derecha">${u.activo && u.pendiente && u.rol === 'admin' ? `<button class="boton chico" data-reenviar="${esc(u.id)}">Reenviar invitación</button>` : ''}</td></tr>`).join('')}</tbody></table></div>`
-    : '<p class="tenue">Todavía no hay nadie. Invita a la dueña para que entre y dé de alta a su equipo.</p>'}
-      <p class="tenue chica separa">Al resto del equipo lo da de alta la propia dueña, en Administración. El taller tiene ${plural(t.piezas, 'pieza registrada', 'piezas registradas')}, ${t.piezas_mes} en los últimos 30 días.</p>
+    : '<p class="tenue">Todavía no hay nadie. Invita al dueño/a para que entre y dé de alta a su equipo.</p>'}
+      <p class="tenue chica separa">Al resto del equipo lo da de alta el propio dueño/a, en Administración. El taller tiene ${plural(t.piezas, 'pieza registrada', 'piezas registradas')}, ${t.piezas_mes} en los últimos 30 días.</p>
     </section>
 
     ${t.principal ? '' : `<section class="panel"><h2>${t.activo ? 'Pausar el taller' : 'Reactivar el taller'}</h2>
@@ -210,7 +225,7 @@ function formaAnular(t, p) {
 function formaInvitar(t) {
   formaTaller(`Invitar a ${t.nombre}`, `<label>Correo <input name="correo" type="email" required inputmode="email" autocomplete="off"></label>
     <label>Nombre <input name="nombre" maxlength="60" autocomplete="off"></label>
-    <p class="tenue chica">Le llega un correo para crear su contraseña. Entra como administradora y dueña, solo de este taller.</p>`, 'Mandar invitación',
+    <p class="tenue chica">Le llega un correo para crear su contraseña. Entra como administrador/a y dueño/a, solo de este taller.</p>`, 'Mandar invitación',
   (f) => ({ accion: 'invitar', taller: t.id, correo: f.correo.value, nombre: f.nombre.value }), alGuardar(t, 'Invitación enviada.'));
 }
 function formaActivo(t) {
@@ -222,13 +237,13 @@ function nuevoTaller() {
     <label>Clave de su página <input name="clave" maxlength="40" required autocapitalize="none" autocomplete="off" spellcheck="false" placeholder="Ej. zapateria-lopez"></label>
     <label>Precio al mes <input name="precio" type="number" min="0" step="0.01" inputmode="decimal" placeholder="Puedes ponerlo después"></label>
     <label>Meses gratis para empezar <input name="gratis" type="number" min="0" max="36" step="1" value="0" inputmode="numeric"></label>
-    <label>Correo de la dueña <input name="correo" type="email" inputmode="email" autocomplete="off" placeholder="Puedes invitarla después"></label>
-    <label>Nombre de la dueña <input name="dueno" maxlength="60" autocomplete="off"></label>
-    <p class="tenue chica">Nace vacío, con los estatus de trabajo listos. Su catálogo, horario y equipo los captura la dueña.</p>`, 'Crear taller',
+    <label>Correo del dueño/a <input name="correo" type="email" inputmode="email" autocomplete="off" placeholder="Puedes invitarle después"></label>
+    <label>Nombre del dueño/a <input name="dueno" maxlength="60" autocomplete="off"></label>
+    <p class="tenue chica">Nace vacío, con los estatus de trabajo listos. Su catálogo, horario y equipo los captura el dueño/a.</p>`, 'Crear taller',
   (x) => ({ accion: 'crear', nombre: x.nombre.value, clave: x.clave.value, precio: x.precio.value, meses_gratis: Number(x.gratis.value) || 0, correo: x.correo.value, dueno: x.dueno.value }),
   (r, pide) => {
     if (r.invitacion) aviso(`El taller se creó, pero la invitación no salió: ${r.invitacion} Mándala desde su ficha.`, 'roja');
-    else aviso(pide.correo ? `Listo: se creó ${pide.nombre} y se invitó a ${pide.correo}.` : `Listo: se creó ${pide.nombre}. Falta invitar a la dueña.`, 'ok');
+    else aviso(pide.correo ? `Listo: se creó ${pide.nombre} y se invitó a ${pide.correo}.` : `Listo: se creó ${pide.nombre}. Falta invitar al dueño/a.`, 'ok');
     location.hash = `#/talleres/${r.id}`;
   });
   // La clave se propone a partir del nombre mientras no la escriban a mano.
