@@ -204,3 +204,37 @@ html { touch-action: manipulation; }
   body.tabs-escondida:has(#tabs:not([hidden])) .alerta.flotante, body.tabs-escondida:has(#tabs:not([hidden])) #aviso { bottom: calc(1.2rem + env(safe-area-inset-bottom)); }
 }
 @media (prefers-reduced-motion: reduce) { .tabs { transition: none; } }
+
+/* Tickets de impresora térmica (ticket.js): negro puro y letra gruesa, que es lo que imprime bien */
+.ticket { box-sizing: border-box; width: 80mm; padding: 3mm 4mm 5mm; background: #fff; color: #000; font: 500 11pt/1.25 Jost, Arial, sans-serif; overflow-wrap: anywhere; }
+.tk-58 .ticket { width: 58mm; padding: 3mm 5mm 5mm; font-size: 9.5pt; }
+.ticket h1 { margin: 0 0 1mm; color: #000; font: 700 1.4em/1.15 Jost, Arial, sans-serif; text-align: center; letter-spacing: 0; text-transform: none; }
+.ticket p { margin: 0; color: #000; }
+.ticket b { font-weight: 700; }
+.ticket hr { margin: 2mm 0; border: 0; border-top: 1px dashed #000; }
+.tk-centro { text-align: center; }
+.tk-chico { font-size: .82em; white-space: pre-line; }
+.tk-grande { font-size: 1.2em; }
+.tk-logo { display: block; max-width: 40mm; max-height: 20mm; margin: 0 auto 2mm; filter: grayscale(1) contrast(1.5); }
+.tk-folio { font: 700 2.3em/1.1 Jost, Arial, sans-serif; text-align: center; }
+.tk-pieza .tk-folio { font-size: 3.6em; }
+.tk-urgente { margin: 1mm 0 2mm !important; border: .7mm solid #000; padding: .5mm; font-size: 1.4em; font-weight: 700; text-align: center; }
+.tk-fila { display: flex; justify-content: space-between; gap: 3mm; padding: .4mm 0; }
+.tk-fila span { flex: 0 1 auto; overflow-wrap: normal; }
+.tk-fila b { min-width: min-content; max-width: 100%; overflow-wrap: break-word; text-align: right; }
+.tk-total { font-size: 1.25em; font-weight: 700; }
+.tk-bloque { padding: .4mm 0; }
+.tk-bloque p { font-weight: 700; white-space: pre-line; }
+.tk-qr { display: block; width: 38mm; height: 38mm; margin: 0 auto 1mm; }
+.tk-hueco { box-sizing: border-box; display: grid; place-items: center; padding: 4mm; border: 1px dashed #000; font-size: .82em; text-align: center; }
+.tk-vista { display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-start; gap: 1rem; max-height: 46vh; overflow: auto; padding: 1rem; background: #e6e1da; }
+.tk-vista .ticket { flex: none; box-shadow: 0 1px 6px rgba(0, 0, 0, .25); }
+.tk-sub { margin-left: 1.7rem; }
+#impresion { position: absolute; left: -200mm; top: 0; visibility: hidden; }
+@media print {
+  body.imprimiendo > *:not(#impresion) { display: none !important; }
+  html:has(body.imprimiendo), body.imprimiendo { min-height: 0 !important; height: auto !important; margin: 0 !important; padding: 0 !important; background: #fff !important; }
+  body.imprimiendo #impresion { position: static; visibility: visible; }
+  #impresion .ticket { break-inside: avoid; }
+  #impresion .ticket + .ticket { break-before: page; }
+}

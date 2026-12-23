@@ -449,9 +449,11 @@ function despuesDeRecibir(id, reducidas) {
     <p class="tenue">${vehiculo(u)} · ${esc(D.cobros.get(id)?.cliente || '')}</p>
     <div class="fila separa">
       <button class="boton primario grande" id="dr-nota">Nota de recepción (PDF)</button>
+      <button class="boton primario grande" id="dr-ticket">Imprimir tickets</button>
       <button class="boton verde grande" id="dr-wa">Avisar al cliente</button>
       <button class="boton" id="dr-listo">Listo</button></div>`);
   $('#dr-nota', m).onclick = () => notaRecepcion(id);
+  $('#dr-ticket', m).onclick = () => imprimirPieza(id);
   $('#dr-wa', m).onclick = () => compartirAvance(D.unidades.get(id) || u, [], [], { alta: true, archivos: reducidas });
   $('#dr-listo', m).onclick = cerrarModal;
 }
@@ -742,6 +744,8 @@ function vistaPieza(id) {
         ${puede('avance') && mia ? '<button class="boton primario" id="b-mover">Avance / nota</button>' : ''}
         ${puede('garantia') && est?.tipo === 'entregada' && !u.archivada ? '<button class="boton" id="b-garantia">Regresó por garantía</button>' : ''}
         ${puede('dinero') ? '<button class="boton" id="b-nota">Nota de recepción</button><button class="boton verde" id="b-compartir">Compartir avance</button>' : ''}
+        ${puede('cliente') && !porRecibir(u) ? '<button class="boton" id="b-ticket">Imprimir tickets</button>' : ''}
+        ${puede('cliente') ? '<button class="boton" id="b-enlace">Enlace para el cliente</button>' : ''}
         ${puede('corregir') ? '<button class="boton" id="b-editar">Editar</button>' : ''}
         ${admin ? `<button class="boton" id="b-archivar">${u.archivada ? 'Desarchivar' : 'Archivar'}</button>
           <button class="boton peligro" id="b-eliminar">Eliminar</button>` : ''}
@@ -796,6 +800,8 @@ function vistaPieza(id) {
   pintarAutorizaciones(id);
   $('#b-cortesia')?.addEventListener('click', () => marcarCortesia(u, repintar));
   $('#b-nota')?.addEventListener('click', () => notaRecepcion(id));
+  $('#b-ticket')?.addEventListener('click', () => imprimirPieza(id));
+  $('#b-enlace')?.addEventListener('click', () => enlaceCliente(u));
   // Al cliente se le mandan primero las de entrega y avance (salen marcadas); las de ingreso quedan al final.
   $('#b-compartir')?.addEventListener('click', () => compartirAvance(u, avances,
     ['entrega', 'avance', 'ingreso'].flatMap((e) => fotosDeEtapa(id, e).slice().reverse())));
@@ -867,6 +873,53 @@ function vistaPieza(id) {
     if (url) abrirModal(`<img src="${url}" alt="Foto" class="foto-grande">`);
   }));
   return repintar;
+}
+
+// ---------- Enlace temporal para que el cliente vea el estatus (página ../estatus/) ----------
+// Lo crea y lo apaga el servidor (enlace_cliente): funciona aunque el CRM esté apagado. Supervisión no ve ni crea enlaces con saldo.
+async function enlaceCliente(u) {
+  if (!navigator.onLine) return aviso('Para el enlace del cliente se necesita internet.', 'roja');
+  const pide = (accion, mas = {}) => rest('/rpc/enlace_cliente', { method: 'POST', body: JSON.stringify({ p_unidad: u.id, p_accion: accion, ...mas }) });
+  const cab = `<h2>Enlace para el cliente</h2><p><b class="mono">${esc(u.folio || 'Sin folio')}</b> · ${vehiculo(u) || 'Pieza'}</p>`;
+  const m = abrirModal(`${cab}<p class="tenue">Buscando si ya hay un enlace…</p>`);
+  let vivo = true; m.addEventListener('close', () => { vivo = false; }, { once: true });
+  const poner = (html) => { $('.modal-caja', m).innerHTML = `<button type="button" class="cerrar-x" aria-label="Cerrar">✕</button>${cab}${html}`; $('.cerrar-x', m).onclick = cerrarModal; };
+  // Cada botón avisa si falla y se vuelve a activar.
+  const hacer = (boton, f) => boton.addEventListener('click', async () => { boton.disabled = true; try { await f(); } catch (e) { aviso(e.message, 'roja'); } boton.disabled = false; });
+
+  const sinEnlace = () => {
+    poner(`<p>El cliente abre el enlace en su teléfono y ve en qué va su pieza, siempre al día y sin contraseña. No ve notas, fotos ni nombres del equipo.</p>
+      <div class="rejilla separa"><label>¿Cuánto tiempo sirve?<select id="en-dias"><option value="7">7 días</option><option value="15" selected>15 días</option><option value="30">30 días</option></select></label></div>
+      ${puede('dinero') ? '<label class="check separa"><input type="checkbox" id="en-saldo"> Mostrar también el saldo pendiente</label>' : ''}
+      <div class="fila fin separa"><button type="button" class="boton" id="en-no">Cancelar</button><button type="button" class="boton primario" id="en-crear">Crear enlace</button></div>`);
+    $('#en-no', m).onclick = cerrarModal;
+    hacer($('#en-crear', m), async () => { const l = await pide('crear', { p_dias: Number($('#en-dias', m).value), p_saldo: !!$('#en-saldo', m)?.checked }); if (vivo) conEnlace(l); });
+  };
+  const conEnlace = (l) => {
+    const url = new URL('../estatus/#' + l.codigo, location.href).href, cb = D.cobros.get(u.id), hasta = new Date(l.vence_en).toLocaleDateString('es-MX', { day: 'numeric', month: 'long' });
+    const nombre = String(cb?.cliente || '').trim().split(/\s+/)[0];
+    poner(`<p>Sirve hasta el <b>${esc(hasta)}</b>${l.con_saldo ? ' y muestra el saldo pendiente' : ''}. Si la pieza se entrega, deja de servir 7 días después.</p>
+      <label class="separa">Mensaje (puedes editarlo)<textarea id="en-texto" rows="6"></textarea></label>
+      <label class="separa">WhatsApp del cliente<input id="en-wa" type="tel" placeholder="Ej. 8112345678" value="${esc(cb?.telefono || '')}"></label>
+      <p class="tenue chica">Se abre WhatsApp con el mensaje escrito; tú solo tocas enviar. Sin número, WhatsApp deja elegir el contacto.</p>
+      <div class="fila fin separa"><button type="button" class="boton peligro" id="en-apagar">Apagar enlace</button><a class="boton" href="${esc(url)}" target="_blank" rel="noopener">Ver como cliente</a><button type="button" class="boton" id="en-copiar">Copiar enlace</button><button type="button" class="boton verde" id="en-abrir">Enviar por WhatsApp</button></div>
+      <div id="en-seguro" hidden><p class="separa"><b>¿Apagar el enlace?</b> El cliente ya no podrá abrirlo. Después puedes crear otro.</p><div class="fila fin"><button type="button" class="boton" id="en-dejar">No, dejarlo</button><button type="button" class="boton peligro" id="en-si">Sí, apagar</button></div></div>`);
+    const ta = $('#en-texto', m);
+    ta.value = `Hola${nombre ? ' ' + nombre : ''}, aquí puede ver cómo va su pieza${u.folio ? ` (folio ${u.folio})` : ''}:\n${url}\n\nEl enlace sirve hasta el ${hasta}.${cfg('nombre_taller') ? '\n' + cfg('nombre_taller') : ''}`;
+    $('#en-copiar', m).onclick = async () => {
+      try { await navigator.clipboard.writeText(url); aviso('Enlace copiado.', 'ok'); }
+      catch { ta.select(); aviso(document.execCommand('copy') ? 'Mensaje con el enlace copiado.' : 'No se pudo copiar. Selecciónalo en el mensaje.', 'ok'); }
+    };
+    $('#en-abrir', m).onclick = () => {
+      let num = $('#en-wa', m).value.replace(/\D/g, ''); if (num.length === 10) num = '52' + num;
+      window.open(`https://wa.me/${num}?text=${encodeURIComponent(ta.value)}`, '_blank', 'noopener');
+    };
+    $('#en-apagar', m).onclick = () => { $('#en-seguro', m).hidden = false; $('#en-si', m).focus(); };
+    $('#en-dejar', m).onclick = () => { $('#en-seguro', m).hidden = true; };
+    hacer($('#en-si', m), async () => { await pide('apagar'); aviso('Enlace apagado.', 'ok'); if (vivo) sinEnlace(); });
+  };
+  try { const l = await pide('ver'); if (vivo) { if (l) conEnlace(l); else sinEnlace(); } }
+  catch (e) { if (vivo) { cerrarModal(); aviso(e.message, 'roja'); } }
 }
 
 // ---------- Llegada de una pieza agendada en el CRM ----------
@@ -1578,16 +1631,21 @@ async function crearPdfNota(u) {
   return pdfDeCanvas(c, ANCHO, alto);
 }
 
-async function notaRecepcion(id) {
+// La pieza con su folio: si todavía no lo tiene y hay internet, se sube ya para que el servidor se lo dé.
+async function conFolio(id) {
   let u = D.unidades.get(id);
-  if (!u) return;
+  if (!u) return null;
   if (!u.folio && navigator.onLine) {
-    // Se sube ya para que el servidor le dé folio.
     aviso('Asignando folio…');
     for (let i = 0; i < 2 && !D.unidades.get(id)?.folio; i++) await sincronizar();
     u = D.unidades.get(id) || u;
     document.querySelectorAll('.alerta.flotante').forEach((x) => x.remove());
   }
+  return u;
+}
+async function notaRecepcion(id) {
+  const u = await conFolio(id);
+  if (!u) return;
   if (!u.folio) return aviso('Guardada en el teléfono. La nota sale cuando haya internet y el servidor le dé folio.', 'roja');
   const cliente = D.cobros.get(id)?.cliente || '';
   const nombre = `Nota ${u.folio} ${cliente}`.replace(/[\\/:*?"<>|]+/g, '').trim() + '.pdf';

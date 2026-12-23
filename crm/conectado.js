@@ -1,6 +1,6 @@
 // CRM conectado a la base del taller. Usa la sesión con la que ya entraste en la app: un solo acceso, un solo
 // cliente y un solo folio. Lo que cada quien puede ver o cambiar lo decide el servidor (RLS); aquí solo se ocultan
-// los botones que de todos modos rechazaría. Con «#seg=código» es la página de seguimiento del cliente (sin sesión).
+// los botones que de todos modos rechazaría. Con «#seg=código» manda a la página de estatus del cliente (../estatus/).
 'use strict';
 
 const { url: SB, llave: LLAVE, app: APP } = window.TALLER_NUBE || {};
@@ -119,7 +119,7 @@ const nombrePieza = (u) => [u.tipo, u.marca, u.modelo].filter(Boolean).join(' ')
 const abierta = (o) => !o.motivo_perdido && !CERRADAS.includes(o.etapa);
 const atrasada = (o) => abierta(o) && o.siguiente_fecha && o.siguiente_fecha < hoy();
 const dups = (c) => (tel10(c.telefono) ? D.clientes.filter((x) => x.id !== c.id && tel10(x.telefono) === tel10(c.telefono)) : []);
-const enlaceCliente = (codigo) => new URL(`conectado.html#seg=${codigo}`, location.href).href;
+const enlaceCliente = (codigo) => new URL(`../estatus/#${codigo}`, location.href).href;
 
 // ---------- pantallas ----------
 const filaCliente = (c, extra) => `<a class="opcion" href="#/cliente/${c.id}"><span><b>${esc(c.nombre)}</b><br><span class="tenue chica">${esc(extra ?? (c.telefono || 'Sin teléfono'))}</span></span><span class="chica">${cobraOVende() && saldoCliente(c.id) ? 'Debe ' + dinero(saldoCliente(c.id)) : ''}</span></a>`;
@@ -260,17 +260,6 @@ function embudo() {
   }).join('')}</div>`;
 }
 
-// ---------- seguimiento del cliente (sin sesión) ----------
-async function seguimiento(codigo) {
-  $('#menu').innerHTML = '';
-  $('#volver').hidden = true;
-  $('#negocio').textContent = 'Tu pieza';
-  const d = /^[0-9a-f]{64}$/.test(codigo) ? await pedir('/rest/v1/rpc/seguimiento_publico', { metodo: 'POST', cuerpo: { p_codigo: codigo } }) : null;
-  app.innerHTML = d ? `<section class="portada"><div class="portada-cab"><div><div class="portada-saludo">Folio ${esc(d.folio)}</div><h1>${esc(d.estatus || 'Recibida')}</h1></div></div><p>${esc(d.pieza)}</p></section>
-    <section class="panel separa"><dl class="datos"><div><dt>Entrega estimada</dt><dd>${fecha(d.entrega_estimada)}</dd></div><div><dt>Saldo pendiente</dt><dd>${dinero(d.saldo)}</dd></div></dl></section>`
-    : '<div class="panel vacio">Este enlace ya no está disponible. Pide uno nuevo en el negocio.</div>';
-}
-
 // ---------- rutas ----------
 // Barra lateral: el logo del negocio si lo subió; si no, el de Atelier.
 function logoBarra() {
@@ -310,7 +299,7 @@ function pintar() {
 }
 const sinSesion = () => { menuPintado = ''; htmlPintado = ''; $('#menu').innerHTML = ''; app.innerHTML = '<div class="panel vacio">Entra primero en la app del taller con tu usuario. <a href="../nube/index.html">Iniciar sesión</a></div>'; };
 async function refrescar() {
-  if (location.hash.startsWith('#seg=')) return seguimiento(location.hash.slice(5));
+  if (location.hash.startsWith('#seg=')) return location.replace('../estatus/#' + location.hash.slice(5)); // enlaces de antes de la v56
   if (rutaPublica()) return publica(rutaPublica()[1], rutaPublica()[2]);
   try { await cargar(); pintar(); } catch (e) { if (e.status === 401) sinSesion(); else avisar(e.message, true); }
 }

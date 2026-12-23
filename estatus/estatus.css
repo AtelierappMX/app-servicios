@@ -1,0 +1,36 @@
+/* Página del cliente: primero el teléfono. El color --marca lo pone el taller (Configuración → Color de la app). */
+@font-face { font-family: "Jost"; src: url("../jost.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+:root { --marca: #2b2622; --sobre-marca: #fff; --fondo: #f6f2ea; --panel: #fff; --texto: #151515; --suave: #6b6359; --borde: #e0d6c5; --letra: "Jost", system-ui, -apple-system, "Segoe UI", sans-serif; color-scheme: light; }
+* { box-sizing: border-box; }
+html, body { overflow-x: clip; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; min-height: 100vh; background: var(--fondo); color: var(--texto); font: 17px/1.5 var(--letra); }
+.ancho { width: 100%; max-width: 34rem; margin: 0 auto; padding: 0 20px; }
+header { background: var(--marca); color: var(--sobre-marca); padding: max(18px, env(safe-area-inset-top)) 0 18px; }
+header .ancho { display: flex; align-items: center; gap: 14px; min-height: 48px; }
+#logo { height: 48px; max-width: 150px; object-fit: contain; border-radius: 6px; }
+#negocio { margin: 0; font-size: 1.2rem; font-weight: 500; overflow-wrap: anywhere; min-width: 0; }
+main.ancho { padding-top: 30px; padding-bottom: 40px; }
+h1 { margin: 0; font-size: 2.1rem; line-height: 1.15; font-weight: 500; overflow-wrap: break-word; }
+.pieza { margin: 0 0 6px; color: var(--suave); overflow-wrap: anywhere; }
+.nota { margin: 10px 0 0; }
+.pasos { list-style: none; margin: 30px 0 0; padding: 0; }
+.pasos li { position: relative; padding: 0 0 24px 40px; color: var(--suave); }
+.pasos li::before { content: ""; position: absolute; left: 4px; top: 3px; width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--borde); background: var(--fondo); }
+.pasos li:not(:last-child)::after { content: ""; position: absolute; left: 13px; top: 25px; bottom: -1px; width: 2px; background: var(--borde); }
+.pasos li:last-child { padding-bottom: 0; }
+.pasos .hecho, .pasos .actual { color: var(--texto); }
+.pasos .hecho::before, .pasos .actual::before { background: var(--marca); border-color: var(--marca); }
+.pasos .hecho::after { background: var(--marca) !important; }
+.pasos .actual { font-weight: 600; }
+.pasos .actual::before { box-shadow: 0 0 0 4px var(--panel), 0 0 0 6px var(--marca); }
+.pasos .actual:not(:last-child)::after { top: 31px; }
+.pasos small { display: block; font-size: .92rem; font-weight: 400; color: var(--suave); }
+dl { margin: 32px 0 0; border-top: 1px solid var(--borde); }
+dl div { display: flex; justify-content: space-between; gap: 16px; padding: 13px 0; border-bottom: 1px solid var(--borde); }
+dt { color: var(--suave); }
+dd { margin: 0; text-align: right; font-weight: 500; }
+.boton { display: block; margin-top: 26px; padding: 14px 18px; border: 0; border-radius: 10px; background: var(--marca); color: var(--sobre-marca); font: 500 1.05rem var(--letra); text-align: center; text-decoration: none; width: 100%; cursor: pointer; }
+.boton:focus-visible { outline: 3px solid var(--texto); outline-offset: 3px; }
+.pie { margin: 26px 0 0; font-size: .92rem; color: var(--suave); }
+.aviso { padding: 30px 0; font-size: 1.1rem; }
