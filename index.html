@@ -1,3 +1,66 @@
-<!doctype html><meta charset="utf-8"><title>App</title>
-<script>location.replace('nube/index.html' + location.search + location.hash);</script>
-<a href="nube/index.html">Abrir la app</a>
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <!-- Portada de atelierapp.com.mx. Vive en el mismo dominio que la app: sin código en línea, sin terceros y sin hablar con ningún servidor. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'; frame-src 'none'; object-src 'none'">
+  <meta name="referrer" content="no-referrer">
+  <!-- Va primero: los correos de invitación y de contraseña que lleguen aquí siguen a la app sin perder su código. -->
+  <script src="portada/portada.js"></script>
+  <meta name="theme-color" content="#7A1E2B">
+  <title>Atelier, la app para talleres de restauración</title>
+  <meta name="description" content="Entra a tu taller, al CRM o a la página de un taller que usa Atelier. Recibe, asigna, cobra y entrega cada pieza desde el teléfono o la computadora.">
+  <link rel="canonical" href="https://atelierapp.com.mx/">
+  <meta property="og:title" content="Atelier">
+  <meta property="og:description" content="La app para talleres que reciben, arreglan y entregan piezas.">
+  <meta property="og:image" content="https://atelierapp.com.mx/icono-512.png">
+  <meta property="og:url" content="https://atelierapp.com.mx/">
+  <link rel="icon" href="favicon.ico" sizes="any">
+  <link rel="icon" href="icono.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icono-180.png">
+  <link rel="preload" href="jost.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="portada/portada.css">
+</head>
+<body>
+  <div class="frente">
+    <header class="ancho"><img class="logo" src="logo-atelier-crema.svg" alt="Atelier" width="3820" height="1930"></header>
+    <main class="ancho entrada">
+      <div class="dicho">
+        <h1>Cada pieza de tu taller, a la vista</h1>
+        <p>Recibe, asigna, cobra y entrega desde el teléfono o la computadora.</p>
+      </div>
+      <nav class="puertas" aria-label="Accesos">
+        <a class="puerta principal" href="nube/index.html"><b>Entrar a mi taller</b><span>Piezas, equipo, fotos y cobros</span></a>
+        <a class="puerta" href="crm/conectado.html"><b>Entrar al CRM</b><span>Clientes, mensajes y cotizaciones</span></a>
+        <a class="puerta" href="olga/"><b>Taller de Olga Haeberli</b><span>Restauración de bolsas y calzado, cotiza por chat</span></a>
+        <a class="puerta" href="https://wa.me/528139907309?text=Hola%2C%20quiero%20informes%20de%20Atelier%20para%20mi%20taller." target="_blank" rel="noopener noreferrer"><b>Pedir informes</b><span>Por WhatsApp, 81&nbsp;3990&nbsp;7309</span></a>
+      </nav>
+    </main>
+  </div>
+
+  <section class="ancho muestra">
+    <div class="texto">
+      <h2>El equipo sabe qué sigue</h2>
+      <p>Cada pieza tiene folio, responsable y fecha de entrega. El tablero sigue abriendo aunque se vaya el internet.</p>
+    </div>
+    <picture>
+      <source media="(max-width: 860px)" srcset="portada/taller-telefono.webp" width="750" height="1400">
+      <img src="portada/taller.webp" width="1800" height="1125" loading="lazy" alt="Tablero de un taller de ejemplo con sus piezas acomodadas por estatus">
+    </picture>
+  </section>
+
+  <section class="ancho muestra cliente">
+    <img src="portada/estatus.webp" width="750" height="1388" loading="lazy" alt="Página donde un cliente de ejemplo ve que su zapato está en proceso">
+    <div class="texto">
+      <h2>El cliente ve cómo va su pieza</h2>
+      <p>El taller le manda un enlace temporal. Se abre en el teléfono, sin contraseña y sin instalar nada.</p>
+      <p class="pista"><b>¿Dejaste una pieza en un taller?</b> Abre el enlace que te enviaron. Si ya venció, pide uno nuevo.</p>
+    </div>
+  </section>
+
+  <footer>
+    <div class="ancho"><span>Atelier</span><span>Las pantallas muestran datos de ejemplo.</span></div>
+  </footer>
+</body>
+</html>
