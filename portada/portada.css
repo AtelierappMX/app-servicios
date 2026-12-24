@@ -63,8 +63,9 @@ nav.top a.l:hover{color:var(--ink)}
 /* accesos */
 .accesos{padding-top:0;background:var(--bg)}
 .acc4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.acc4.dos{grid-template-columns:repeat(2,minmax(0,1fr))}
 @media(max-width:900px){.acc4{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:460px){.acc4{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:460px){.acc4,.acc4.dos{grid-template-columns:minmax(0,1fr)}}
 .ac{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:14px;align-items:center;text-decoration:none;background:var(--panel);border:1px solid var(--linea);border-radius:22px;padding:18px;min-height:88px}
 .ac:hover{border-color:var(--oro)}
 .ac .ic{width:44px;height:44px;border-radius:14px;background:rgba(200,164,106,.12);color:var(--oro);display:grid;place-items:center}

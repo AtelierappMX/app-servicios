@@ -59,7 +59,8 @@ globalThis.CRM = globalThis.CRM || {};
     if (asunto === 'horario') return d.ajustes.horario.definido ? { ruta: 'diagrama' } : { ruta: 'humano', motivo: 'Pregunta el horario: pendiente de confirmar' };
     if (asunto === 'envio') return d.ajustes.envios ? { ruta: 'diagrama' } : { ruta: 'humano', motivo: 'Pregunta por envíos: pendiente de confirmar' };
     // El precio, el saldo y el estado de la pieza salen del catálogo y del sistema, nunca de la IA.
-    if (/precio|cu[aá]nto (cuesta|cobran|sale|es|debo|me falta)|costo|cotiz|saldo|c[oó]mo va|estatus|estado de|folio|avance|ya (est[aá]|qued)|mi (bolsa|pieza)/i.test(t)) return { ruta: 'diagrama' };
+    const dinero = /precio|cu[aá]nto (cuesta|cobran|sale|es|debo|me falta)|costo|cotiz|saldo/i.test(t);
+    if (d.ajustes.sin_piezas ? dinero : /precio|cu[aá]nto (cuesta|cobran|sale|es|debo|me falta)|costo|cotiz|saldo|c[oó]mo va|estatus|estado de|folio|avance|ya (est[aá]|qued)|mi (bolsa|pieza)/i.test(t)) return { ruta: 'diagrama' };
     // Si nombra un servicio del catálogo, el diagrama ya sabe qué hacer.
     if (d.esperaDato === 'horario' || d.servicio) return { ruta: 'diagrama' };
     return { ruta: 'gemini' };

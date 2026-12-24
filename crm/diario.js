@@ -65,7 +65,7 @@ async function estadoWhatsApp() {
   if (!hueco) return;
   try {
     const e = await funcionAgente({ accion: 'estado' }), si = (x) => (x ? '<b>Guardado</b>' : '<span class="tenue">Falta</span>');
-    hueco.innerHTML = `<p>Dirección para Meta (webhook):<br><b style="word-break:break-all">${esc(e.webhook)}</b></p><p>Token de acceso y número: ${si(e.envio)}<br>Secreto de la app: ${si(e.firma)}<br>Token de verificación: ${si(e.verificacion)}</p>
+    hueco.innerHTML = `<p>Conexión por: <b>${esc(e.proveedor || 'Meta')}</b></p><p>Dirección para recibir mensajes (webhook):<br><b style="word-break:break-all">${esc(e.webhook)}</b></p><p>Token de acceso y número: ${si(e.envio)}<br>Secreto para comprobar los mensajes: ${si(e.firma)}${e.proveedor === 'YCloud' ? '' : `<br>Token de verificación: ${si(e.verificacion)}`}</p>
       <p class="chica">Estas llaves se guardan en Supabase (Secrets), nunca en esta pantalla.</p>`;
   } catch (x) { hueco.textContent = 'No se pudo revisar: ' + x.message; }
 }

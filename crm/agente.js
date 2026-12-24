@@ -32,6 +32,7 @@ globalThis.CRM = globalThis.CRM || {};
   function enviar(D, id, texto, { quien = 'ia', categoria = 'respuesta', importes = [], fechaDelSistema = false } = {}) {
     const c = cliente(D, id);
     texto = R.conEspecialista(texto, D.ajustes.especialista);
+    if (quien === 'ia' && D.ajustes.sin_piezas) texto = R.sinPieza(texto);
     if (quien === 'ia') {
       // Candado: el primer mensaje siempre deja claro que hay un asistente virtual, aunque alguien edite el saludo.
       if (!chat(D, id).some((m) => m.de === 'ia') && !/asistente (virtual|autom[aá]tico)|apoyo (digital|automatizado)/i.test(texto)) texto = `Con el apoyo de nuestro asistente virtual, le escribe el equipo de ${D.negocio}. ${texto}`;
@@ -185,7 +186,8 @@ globalThis.CRM = globalThis.CRM || {};
     }
     // «¿Y mi bolsa?» pregunta por su pieza; «¿cuánto cuesta cambiar las asas de mi bolsa?» pregunta un precio o un servicio.
     const porSuPieza = /mi (bolsa|pieza)\?/i.test(texto) && !/precio|costo|cotiz|cu[aá]nto (cuesta|cuestan|cobran|sale|vale|es)\b/i.test(texto) && !D.catalogo.some((x) => new RegExp(x.claves, 'i').test(texto));
-    if (porSuPieza || /c[oó]mo va|estatus|estado de|avance|en qu[eé] (va|est[aá])|ya (est[aá]|qued)|folio/i.test(texto)) {
+    const sinPiezas = D.ajustes.sin_piezas && !D.unidades.some((x) => x.cliente_id === id);
+    if (!sinPiezas && (porSuPieza || /c[oó]mo va|estatus|estado de|avance|en qu[eé] (va|est[aá])|ya (est[aá]|qued)|folio/i.test(texto))) {
       // Solo se habla de las piezas de esta clienta. Un folio que no es suyo no se confirma ni se niega: lo ve una persona.
       const propias = D.unidades.filter((x) => x.cliente_id === id), folios = texto.match(/\b\d{4,6}\b/g) || [];
       const activas = propias.filter((x) => estatusDe(x)?.tipo !== 'entregada');

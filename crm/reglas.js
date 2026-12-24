@@ -11,7 +11,7 @@ globalThis.CRM = globalThis.CRM || {};
   const ROJO = [
     [/queja|molest|reclam|enoj|furios|p[eé]sim|mal trabajo|mal hecho|fraude|estafa|demand|profeco/i, 'Cliente molesto o reclamo'],
     [/autentic|es original|son originales|falsa|pirata|clon\b/i, 'Duda de autenticidad'],
-    [/muy caro|car[ií]simo|me l[oa] dejas?|menos precio|mejor precio|otro lado.*barat|negoci/i, 'Negociación de precio'],
+    [/muy caro|car[ií]simo|me l[oa] dejas?|menos precio|mejor precio|otro lado.*barat|negocia(r|ci[oó]n|ble|mos)\b/i, 'Negociación de precio'],
     [/abogad|demand|denunci|chargeback|contracargo/i, 'Riesgo legal'],
   ];
   const AMARILLO = [
@@ -49,6 +49,12 @@ globalThis.CRM = globalThis.CRM || {};
     if (/\bsoy (una )?(persona|human[oa]|real)\b|no soy (un )?(bot|robot|m[aá]quina)/i.test(t)) motivos.push('Afirma ser una persona');
     return { ok: !motivos.length, motivos };
   }
+  // Un negocio que no recibe piezas (p. ej. quien vende un sistema): las frases fijas del motor dejan de mencionarlas.
+  const sinPieza = (t) => String(t)
+    .replace(/ tras la valoración de su pieza| al valorar su pieza/g, ' según lo que usted necesite')
+    .replace(/¿Qué le ocurrió a su [^?]*\?/g, '¿Qué le gustaría resolver?')
+    .replace(/ Si tiene una pieza con nosotros, solo le informaremos de su avance\./g, '')
+    .replace(/antes de la entrega de su pieza/g, 'al contratar').replace(/continuar con su pieza/g, 'continuar con su solicitud').replace(/\bsu pieza\b/g, 'su solicitud');
   // {especialista}: cómo se le llama al cliente a quien atiende (se cambia en Ajustes). Con mayúscula si abre la frase.
   const conEspecialista = (texto, nombre) => String(texto).replace(/(^|[.!?¡¿]\s*)?\{especialista\}/g, (_, inicio) => (inicio === undefined ? nombre : inicio + nombre.charAt(0).toUpperCase() + nombre.slice(1)));
   // Palabras de «También se dice» → la forma de buscarlas: al inicio de palabra, en singular o plural.
@@ -150,5 +156,5 @@ globalThis.CRM = globalThis.CRM || {};
     return { marca: marca?.[0] || '', modelo: modelo ? titulo(modelo.trim().toLowerCase()) : '', tipo: tipo?.[0] || '' };
   }
 
-  CRM.reglas = { pieza, nombreClaro, primerNombre, saludoHora, horarioTexto, sinAcentos, VENTANA, MAX_RECORDATORIOS, pesos, semaforo, esBaja, preguntaSiEsBot, revisarMensajeIA, conEspecialista, clavesDe, frasePrecio, politica, momentoRecordatorio, siguienteSeguimiento, calidad, anticipoDe };
+  CRM.reglas = { sinPieza, pieza, nombreClaro, primerNombre, saludoHora, horarioTexto, sinAcentos, VENTANA, MAX_RECORDATORIOS, pesos, semaforo, esBaja, preguntaSiEsBot, revisarMensajeIA, conEspecialista, clavesDe, frasePrecio, politica, momentoRecordatorio, siguienteSeguimiento, calidad, anticipoDe };
 })();

@@ -12,7 +12,7 @@ globalThis.CRM = globalThis.CRM || {};
     const definido = dias.length > 0 && hasta > desde, fabrica = CRM.datos.inicial(Date.now()).ajustes.plantillas;
     return {
       horario: definido ? { dias, desde, hasta, definido } : { dias: [0, 1, 2, 3, 4, 5, 6], desde: 0, hasta: 24, definido },
-      envios: config.crm_envios || '', especialista: config.crm_especialista || 'nuestra especialista en restauración',
+      sin_piezas: config.crm_sin_piezas === 'si', envios: config.crm_envios || '', especialista: config.crm_especialista || 'nuestra especialista en restauración',
       fuera_de_catalogo: lista(config.crm_fuera), marcas_alto_valor: lista(config.crm_alto_valor),
       anticipo: { tipo: config.crm_anticipo_tipo || '', valor: config.crm_anticipo_valor || '' },
       recordatorio_horas: Number(config.crm_recordatorio_horas) || 16, plantilla_dias: Number(config.crm_plantilla_dias) || 3,
