@@ -113,6 +113,7 @@ function vistaConfig() {
       <p class="tenue chica">Si un teléfono o computadora no usa la app durante este tiempo, la sesión se cierra sola y se borra la copia de los datos de ese aparato (por si se pierde o lo agarra alguien más). Al volver se pide contraseña y código.</p>
       <label>Cerrar la sesión tras<select id="s-cierre">${[[1, '1 hora'], [4, '4 horas'], [8, '8 horas (recomendado)'], [12, '12 horas'], [24, '1 día'], [72, '3 días']]
         .map(([h, t]) => `<option value="${h}"${String(cfg('cierre_horas') || HORAS_CIERRE_OMISION) === String(h) ? ' selected' : ''}>${t} sin usarla</option>`).join('')}</select></label></section>
+    ${bloqueCampos()}
     ${bloqueTickets()}
     <section class="panel" id="p-espacio"></section>
     <section class="panel" hidden><div class="entre"><h2>Agencias</h2><button class="boton chico" id="b-agencia">+ Agregar agencia</button></div>
@@ -130,6 +131,7 @@ function vistaConfig() {
         <button class="boton chico" data-bajar="${i}" ${i < estatus.length - 1 ? '' : 'disabled'} aria-label="Bajar ${esc(e.nombre)}">↓</button>
         <button class="boton chico" data-editar-est="${e.id}">Editar</button></li>`).join('')}</ul></section>`;
 
+  activarCampos();
   activarTickets();
   pintarEspacio();
   $('#f-taller').addEventListener('submit', async (ev) => {

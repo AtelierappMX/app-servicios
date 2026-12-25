@@ -197,7 +197,7 @@ function activarTickets() {
   $('#s-ticket').addEventListener('change', (e) => guardado('ticket_ancho', e.target.value));
   $$('[data-ticket]').forEach((c) => c.addEventListener('change', () => guardado(c.dataset.ticket, c.checked ? 'si' : 'no')));
   $('#b-ticket-prueba').addEventListener('click', () => {
-    const u = { id: 'prueba', folio: '0000', tipo: 'Bolsa', marca: 'Prueba', color: 'Negro', trabajo: 'Esto es una prueba de impresión', fecha_ingreso: hoyISO(), fecha_promesa: sumarDias(hoyISO(), 15), urgente: true };
+    const u = { id: 'prueba', folio: '0000', tipo: tituloPieza(), marca: 'Prueba', color: 'Negro', trabajo: 'Esto es una prueba de impresión', fecha_ingreso: hoyISO(), fecha_promesa: sumarDias(hoyISO(), 15), urgente: true };
     const cb = { cliente: 'Cliente de prueba', precio: 1000, anticipo: 400 };
     imprimirTickets(ticketCliente(u, cb, { url: new URL('../estatus/', location.href).href }) + ticketPieza(u, cb)).catch((e) => aviso('No se pudo imprimir: ' + e.message, 'roja'));
   });

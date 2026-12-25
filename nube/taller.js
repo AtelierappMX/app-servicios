@@ -352,7 +352,7 @@ function compartirAvance(u, avances, fotos, { alta = false, archivos = [] } = {}
   const puedeArchivos = !!navigator.canShare?.({ files: [new File([''], 'x.jpg', { type: 'image/jpeg' })] });
   const m = abrirModal(`<h2>${alta ? 'Avisar al cliente que se recibió' : 'Compartir avance'}</h2>
     <div class="fila">${alta ? '' : '<label class="check"><input type="checkbox" id="c-todos"> Incluir todos los avances</label>'}
-      <label class="check"><input type="checkbox" id="c-vin" ${alta ? '' : 'checked'}> Incluir no. de serie</label></div>
+      <label class="check"><input type="checkbox" id="c-vin" ${alta ? '' : 'checked'}> Incluir ${esc(nombreCampo('vin').toLowerCase())}</label></div>
     ${fotos.length ? `<div class="separa"><b>Fotos</b> <span class="tenue chica">(toca para quitar o agregar)</span>
       <div class="galeria-wa">${fotos.map((x, i) => `<label class="foto-wa"><input type="checkbox" data-fwa="${i}" ${alta || i < 6 ? 'checked' : ''}>${alta ? `<img src="${x.url}" alt="">` : `<img data-foto="${x.id}" alt="">`}</label>`).join('')}</div></div>` : ''}
     ${fotos.length && !puedeArchivos ? '<div class="alerta separa">Desde aquí solo se manda el texto. Para mandar también las fotos abre la app en el celular con la dirección https.</div>' : ''}

@@ -2,8 +2,8 @@
 // Solo guarda los archivos de la app; los datos viven en IndexedDB y nunca pasan por aquí.
 // Caché con nombre propio de esta carpeta: no choca con otra app publicada en el mismo sitio.
 const BASE = 'app:' + new URL(self.registration.scope).pathname + ':';
-const CACHE = BASE + 'v58';
-const ARCHIVOS = ['index.html', 'config.js', 'local.js', 'taller.js', 'ajustes.js', 'pdf.js', 'compras.js', 'excel.js', 'piezas.js', 'ticket.js', 'notificaciones.js', 'talleres.js', 'nube.js', 'nube.css', 'diseno.css', 'manifest.webmanifest',
+const CACHE = BASE + 'v59';
+const ARCHIVOS = ['index.html', 'config.js', 'local.js', 'taller.js', 'ajustes.js', 'pdf.js', 'compras.js', 'excel.js', 'piezas.js', 'campos.js', 'ticket.js', 'notificaciones.js', 'talleres.js', 'nube.js', 'nube.css', 'diseno.css', 'manifest.webmanifest',
   '../estilos.css', '../icono.svg', '../jost.woff2', '../icono-180.png', '../icono-192.png', '../icono-512.png', '../carga.js', '../atelier.css', '../logo-atelier.svg', '../logo-atelier-crema.svg', '../icono-32.png', '../favicon.ico'];
 const esDeLaApp = (url) => ARCHIVOS.some((a) => url.pathname.endsWith(a.replace('../', '/'))) || url.pathname.endsWith('/nube/');
 

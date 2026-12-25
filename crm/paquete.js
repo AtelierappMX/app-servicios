@@ -3,11 +3,12 @@
 // Nada de aquí manda mensajes reales: lo que sale a clientes queda en la cola de avisos o en el canal de prueba.
 'use strict';
 
-const TIPOS_DE_PIEZA = ['Bolsa', 'Calzado', 'Cartera', 'Cinturón', 'Maleta', 'Otra'];
+// Tipos y nombres que el taller escribió en la app (Configuración → «Lo que recibes»). El tipo siempre se puede escribir a mano.
+const formatoCrm = () => { try { return JSON.parse(D.config.pieza_formato || '{}') || {}; } catch { return {}; } };
 const equipoDe = (id) => D.equipo.find((p) => p.id === id);
 const opciones = (lista, actual) => lista.map(([v, t]) => `<option value="${esc(v)}" ${String(v) === String(actual ?? '') ? 'selected' : ''}>${esc(t)}</option>`).join('');
-const camposPieza = (o) => `<div class="fila"><label>Tipo<select name="tipo">${opciones([['', 'Sin saber'], ...TIPOS_DE_PIEZA.map((t) => [t, t])], o?.tipo)}</select></label>
-  <label>Marca<input name="marca" value="${esc(o?.marca || '')}" maxlength="40"></label><label>Modelo<input name="modelo" value="${esc(o?.modelo || '')}" maxlength="40"></label></div>`;
+const camposPieza = (o) => { const f = formatoCrm(), lista = `tipos-${o?.id || 'nuevo'}`; return `<div class="fila"><label>Tipo<input name="tipo" list="${lista}" value="${esc(o?.tipo || '')}" maxlength="40" autocomplete="off" placeholder="Qué es"></label><datalist id="${lista}">${(Array.isArray(f.tipos) ? f.tipos : []).map((t) => `<option value="${esc(t)}">`).join('')}</datalist>
+  <label>${esc(f.campos?.marca || 'Marca')}<input name="marca" value="${esc(o?.marca || '')}" maxlength="40"></label><label>${esc(f.campos?.modelo || 'Modelo')}<input name="modelo" value="${esc(o?.modelo || '')}" maxlength="40"></label></div>`; };
 const textoPieza = (o) => [o.tipo, o.marca, o.modelo].filter(Boolean).join(' ') || o.pieza || 'su pieza';
 const fechaLarga = (iso) => new Date(String(iso).slice(0, 10) + 'T12:00:00').toLocaleDateString('es-MX', { day: 'numeric', month: 'long' });
 const enlaceDe = (clase, codigo) => new URL(`conectado.html#${clase}=${codigo}`, location.href).href;

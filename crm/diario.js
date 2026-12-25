@@ -49,7 +49,7 @@ function confirmado(b, texto) {
 }
 function catalogoVista() {
   const admin = yo.rol === 'admin';
-  const cat = (s) => `<label>Categoría<select name="categoria">${CATEGORIAS.map(([k, n]) => `<option value="${k}" ${(s?.categoria || 'bolsas') === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label>`;
+  const cat = (s) => D.config.crm_sin_piezas === 'si' ? `<input type="hidden" name="categoria" value="${esc(s?.categoria || 'otra')}">` : `<label>Categoría<select name="categoria">${CATEGORIAS.map(([k, n]) => `<option value="${k}" ${(s?.categoria || 'otra') === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label>`;
   const fila = (s) => admin ? `<form data-f="servicio" data-id="${s.id}" class="panel separa"><label>Servicio<input name="nombre" value="${esc(s.nombre)}" required></label>${cat(s)}<label>Precio «desde»<input name="desde" inputmode="decimal" value="${Number(s.desde)}" required></label>
       <label>También se dice (con comas)<input name="sinonimos" value="${esc(s.sinonimos.join(', '))}"></label><label class="check"><input type="checkbox" name="activo" ${s.activo ? 'checked' : ''}> Activo</label><div class="fila"><button class="boton">Guardar</button><button type="button" class="boton peligro" data-borrar-servicio="${s.id}">Eliminar</button></div></form>`
     : `<div class="opcion"><span><b>${esc(s.nombre)}</b></span><span>desde ${dinero(s.desde)}</span></div>`;

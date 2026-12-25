@@ -3,7 +3,6 @@
 // La supervisora recibe en D.cobros solo nombre/teléfono/correo (vista clientes_pieza, sin dinero). Permisos: PERMISOS en taller.js.
 'use strict';
 
-const TIPOS_PIEZA = ['Bolsa', 'Zapato', 'Cartera', 'Cinturón', 'Maleta', 'Otro'];
 const FORMAS_COBRO = ['Efectivo', 'Tarjeta', 'Transferencia'];
 
 // ---------- equipo (nombres de las artesanas) ----------
@@ -306,21 +305,16 @@ function listaAgrupada(lista) {
 function vistaNuevaPieza() {
   const inicial = estatusOrdenados().find((e) => e.tipo === 'inicio' && e.activo !== false) || estatusOrdenados().find((e) => e.tipo !== 'por_recibir');
   const promesa = sumarDias(hoyISO(), Number(cfg('dias_entrega')) || 15);
-  app.innerHTML = `<a href="#/" class="tenue">← Tablero</a><h1 class="separa">Recibir pieza</h1>
+  app.innerHTML = `<a href="#/" class="tenue">← Tablero</a><h1 class="separa">Recibir ${esc(tituloPieza().toLowerCase())}</h1>
     <form id="f-nueva" novalidate>
       <section class="panel rejilla"><h2 class="ancho">Cliente</h2>
         <label>Nombre *<input name="cliente" autocomplete="off"></label>
         <label>Teléfono (WhatsApp)<input name="telefono" inputmode="tel" autocomplete="off"></label>
         <label>Correo<input name="correo" type="email" autocomplete="off"></label>
         <div id="previa" class="ancho"></div></section>
-      <section class="panel rejilla separa"><h2 class="ancho">Pieza</h2>
-        <label>Tipo<select name="tipo">${TIPOS_PIEZA.map((t) => `<option>${t}</option>`).join('')}</select></label>
-        <label>Marca<input name="marca" placeholder="Ej. Louis Vuitton"></label>
-        <label>Modelo<input name="modelo" placeholder="Ej. Speedy 30"></label>
-        <label>Color<input name="color"></label>
-        <label>Material<input name="material" placeholder="Piel, lona, gamuza…"></label>
-        <label>No. de serie / código<input name="vin" class="mayus" autocomplete="off"></label>
-        <label class="ancho">Trabajo a realizar *<textarea name="trabajo" placeholder="Ej. Limpieza profunda, tintura de asas y cambio de cierre"></textarea></label>
+      <section class="panel rejilla separa"><h2 class="ancho">${esc(tituloPieza())}</h2>
+        ${camposDePieza()}
+        <label class="ancho">Trabajo a realizar *<textarea name="trabajo" placeholder="Qué se le va a hacer"></textarea></label>
         <label class="ancho">Cómo llega (detalles, rayones, faltantes)<textarea name="notas"></textarea></label>
         <div class="ancho campo-fotos"><span class="etiqueta-campo">Fotos de ingreso (cómo llega)</span>
           <span class="tenue chica">La cámara se queda abierta: toma todas las que necesites y toca «Listo».</span>
@@ -339,9 +333,10 @@ function vistaNuevaPieza() {
         <label>Anticipo<input name="anticipo" inputmode="decimal" placeholder="0.00"></label>
         <label>Forma de pago del anticipo<select name="forma_pago"><option value=""></option>${FORMAS_COBRO.map((f) => `<option>${f}</option>`).join('')}</select></label>
         <p class="tenue ancho" id="saldo-previo"></p></section>
-      <div class="fila fin separa"><button class="boton primario grande">Guardar pieza</button></div>
+      <div class="fila fin separa"><button class="boton primario grande">Guardar ${esc(tituloPieza().toLowerCase())}</button></div>
     </form>`;
   const f = $('#f-nueva');
+  activarOtroTipo(f);
   const saldo = () => {
     const pr = numOnull(f.precio.value) || 0, an = numOnull(f.anticipo.value) || 0;
     $('#saldo-previo').textContent = pr ? `Saldo al entregar: ${fDinero(Math.max(0, pr - an))}` : '';
@@ -373,7 +368,7 @@ function vistaNuevaPieza() {
   });
   f.addEventListener('submit', async (ev) => {
     ev.preventDefault();
-    const d = datosForm(f);
+    const d = leerPieza(datosForm(f));
     const faltan = [['cliente', 'Nombre del cliente'], ['trabajo', 'Trabajo a realizar']].filter(([n]) => !d[n]);
     $$('.falta', f).forEach((x) => x.classList.remove('falta'));
     if (faltan.length) {
@@ -386,8 +381,8 @@ function vistaNuevaPieza() {
     if (precio != null && anticipo > precio) return aviso('El anticipo es mayor que el precio.', 'roja');
     if (f.dataset.guardando) return;
     const u = {
-      id: crypto.randomUUID(), folio: null, tipo: d.tipo, marca: d.marca || null, modelo: d.modelo || null, color: d.color || null,
-      material: d.material || null, vin: d.vin.toUpperCase() || null, trabajo: d.trabajo, notas: d.notas || null,
+      id: crypto.randomUUID(), folio: null, tipo: d.tipo || null, marca: d.marca || null, modelo: d.modelo || null, color: d.color || null,
+      material: d.material || null, vin: d.vin || null, trabajo: d.trabajo, notas: d.notas || null,
       fecha_ingreso: d.fecha_ingreso || hoyISO(), fecha_promesa: d.fecha_promesa || null, asignado_a: (puede('asignar') && d.asignado_a) || null,
       estatus_id: d.estatus_id || null, urgente: !!d.urgente, origen: 'app', archivada: false, borrado: false,
     };
@@ -422,7 +417,7 @@ function confirmarPieza(u, cb, nFotos) {
     const m = abrirModal(`<h2>Verifica que la información esté correcta</h2>
       <dl class="datos separa">
         ${fila('Cliente', esc([cb.cliente, cb.telefono, cb.correo].filter(Boolean).join(' · ')))}
-        ${fila('Pieza', vehiculo(u))}${fila('Material', esc(u.material))}${fila('No. de serie', u.vin && `<span class="mono">${esc(u.vin)}</span>`)}
+        ${fila(esc(tituloPieza()), vehiculo(u))}${fila(esc(nombreCampo('material')), esc(u.material))}${fila(esc(nombreCampo('vin')), u.vin && `<span class="mono">${esc(u.vin)}</span>`)}
         ${fila('Trabajo', esc(u.trabajo))}${fila('Cómo llega', esc(u.notas))}${fila('Fotos', nFotos ? String(nFotos) : '')}
         ${fila('Recibida', fFecha(u.fecha_ingreso))}${fila('Entrega', fFecha(u.fecha_promesa) + (u.urgente ? ' <span class="dias dias-amarillo">Urgente</span>' : ''))}
         ${puede('asignar') ? fila('Técnico/a', esc(nombrePersona(u.asignado_a)) || 'Sin asignar') : ''}${fila('Estatus', esc(D.estatus.get(u.estatus_id)?.nombre || ''))}
@@ -753,9 +748,9 @@ function vistaPieza(id) {
     </div>
     <div class="columnas separa">
       <div>
-        <section class="panel"><h2>Pieza</h2><dl class="datos">
-          ${dato('Tipo', esc(u.tipo))}${dato('Marca', esc(u.marca))}${dato('Modelo', esc(u.modelo))}${dato('Color', esc(u.color))}${dato('Material', esc(u.material))}
-          ${dato('No. de serie', u.vin && `<span class="mono">${esc(u.vin)}</span>`)}
+        <section class="panel"><h2>${esc(tituloPieza())}</h2><dl class="datos">
+          ${dato('Tipo', esc(u.tipo))}${['marca', 'modelo', 'color', 'material'].map((k) => dato(esc(nombreCampo(k)), esc(u[k]))).join('')}
+          ${dato(esc(nombreCampo('vin')), u.vin && `<span class="mono">${esc(u.vin)}</span>`)}
           ${dato('Trabajo', esc(u.trabajo))}${dato('Cómo llegó', esc(u.notas))}
           ${dato('Recibida', fFecha(u.fecha_ingreso))}${dato('Entrega prometida', fFecha(u.fecha_promesa))}${dato('Terminada', fFecha(u.fecha_terminacion))}${dato('Entregada', fFecha(u.fecha_entrega))}
           ${yo.rol === 'editor' ? '' : `<div><dt>Técnico/a</dt><dd>${puede('asignar') && !porRecibir(u) ? `<select id="s-artesana"${garantiaPendiente(u) ? ' disabled title="La garantía espera la decisión del administrador"' : ''}>${opcionesArtesanas(u.asignado_a)}</select>` : esc(nombrePersona(u.asignado_a)) || 'Sin asignar'}<div class="confirmacion">${estadoConfirmacion(u)}</div>${u.asignado_antes && u.asignado_antes !== u.asignado_a && !u.retiro_visto_en && nombrePersona(u.asignado_antes) ? `<div class="tenue chica">${esc(nombrePersona(u.asignado_antes))} todavía no ve que se le quitó.</div>` : ''}</dd></div>`}
@@ -959,22 +954,20 @@ async function confirmarLlegada(u, boton, alTerminar) {
 function editarPieza(u, alTerminar) {
   const campo = (n, t, extra = '') => `<label>${t}<input name="${n}" value="${esc(u[n] ?? '')}" ${extra}></label>`;
   const fecha = (n, t) => `<label>${t}<input type="date" name="${n}" value="${esc(u[n] || '')}"></label>`;
-  const tipos = TIPOS_PIEZA.includes(u.tipo) || !u.tipo ? TIPOS_PIEZA : [u.tipo, ...TIPOS_PIEZA];
   const admin = puede('editar'); // la supervisora no cambia folio ni fechas de recepción/entrega (el servidor tampoco la deja)
   const m = abrirModal(`<h2>Editar pieza</h2><p class="tenue chica">Cada corrección queda en el historial de la pieza.</p><form id="f-ed" class="rejilla">
     ${admin ? campo('folio', 'Folio', 'class="mono"') : ''}
-    <label>Tipo<select name="tipo">${tipos.map((t) => `<option ${t === u.tipo ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>
-    ${campo('marca', 'Marca')}${campo('modelo', 'Modelo')}${campo('color', 'Color')}${campo('material', 'Material')}${campo('vin', 'No. de serie', 'class="mayus"')}
+    ${camposDePieza(u)}
     ${admin ? fecha('fecha_ingreso', 'Recibida') : ''}${fecha('fecha_promesa', 'Entrega prometida')}${admin ? fecha('fecha_entrega', 'Entregada') : ''}
     <label class="check casilla-urgente"><input type="checkbox" name="urgente" ${u.urgente ? 'checked' : ''}> Urgente <span class="tenue chica">(si la marcas, el técnico/a tiene que volver a confirmar)</span></label>
     <label class="ancho">Trabajo<textarea name="trabajo">${esc(u.trabajo || '')}</textarea></label>
     <label class="ancho">Cómo llegó<textarea name="notas">${esc(u.notas || '')}</textarea></label>
     <div class="fila fin ancho"><button type="button" class="boton" data-cancelar>Cancelar</button><button class="boton primario">Guardar</button></div></form>`);
   $('[data-cancelar]', m).onclick = cerrarModal;
+  activarOtroTipo($('#f-ed', m));
   $('#f-ed', m).addEventListener('submit', async (ev) => {
     ev.preventDefault();
-    const d = datosForm(ev.target);
-    d.vin = d.vin.toUpperCase();
+    const d = leerPieza(datosForm(ev.target));
     const c = cambiosDe(u, d);
     if (!Object.keys(c).length) return cerrarModal();
     await guardar('unidades', { id: u.id, ...c });
@@ -1094,10 +1087,10 @@ function vistaTerminadas() {
 // Borradas y fijadas se guardan en este teléfono.
 const AVISOS_ROL = {
   supervisora: { tipo: 'bunker', de: ['editor'], confirma: false, marca: 'Calidad enterada', nota: 'El supervisor/a recibió el aviso para revisar la calidad',
-    intro: 'Bolsas y zapatos que los técnicos/as marcaron como terminados. Revisa la pieza y, si está bien, toca <b>Aprobar calidad</b> (aquí o en Piezas terminadas): pasa a «Lista para entregar» y a recepción le llega el aviso.',
+    intro: 'Piezas que los técnicos/as marcaron como terminadas. Revisa la pieza y, si está bien, toca <b>Aprobar calidad</b> (aquí o en Piezas terminadas): pasa a «Lista para entregar» y a recepción le llega el aviso.',
     verbo: 'terminó', vacio: 'Todavía no hay piezas terminadas por los técnicos/as.' },
   lector: { tipo: 'lista', de: ['supervisora', 'admin'], marca: 'Entrega enterada', nota: 'Recepción vio que ya está lista para entregar',
-    intro: 'Bolsas y zapatos que ya pasaron control de calidad (el supervisor/a los aprobó) y están listos para entregar. Toca <b>Estoy enterado/a</b> para confirmar que ya los viste.',
+    intro: 'Piezas que ya pasaron control de calidad (el supervisor/a las aprobó) y están listas para entregar. Toca <b>Estoy enterado/a</b> para confirmar que ya las viste.',
     verbo: 'aprobó la calidad de', vacio: 'Todavía no hay piezas aprobadas para entregar.' },
 };
 const confAvisos = () => AVISOS_ROL[yo?.rol];
@@ -1485,7 +1478,7 @@ const fecX = (v) => ({ v: v || null, s: 'fecha' });
 const filtroX = (n, filas) => `A1:${letraCol(n - 1)}${Math.max(1, filas)}`;
 function hojasDelTaller() {
   const piezas = vivos('unidades').sort((a, b) => String(b.fecha_ingreso || '').localeCompare(String(a.fecha_ingreso || '')));
-  const tP = ['Folio', 'Tipo', 'Marca', 'Modelo', 'Color', 'Material', 'No. de serie', 'Trabajo', 'Técnico/a', 'Cliente', 'Teléfono', 'Recibida', 'Entrega prometida',
+  const tP = ['Folio', 'Tipo', ...CAMPOS_PIEZA.map(([k]) => nombreCampo(k)), 'Trabajo', 'Técnico/a', 'Cliente', 'Teléfono', 'Recibida', 'Entrega prometida',
     'Estatus', 'Entregada', 'Archivada', 'Precio', 'Anticipo', 'Saldo', 'Liquidado'];
   const filasP = piezas.map((u) => {
     const c = D.cobros.get(u.id) || {};
@@ -1554,8 +1547,8 @@ function dibujarNota(g, n, img) {
   y = Math.max(par('Nombre', n.cliente, X + 2, y, w3), par('Teléfono', n.tel, X + 2 + w3 + 4, y, w3), par('Correo', n.correo, X + 2 + 2 * (w3 + 4), y, w3)) + 3;
 
   // Pieza
-  y = titulo('PIEZA', y);
-  y = Math.max(par('Pieza', n.pieza, X + 2, y, w3), par('Material', n.material, X + 2 + w3 + 4, y, w3), par('No. de serie / código', n.serie, X + 2 + 2 * (w3 + 4), y, w3)) + 2;
+  y = titulo(n.titulo.toUpperCase(), y);
+  y = Math.max(par(n.titulo, n.pieza, X + 2, y, w3), par(n.nMaterial, n.material, X + 2 + w3 + 4, y, w3), par(n.nSerie, n.serie, X + 2 + 2 * (w3 + 4), y, w3)) + 2;
   y = par('Trabajo a realizar', n.trabajo, X + 2, y, ANCHO - 4) + 2;
   y = par('Cómo se recibe', n.estado, X + 2, y, ANCHO - 4) + 3;
 
@@ -1615,6 +1608,7 @@ async function crearPdfNota(u) {
   const n = {
     negocio: cfg('nombre_taller') || '', direccion: cfg('direccion_taller'), telefono: cfg('telefono_taller'),
     folio: u.folio, fecha: fFecha(u.fecha_ingreso), cliente: cb.cliente, tel: cb.telefono, correo: cb.correo,
+    titulo: tituloPieza(), nMaterial: nombreCampo('material'), nSerie: nombreCampo('vin'),
     pieza: [u.tipo, u.marca, u.modelo, u.color].filter(Boolean).join(' '), material: u.material, serie: u.vin, trabajo: u.trabajo, estado: u.notas,
     entrega: fFecha(u.fecha_promesa), precio: precio ? fDinero(cb.precio) : '', anticipo: Number(cb.anticipo) > 0 ? fDinero(cb.anticipo) : '',
     saldo: precio ? fDinero(Math.max(0, Number(cb.precio) - Number(cb.anticipo || 0))) : '', condiciones: cfg('condiciones_recepcion'),
@@ -1674,7 +1668,7 @@ async function notaRecepcion(id) {
 // Excel del reporte "Entregadas y cobrado": el mes elegido (piezas y pagos) más el resumen de todos los meses.
 function hojasEntregadas(m) {
   const r = resumenMes(m);
-  const tE = ['Entregada', 'Folio', 'Tipo', 'Marca', 'Modelo', 'Trabajo', 'Cliente', 'Teléfono', 'Técnico/a', 'Precio', 'Anticipo', 'Saldo', 'Liquidado'];
+  const tE = ['Entregada', 'Folio', 'Tipo', nombreCampo('marca'), nombreCampo('modelo'), 'Trabajo', 'Cliente', 'Teléfono', 'Técnico/a', 'Precio', 'Anticipo', 'Saldo', 'Liquidado'];
   const filasE = r.ent.map(({ u, cb }) => [fecX(u.fecha_entrega), u.folio, u.tipo, u.marca, u.modelo, u.trabajo, cb.cliente, cb.telefono, nombrePersona(u.asignado_a),
     dinX(cb.precio), dinX(cb.anticipo), dinX(saldoDe(cb)), cb.liquidado ? 'Sí' : '']);
   const tP = ['Fecha', 'Folio', 'Cliente', 'Pieza', 'Concepto', 'Forma de pago', 'Monto'];
