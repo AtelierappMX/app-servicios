@@ -69,6 +69,19 @@ const leerTodo = (tienda) => tx([tienda], 'readonly', (t) => pedirIDB(t.objectSt
 const metaLeer = async (k) => (await tx(['meta'], 'readonly', (t) => pedirIDB(t.objectStore('meta').get(k))))?.v;
 const metaQuitar = (k) => tx(['meta'], 'readwrite', (t) => { t.objectStore('meta').delete(k); });
 const metaPoner = (k, v) => tx(['meta'], 'readwrite', (t) => { t.objectStore('meta').put({ k, v }); });
+// Ventas de la tienda cobradas en este aparato que el servidor todavía no confirma, en orden. Cada cambio lee y escribe en la misma
+// operación: así dos pestañas abiertas no se borran ventas entre ellas. «tienda_enviando» es la única que guardaba la v62.
+const ventasSinSubir = async () => { const vieja = await metaLeer('tienda_enviando'), v = (await metaLeer('tienda_cola')) || []; return vieja && !v.some((x) => x.id === vieja.id) ? [vieja, ...v] : v; };
+const cambiarVentas = (fn) => tx(['meta'], 'readwrite', (t) => {
+  const m = t.objectStore('meta');
+  m.get('tienda_enviando').onsuccess = (a) => {
+    m.get('tienda_cola').onsuccess = (b) => {
+      const vieja = a.target.result?.v, v = b.target.result?.v || [];
+      m.put({ k: 'tienda_cola', v: fn(vieja && !v.some((x) => x.id === vieja.id) ? [vieja, ...v] : v) });
+      m.delete('tienda_enviando');
+    };
+  };
+});
 const imagenLeer = (k) => tx(['imagenes'], 'readonly', (t) => pedirIDB(t.objectStore('imagenes').get(k)));
 const imagenPoner = (obj) => tx(['imagenes'], 'readwrite', (t) => { t.objectStore('imagenes').put(obj); });
 const imagenQuitar = (k) => tx(['imagenes'], 'readwrite', (t) => { t.objectStore('imagenes').delete(k); });
@@ -110,7 +123,7 @@ function aplicarEnMemoria(tabla, fila) {
 async function contarPendientes() {
   const cola = await tx(['cola'], 'readonly', (t) => pedirIDB(t.objectStore('cola').count()));
   const fotos = (await leerTodo('imagenes')).filter((i) => i.k.startsWith('pend:')).length;
-  return cola + fotos + ((await metaLeer('tienda_enviando')) ? 1 : 0); // y la venta de la tienda que no se sabe si llegó
+  return cola + fotos + (await ventasSinSubir()).length; // y las ventas de la tienda que el servidor no ha confirmado
 }
 const hayDatosLocales = async () => !!(await metaLeer('ultima_sync'));
 
@@ -134,12 +147,12 @@ function vaciarMemoria() {
 // La sesión se cerró sin que la persona lo pidiera y quedaban cambios o fotos por subir: se borra la copia de los datos,
 // pero lo pendiente se guarda hasta que esa misma persona vuelva a entrar (dueno = { id, nombre }).
 async function conservarPendientes(dueno) {
-  const venta = await metaLeer('tienda_enviando');
+  const ventas = await ventasSinSubir();
   await tx([...TABLAS, 'meta', 'imagenes'], 'readwrite', (t) => {
     for (const x of TABLAS) t.objectStore(x).clear();
     t.objectStore('meta').clear();
     t.objectStore('meta').put({ k: 'pendientes_de', v: dueno });
-    if (venta) t.objectStore('meta').put({ k: 'tienda_enviando', v: venta });
+    if (ventas.length) t.objectStore('meta').put({ k: 'tienda_cola', v: ventas });
     const im = t.objectStore('imagenes');
     im.getAllKeys().onsuccess = (e) => { for (const k of e.target.result) if (!String(k).startsWith('pend:')) im.delete(k); };
   });

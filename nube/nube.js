@@ -1173,7 +1173,7 @@ async function iniciar(enlace = leerEnlaceCorreo()) {
     if (!(await hayDatosLocales())) { app.innerHTML = `<p class="alerta roja">No se pudieron descargar los datos: ${esc(estadoSync.error || 'sin conexión')}.</p><button class="boton separa" data-recargar>Reintentar</button>`; return; }
   } else sincronizar();
   navegar();
-  if (vendeTienda()) retomarVenta();
+  if (vendeTienda()) subirVentas();
   renovarAvisos();
   if (!localStorage.getItem(CLAVE_ACTIVIDAD)) marcarActividad(); // empieza a contar (después cuenta cada toque)
 }

@@ -212,6 +212,11 @@ body.con-camara { overflow: hidden; }
 .ti-mal { border-color: var(--rojo); }
 .ti-mal li { flex-wrap: wrap; }
 .ti-cero { color: var(--rojo); }
+.ti-guardadas { margin: 1rem 0; border-color: var(--marca); }
+.ti-franja { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: .8rem 0; }
+.ti-franja .boton { flex: none; }
+.ti-avisar { display: flex; align-items: center; gap: .5rem; margin: .6rem 0; min-height: 44px; flex-wrap: nowrap; }
+.ti-avisar input { width: 20px; height: 20px; min-height: 0; flex: none; margin: 0; }
 .ti-formas { display: grid; grid-template-columns: 1fr auto; gap: .45rem 1rem; margin: 0 0 .75rem; }
 .ti-formas dt { color: var(--suave); }
 .ti-formas dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
