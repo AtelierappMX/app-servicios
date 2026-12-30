@@ -26,6 +26,8 @@ function formatoPieza() {
     campos: Object.fromEntries(CAMPOS_PIEZA.map(([k, n]) => [k, typeof campos[k] === 'string' ? campos[k].trim() : n])),
   };
 }
+// El ejemplo de un giro como se guarda en config.pieza_formato.
+const formatoDeGiro = (k) => (GIROS[k] ? { titulo: GIROS[k].titulo, tipos: GIROS[k].tipos, campos: Object.fromEntries(CAMPOS_PIEZA.map(([c, n]) => [c, GIROS[k].campos[c] ?? n])) } : null);
 const tituloPieza = () => formatoPieza().titulo;
 // Aunque el dato esté oculto, si una pieza vieja lo trae se muestra con su nombre de siempre.
 const nombreCampo = (k) => formatoPieza().campos[k] || CAMPOS_PIEZA.find(([c]) => c === k)[1];

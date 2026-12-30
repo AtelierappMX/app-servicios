@@ -116,6 +116,7 @@ function vistaConfig() {
       <p class="tenue chica">Si un teléfono o computadora no usa la app durante este tiempo, la sesión se cierra sola y se borra la copia de los datos de ese aparato (por si se pierde o lo agarra alguien más). Al volver se pide contraseña y código.</p>
       <label>Cerrar la sesión tras<select id="s-cierre">${[[1, '1 hora'], [4, '4 horas'], [8, '8 horas (recomendado)'], [12, '12 horas'], [24, '1 día'], [72, '3 días']]
         .map(([h, t]) => `<option value="${h}"${String(cfg('cierre_horas') || HORAS_CIERRE_OMISION) === String(h) ? ' selected' : ''}>${t} sin usarla</option>`).join('')}</select></label></section>
+    <section class="panel" id="p-funciones" hidden></section>
     ${bloqueCampos()}
     ${bloqueTickets()}
     <section class="panel" id="p-espacio"></section>
@@ -125,7 +126,7 @@ function vistaConfig() {
         <td class="mono">${esc(a.rfc || '')}</td><td class="mono">${a.prefijo_folio ? esc(a.prefijo_folio) + '1'.padStart(Math.max(1, a.digitos_folio || 0), '0') : '—'}</td>
         <td>${a.dias_credito ?? 30} días</td><td class="derecha"><span class="tenue">Editar ›</span></td></tr>`).join('')}
       </tbody></table></div></section>
-    <section class="panel"><div class="entre"><h2>Estatus de las piezas</h2><button class="boton chico" id="b-estatus">+ Agregar estatus</button></div>
+    <section class="panel" id="p-estatus"><div class="entre"><h2>Estatus de las piezas</h2><button class="boton chico" id="b-estatus">+ Agregar estatus</button></div>
       <p class="tenue chica">El orden es el de las columnas del tablero. "Entregada" la quita del tablero.</p>
       <ul class="lista-est">${estatus.map((e, i) => `<li>
         <span class="etiqueta-est" style="--c:${esc(e.color)}">${esc(e.nombre)}</span> <span class="tenue chica">${TIPOS_EST[e.tipo] || e.tipo}${e.activo === false ? ' · oculto' : ''}</span>
@@ -137,6 +138,8 @@ function vistaConfig() {
   activarCampos();
   activarTickets();
   pintarEspacio();
+  pintarFunciones();
+  if (sinPiezas()) for (const id of ['p-campos', 'p-tickets', 'p-estatus', 'p-espacio']) $('#' + id).hidden = true;
   $('#f-taller').addEventListener('submit', async (ev) => {
     ev.preventDefault();
     const d = datosForm(ev.target);

@@ -302,6 +302,12 @@ async function exigirAcceso() {
   throw new Error('Tu taller está en pausa o tu cuenta no tiene acceso en este momento. Lo que hiciste sigue guardado en este aparato y se sube cuando vuelvas a tener acceso.');
 }
 
+// La empresa puede apagar «Piezas»: el servidor deja de entregarlas, pero no se borraron ni se rechazó el trabajo de nadie.
+async function exigirPiezas() {
+  if ((await restSync('POST', '/rpc/modulo_activo', { p_modulo: 'piezas' })) !== false) return;
+  throw new Error('«Piezas» está apagado en tu empresa. Lo que hiciste sigue guardado en este aparato y se sube cuando lo vuelvan a prender.');
+}
+
 async function restSync(metodo, ruta, cuerpo, prefer, repetida = false) {
   if (!sesion) throw new Error('Sin conexión'); // la sesión se cerró a media sincronización
   let r, texto;
@@ -349,6 +355,7 @@ async function subirCambios() {
     } catch (e) {
       if (!e.rechazo) throw e; // sin conexión: se reintenta después, en el mismo orden
       await exigirAcceso(); // si pausaron el taller justo ahora, el cambio se queda en la lista en vez de descartarse
+      if (['unidades', 'historial', 'fotos', 'cobros'].includes(c.tabla)) await exigirPiezas();
       // El servidor lo rechazó (p. ej. sin permiso): se quita de la cola, se avisa y se vuelve a bajar la tabla para deshacerlo.
       estadoSync.rechazados.push({ tabla: c.tabla, motivo: e.message, cuando: new Date().toISOString() });
       if (c.tipo !== 'cambio') {
@@ -492,6 +499,7 @@ async function bajarCambios() {
     const fuera = [...D.unidades.keys()].filter((id) => !visibles.has(id) && !D.unidades.get(id)._pendiente);
     if (fuera.length) {
       await exigirAcceso(); // con el taller en pausa la lista llega vacía: no es que se las hayan quitado
+      await exigirPiezas(); // y con «Piezas» apagado, igual
       await quitarCopiaDeEliminadas(fuera, true);
       await tx(['unidades'], 'readwrite', (x) => { for (const id of fuera) x.objectStore('unidades').delete(id); });
       for (const id of fuera) D.unidades.delete(id);

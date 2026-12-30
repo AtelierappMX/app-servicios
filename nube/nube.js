@@ -396,12 +396,15 @@ function pantallaPausa() {
 }
 
 let yo = null;
+// Una empresa sin «Piezas» (una tienda, por ejemplo) no ve tablero, terminadas ni entregas.
+const sinPiezas = (p = yo) => !!p?.apagados?.includes('piezas');
+const RUTAS_PIEZAS = ['piezas', 'terminadas', 'notificaciones', 'cobros', 'entregadas'];
 function pintarBarra(perfil) {
   document.getElementById('quien').textContent = perfil ? `${perfil.nombre || cuentaDe(perfil)} · ${ROL_TXT[perfil.rol]}` : '';
   const menu = document.getElementById('menu');
   menu.hidden = !perfil;
   menu.innerHTML = perfil ? (perfil.rol === 'ventas' ? [['../crm/conectado.html', 'crm', 'CRM'], ['#/perfil', 'perfil', 'Mi perfil']] : [
-    ['#/', 'tablero', perfil.rol === 'editor' ? 'Mis trabajos' : 'Tablero'], ['#/piezas', 'piezas', 'Piezas'],
+    ['#/', 'tablero', sinPiezas(perfil) ? 'Inicio' : perfil.rol === 'editor' ? 'Mis trabajos' : 'Tablero'], ['#/piezas', 'piezas', 'Piezas'],
     ['#/terminadas', 'terminadas', perfil.rol === 'editor' ? 'Mis terminadas' : 'Terminadas'],
     ...(['supervisora', 'lector'].includes(perfil.rol) ? [['#/notificaciones', 'notificaciones', 'Notificaciones']] : []),
     ...(['admin', 'lector'].includes(perfil.rol) ? [['#/cobros', 'cobros', 'Por cobrar'], ['#/entregadas', 'entregadas', 'Entregadas'], ['#/compras', 'compras', 'Compras']] : []),
@@ -411,7 +414,7 @@ function pintarBarra(perfil) {
     ...(['admin', 'lector'].includes(perfil.rol) ? [['../crm/conectado.html', 'crm', 'CRM']] : []),
     ...(perfil.rol === 'admin' ? [['../crm/index.html', 'crm', 'Demostración']] : []),
     ['#/perfil', 'perfil', 'Mi perfil'],
-  ]).filter(([, r, t]) => !(r === 'crm' && t === 'CRM' && perfil.apagados?.includes('crm'))).map(([h, r, t]) => `<a href="${h}" data-ruta="${r}">${t}</a>`).join('') : '';
+  ]).filter(([, r, t]) => !(r === 'crm' && t === 'CRM' && perfil.apagados?.includes('crm')) && !(sinPiezas(perfil) && RUTAS_PIEZAS.includes(r))).map(([h, r, t]) => `<a href="${h}" data-ruta="${r}">${t}</a>`).join('') : '';
   pintarTabs(perfil, [...menu.querySelectorAll('a')].map((a) => [a.getAttribute('href'), a.dataset.ruta, a.textContent]));
   document.getElementById('sync').hidden = !perfil;
   const salir = document.getElementById('salir');
@@ -471,7 +474,7 @@ function pintarTabs(perfil, items) {
   const principales = items.filter(([, r]) => RUTAS_PRINCIPALES.includes(r));
   const resto = items.filter(([, r]) => !RUTAS_PRINCIPALES.includes(r));
   const tab = ([h, r]) => `<a href="${h}" data-ruta="${r}">${icono(r)}<span>${corto[r]}</span></a>`;
-  const centro = puede('recibir') ? `<a href="#/nueva" class="tab-nueva" data-ruta="nueva" aria-label="Recibir pieza">${icono('nueva')}</a>` : '';
+  const centro = puede('recibir') && !sinPiezas(perfil) ? `<a href="#/nueva" class="tab-nueva" data-ruta="nueva" aria-label="Recibir pieza">${icono('nueva')}</a>` : '';
   tabs.innerHTML = principales.slice(0, 2).map(tab).join('') + centro + principales.slice(2).map(tab).join('')
     + `<button type="button" data-ruta="mas" data-abrir-mas>${icono('mas')}<span>Más</span></button>`;
   hoja.innerHTML = `<div class="hoja-asa"></div>
@@ -934,7 +937,7 @@ function navegar() {
     return;
   }
   const rutas = [
-    [/^\/$/, () => vistaTablero(), 'tablero'],
+    [/^\/$/, () => (sinPiezas() ? vistaInicio() : vistaTablero()), 'tablero'],
     [/^\/pieza\/([\w-]+)$/, (m) => vistaPieza(m[1]), 'piezas'],
     [/^\/nueva$/, () => (puede('recibir') ? vistaNuevaPieza() : (location.hash = '#/')), 'tablero'],
     [/^\/piezas$/, () => vistaPiezas(), 'piezas'],
@@ -949,6 +952,7 @@ function navegar() {
     [/^\/notificaciones$/, () => (['supervisora', 'lector'].includes(yo.rol) ? vistaNotificaciones() : (location.hash = '#/')), 'notificaciones'],
   ];
   cerrarModal();
+  if (sinPiezas() && /^\/(pieza\/|nueva$|piezas$|terminadas$|bunker$|cobros$|entregadas$|notificaciones$)/.test(camino)) { location.hash = '#/'; return; }
   for (const [re, fn, menu] of rutas) {
     const m = camino.match(re);
     if (!m) continue;

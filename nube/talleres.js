@@ -3,6 +3,7 @@
 // Aquí no se guarda copia en el teléfono: cada vez se pide al servidor.
 'use strict';
 const MODULO_TXT = {
+  piezas: ['Piezas', 'Recibir, trabajar, cobrar y entregar lo que dejan los clientes'],
   crm: ['CRM', 'Clientes, cotizaciones, agenda y conversaciones'],
   web: ['Chat de su página', 'El asistente que contesta en su página web'],
   whatsapp: ['WhatsApp', 'Mandar y recibir por WhatsApp'],
@@ -11,6 +12,19 @@ const MODULO_TXT = {
 };
 const METODO_TXT = { transferencia: 'Transferencia', efectivo: 'Efectivo', tarjeta: 'Tarjeta', otro: 'Otro' };
 let datosTalleres = null;
+// Las que se pueden elegir y lo que incluyen las dice el servidor (datosTalleres.plantillas); aquí solo van los textos.
+const PLANTILLA_TXT = {
+  servicios: ['Servicios', 'Talleres que reciben algo, lo trabajan y lo entregan.', 'Agenda con horarios'],
+  comercio: ['Comercio', 'Tienditas y comercios: clientes y compras, sin recibir piezas.', 'Ventas e inventario con Marchante'],
+  automotriz: ['Automotriz', 'Vehículos, diagnósticos y refacciones.'],
+  distribucion: ['Distribución', 'Pedidos, almacenes y rutas.'],
+};
+const incluyeTxt = (k) => (datosTalleres.plantillas[k] || []).map((m) => MODULO_TXT[m][0]).join(' y ');
+const camposPlantilla = (elegida) => `<fieldset class="ta-plantillas"><legend>Plantilla</legend>${Object.entries(PLANTILLA_TXT).map(([k, [n, que, falta]]) => {
+    const hay = !!datosTalleres.plantillas[k];
+    return `<label class="${hay ? '' : 'ta-pronto'}"><input type="radio" name="plantilla" value="${k}" required ${hay ? '' : 'disabled'} ${k === elegida ? 'checked' : ''}><span><b>${n}</b>${hay ? '' : ' <span class="pastilla no">Próximamente</span>'}
+      <span class="tenue chica ta-que">${que}</span>${hay ? `<span class="chica ta-que">Incluye ${incluyeTxt(k)}.</span>${falta ? `<span class="tenue chica ta-que">Próximamente: ${falta}.</span>` : ''}` : ''}</span></label>`;
+  }).join('')}</fieldset>`;
 
 const diasEntre = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
 const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
@@ -75,7 +89,7 @@ function pintarListaTalleres() {
     ${avisoDrive()}
     <div class="ta-lista separa">${filas.map(({ t, s }) => `
       <a class="panel ta-fila" href="#/talleres/${esc(t.id)}">
-        <div class="ta-nombre"><b>${esc(t.nombre)}</b><div class="tenue chica">${plural(t.usuarios.filter((u) => u.activo).length, 'usuario', 'usuarios')} · fotos ${gb(t.fotos_bytes)}</div></div>
+        <div class="ta-nombre"><b>${esc(t.nombre)}</b><div class="tenue chica">${t.plantilla ? PLANTILLA_TXT[t.plantilla][0] : 'Sin plantilla'}, ${plural(t.usuarios.filter((u) => u.activo).length, 'usuario', 'usuarios')}, fotos ${gb(t.fotos_bytes)}</div></div>
         <div>${pastillaTaller(t, s)}<div class="tenue chica">${esc(s.detalle)}</div></div>
         <div><b>${t.precio == null ? 'Sin precio' : fDinero(t.precio)}</b><div class="tenue chica">${t.precio == null ? 'Captúralo en su ficha' : 'al mes'}</div></div>
         <div><b>${ultimoAcceso(t) ? fechaHora(ultimoAcceso(t)) : 'Nadie ha entrado'}</b><div class="tenue chica">Último acceso</div></div>
@@ -112,9 +126,10 @@ function pintarFichaTaller(t) {
     </section>
 
     <section class="panel">
-      <h2>Accesos</h2>
-      <p class="tenue chica">Lo que este taller puede usar. Recibir y entregar piezas siempre está incluido.</p>
-      <div class="ta-accesos">${modulos.map((m) => `<label class="check"><input type="checkbox" data-modulo="${esc(m)}" ${t.apagados.includes(m) ? '' : 'checked'}><span><b>${esc(MODULO_TXT[m]?.[0] || m)}</b><span class="tenue chica ta-que">${esc(MODULO_TXT[m]?.[1] || '')}</span></span></label>`).join('')}</div>
+      <div class="entre"><h2>Plantilla y funciones</h2><button class="boton" data-ta="plantilla">${t.plantilla ? 'Cambiar plantilla' : 'Elegir plantilla'}</button></div>
+      <p>${t.plantilla ? `<b>${PLANTILLA_TXT[t.plantilla][0]}</b>. ${PLANTILLA_TXT[t.plantilla][1]}` : 'Sin plantilla: es de antes de que existieran y funciona como siempre.'}</p>
+      <p class="tenue chica">Marca lo que incluye su plan. Su administrador/a puede apagar lo incluido, pero no prender lo demás.</p>
+      <div class="ta-accesos">${modulos.map((m) => `<label class="check"><input type="checkbox" data-modulo="${esc(m)}" ${t.apagados.includes(m) ? '' : 'checked'}><span><b>${esc(MODULO_TXT[m]?.[0] || m)}</b><span class="tenue chica ta-que">${esc(MODULO_TXT[m]?.[1] || '')}${t.pausados.includes(m) ? '. La empresa lo tiene apagado.' : ''}</span></span></label>`).join('')}</div>
       ${t.principal ? '' : '<p class="tenue chica">WhatsApp y los cobros en línea necesitan además conectar las cuentas propias de este taller. Eso todavía no está disponible.</p>'}
     </section>
 
@@ -141,7 +156,7 @@ function pintarFichaTaller(t) {
       <p class="tenue">${t.activo ? 'Su equipo deja de poder entrar, por ejemplo si no ha pagado. No se borra nada y lo puedes reactivar cuando quieras.' : 'Su equipo vuelve a entrar y encuentra todo como lo dejó.'}</p>
       <button class="boton separa ${t.activo ? 'peligro' : 'primario'}" data-ta="activo">${t.activo ? 'Pausar taller' : 'Reactivar taller'}</button></section>`}`;
 
-  const hacer = { pago: () => formaPeriodo(t, s, 'pago'), gratis: () => formaPeriodo(t, s, 'gratis'), precio: () => formaPrecio(t), invitar: () => formaInvitar(t), activo: () => formaActivo(t) };
+  const hacer = { pago: () => formaPeriodo(t, s, 'pago'), gratis: () => formaPeriodo(t, s, 'gratis'), precio: () => formaPrecio(t), plantilla: () => formaPlantilla(t), invitar: () => formaInvitar(t), activo: () => formaActivo(t) };
   app.querySelectorAll('[data-ta]').forEach((b) => { b.onclick = hacer[b.dataset.ta]; });
   app.querySelectorAll('[data-anular]').forEach((b) => { b.onclick = () => formaAnular(t, t.periodos.find((p) => p.id === b.dataset.anular)); });
   app.querySelectorAll('[data-reenviar]').forEach((b) => {
@@ -159,7 +174,8 @@ function pintarFichaTaller(t) {
       const m = c.dataset.modulo;
       try {
         await funcion('plataforma', { accion: 'modulo', taller: t.id, modulo: m, prendido: c.checked });
-        aviso(`${MODULO_TXT[m]?.[0] || m}: ${c.checked ? 'encendido' : 'apagado'} para ${t.nombre}.`, 'ok');
+        aviso(`${MODULO_TXT[m]?.[0] || m}: ${c.checked ? 'incluido' : 'quitado'} para ${t.nombre}.`, 'ok');
+        refrescarTalleres(t.id);
       } catch (e) { c.checked = !c.checked; aviso(e.message, 'roja'); }
       c.disabled = false;
     };
@@ -220,6 +236,21 @@ function formaPrecio(t) {
     <p class="tenue chica">Solo cambia lo que se propone en los próximos pagos. Lo ya registrado no se mueve.</p>`, 'Guardar precio',
   (f) => ({ accion: 'precio', taller: t.id, precio: f.precio.value }), alGuardar(t, 'Precio guardado.'));
 }
+function formaPlantilla(t) {
+  const f = formaTaller(`Plantilla de ${t.nombre}`, `${camposPlantilla(t.plantilla)}
+    <p class="alerta" id="ta-cambio" aria-live="polite" hidden></p><p class="tenue chica">No se borra nada: solo cambia lo que se muestra. Lo puedes regresar.</p>`, 'Guardar plantilla',
+  (x) => ({ accion: 'plantilla', taller: t.id, plantilla: x.plantilla.value }), alGuardar(t, 'Plantilla guardada. Su equipo la ve al volver a abrir la app.'));
+  const resumen = () => {
+    const van = datosTalleres.plantillas[f.plantilla.value], p = $('#ta-cambio', f);
+    p.hidden = !van;
+    if (!van) return;
+    const nom = (l) => l.map((m) => MODULO_TXT[m][0]).join(', ');
+    const quita = datosTalleres.modulos.filter((m) => !van.includes(m) && !t.apagados.includes(m)), pone = van.filter((m) => t.apagados.includes(m));
+    p.textContent = [pone.length && `Se agrega: ${nom(pone)}.`, quita.length && `Dejará de ver: ${nom(quita)}.`].filter(Boolean).join(' ') || 'No cambia ninguna función.';
+  };
+  f.addEventListener('change', resumen);
+  resumen();
+}
 function formaAnular(t, p) {
   formaTaller('Anular movimiento', `<p>${p.tipo === 'pago' ? `Pago de ${fDinero(p.monto)}` : 'Meses gratis'}, cubre del ${fFecha(p.desde)} al ${fFecha(p.hasta)}. El taller deja de tener ese tiempo. Queda en el historial como anulado.</p>`,
     'Anular', () => ({ accion: 'anular', taller: t.id, id: p.id }), alGuardar(t, 'Movimiento anulado.'), true);
@@ -236,22 +267,65 @@ function formaActivo(t) {
 }
 function nuevoTaller() {
   const f = formaTaller('Nuevo taller', `<label>Nombre del taller <input name="nombre" maxlength="80" required autocomplete="off"></label>
+    ${camposPlantilla('servicios')}
+    <label id="ta-recibe">Qué recibe <select name="giro"><option value="">Lo ajusta el dueño/a después</option>${Object.entries(GIROS).map(([k, g]) => `<option value="${k}">${esc(g.n)}</option>`).join('')}</select></label>
     <label>Clave de su página <input name="clave" maxlength="40" required autocapitalize="none" autocomplete="off" spellcheck="false" placeholder="Ej. zapateria-lopez"></label>
     <label>Precio al mes <input name="precio" type="number" min="0" step="0.01" inputmode="decimal" placeholder="Puedes ponerlo después"></label>
     <label>Meses gratis para empezar <input name="gratis" type="number" min="0" max="36" step="1" value="0" inputmode="numeric"></label>
     <label>Correo del dueño/a <input name="correo" type="email" inputmode="email" autocomplete="off" placeholder="Puedes invitarle después"></label>
     <label>Nombre del dueño/a <input name="dueno" maxlength="60" autocomplete="off"></label>
-    <p class="tenue chica">Nace vacío, con los estatus de trabajo listos. Su catálogo, horario y equipo los captura el dueño/a.</p>`, 'Crear taller',
-  (x) => ({ accion: 'crear', nombre: x.nombre.value, clave: x.clave.value, precio: x.precio.value, meses_gratis: Number(x.gratis.value) || 0, correo: x.correo.value, dueno: x.dueno.value }),
+    <p class="tenue chica">Nace vacío. Su catálogo, horario y equipo los captura el dueño/a.</p>`, 'Crear taller',
+  (x) => ({ accion: 'crear', plantilla: x.plantilla.value, formato: x.plantilla.value === 'servicios' ? formatoDeGiro(x.giro.value) : null, nombre: x.nombre.value, clave: x.clave.value, precio: x.precio.value, meses_gratis: Number(x.gratis.value) || 0, correo: x.correo.value, dueno: x.dueno.value }),
   (r, pide) => {
     if (r.invitacion) aviso(`El taller se creó, pero la invitación no salió: ${r.invitacion} Mándala desde su ficha.`, 'roja');
     else aviso(pide.correo ? `Listo: se creó ${pide.nombre} y se invitó a ${pide.correo}.` : `Listo: se creó ${pide.nombre}. Falta invitar al dueño/a.`, 'ok');
     location.hash = `#/talleres/${r.id}`;
   });
+  f.addEventListener('change', () => { $('#ta-recibe', f).hidden = f.plantilla.value !== 'servicios'; });
   // La clave se propone a partir del nombre mientras no la escriban a mano.
   let clavePropia = false;
   f.clave.addEventListener('input', () => { clavePropia = true; });
   f.nombre.addEventListener('input', () => {
     if (!clavePropia) f.clave.value = f.nombre.value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 40).replace(/^-+|-+$/g, '');
+  });
+}
+
+// ---------- lo que ve la empresa ----------
+// Inicio de una empresa sin «Piezas». El punto de venta llegará aquí cuando se conecte Marchante.
+function vistaInicio() {
+  const dinero = puede('dinero'), mes = hoyISO().slice(0, 7);
+  const compras = vivos('tickets').filter((t) => String(t.fecha || '').startsWith(mes));
+  const crm = ['admin', 'lector'].includes(yo.rol) && !yo.apagados?.includes('crm');
+  app.innerHTML = `<h1>Inicio</h1>
+    ${dinero ? `<div class="tarjetas separa"><div class="tarjeta"><div class="cifra dinero">${fDinero(compras.reduce((s, t) => s + (Number(t.total) || 0), 0))}</div><div class="etiqueta">Compras de este mes</div></div>
+      <div class="tarjeta"><div class="cifra">${compras.length}</div><div class="etiqueta">${compras.length === 1 ? 'Ticket de compra' : 'Tickets de compra'}</div></div></div>
+      <div class="fila separa"><a class="boton primario" href="#/compras">Ver compras</a>${crm ? '<a class="boton" href="../crm/conectado.html">Abrir clientes (CRM)</a>' : ''}</div>`
+    : '<p class="panel vacio separa">Por ahora no hay funciones para tu puesto. Pregunta al administrador/a.</p>'}`;
+  return vistaInicio;
+}
+// Configuración → «Funciones»: el administrador prende o apaga, solo entre lo incluido (lo comprueba el servidor).
+async function pintarFunciones() {
+  const filas = await rest('/taller_modulos?select=modulo,incluido,prendido').catch(() => null), p = $('#p-funciones');
+  if (!filas || !p) return; // sin internet no se muestra
+  const de = Object.fromEntries(filas.map((f) => [f.modulo, f])), hay = Object.keys(MODULO_TXT).filter((m) => de[m]?.incluido ?? true);
+  p.hidden = false;
+  p.innerHTML = `<h2>Funciones</h2><p class="tenue chica">Lo que incluye tu plan. Apagar una función la oculta a todo tu equipo; no borra nada y la puedes volver a prender.</p>
+    <div class="ta-accesos">${hay.map((m) => `<label class="check"><input type="checkbox" data-funcion="${m}" ${de[m]?.prendido ?? true ? 'checked' : ''}><span><b>${MODULO_TXT[m][0]}</b><span class="tenue chica ta-que">${MODULO_TXT[m][1]}</span></span></label>`).join('')}</div>`;
+  p.querySelectorAll('[data-funcion]').forEach((c) => {
+    c.onchange = async () => {
+      const m = c.dataset.funcion;
+      c.disabled = true;
+      try {
+        if (m === 'piezas' && !c.checked) { // primero sube lo pendiente de este aparato
+          await sincronizarTodo(true);
+          if (await contarPendientes()) throw new Error('Hay cambios sin subir en este aparato. Espera a que diga «Al día» y vuelve a intentar.');
+        }
+        await rest('/rpc/modulo_prender', { method: 'POST', body: JSON.stringify({ p_modulo: m, p_prendido: c.checked }) });
+        yo.apagados = (yo.apagados || []).filter((x) => x !== m).concat(c.checked ? [] : [m]);
+        localStorage.setItem(CLAVE_PERFIL, JSON.stringify(yo));
+        aviso(`${MODULO_TXT[m][0]}: ${c.checked ? 'prendido' : 'apagado'}. Tu equipo lo ve al volver a abrir la app.`, 'ok');
+        pintarBarra(yo); navegar();
+      } catch (e) { c.checked = !c.checked; c.disabled = false; aviso(e.message, 'roja'); }
+    };
   });
 }
