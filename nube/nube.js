@@ -67,15 +67,24 @@ function traducirAuth(codigo, msg) {
   return t[codigo] || msg || 'No se pudo completar. Revisa tu conexión.';
 }
 let renovandoToken = null;
-async function token() {
+async function token(forzar = false) {
   if (!sesion) return null;
-  if (sesion.expires_at - 60 > Date.now() / 1000) return sesion.access_token;
+  if (!forzar && sesion.expires_at - 60 > Date.now() / 1000) return sesion.access_token;
   // Una sola renovación a la vez: el token de renovación solo sirve una vez, y dos pedidos al mismo tiempo (la sincronización y
   // una acción del usuario) hacían que el segundo fallara y la app tratara de cerrar la sesión.
   renovandoToken ||= renovarToken().finally(() => { renovandoToken = null; });
   return renovandoToken;
 }
+// El CRM usa la misma sesión en otra pestaña y pudo renovarla: la llave de esta pestaña ya no serviría. true = se tomó la nueva.
+function tomarSesionGuardada() {
+  let s = null;
+  try { s = JSON.parse(localStorage.getItem(CLAVE_SESION)); } catch { /* ilegible */ }
+  if (!s?.refresh_token || s.refresh_token === sesion?.refresh_token || s.user?.id !== sesion?.user?.id) return false;
+  sesion = s;
+  return s.expires_at - 60 > Date.now() / 1000;
+}
 async function renovarToken() {
+  if (tomarSesionGuardada()) return sesion.access_token;
   let r;
   try {
     r = await conTiempo(`${SB}/auth/v1/token?grant_type=refresh_token`, {
@@ -86,7 +95,12 @@ async function renovarToken() {
   }
   const d = await r.json().catch(() => ({}));
   if (!r.ok) {
-    // Sesión revocada, usuario desactivado o vencida: se cierra y se borran los datos del teléfono.
+    // El servidor falla o está saturado (429, 500, 502…): no significa que la sesión terminó. Se intenta después.
+    if (![400, 401, 403].includes(r.status)) throw new Error('Sin conexión');
+    // Otra pestaña la renovó justo al mismo tiempo: se usa la suya.
+    await new Promise((s) => setTimeout(s, 600));
+    if (tomarSesionGuardada()) return sesion.access_token;
+    // Sesión revocada, usuario desactivado o vencida: se cierra y se borra la copia (lo que falte por subir se conserva).
     const e = new Error(traducirAuth(d.error_code || d.code, 'Tu sesión terminó. Vuelve a iniciar sesión.'));
     e.sesionTerminada = true;
     throw e;
@@ -94,14 +108,32 @@ async function renovarToken() {
   guardarSesion(d);
   return sesion.access_token;
 }
-async function sesionTerminada(mensaje) {
+// Cierra la sesión y borra la copia del teléfono. Si faltaba algo por subir se conserva para cuando esa persona vuelva a
+// entrar; solo se borra también cuando ella misma tocó «Cerrar sesión» y aceptó perderlo (borrarTodo).
+// seguirAvisando: solo el cierre por inactividad. Los avisos de trabajo nuevo siguen llegando a su dueño/a; en los demás casos
+// (sesión revocada, cuenta desactivada, otra persona) este aparato deja de recibirlos.
+async function sesionTerminada(mensaje, borrarTodo = false, seguirAvisando = false) {
+  try { ctlSync?.abort(); } catch { /* ya terminó */ }
+  if (!seguirAvisando) await Promise.race([quitarAvisos(), new Promise((s) => setTimeout(s, 4000))]);
+  const faltan = borrarTodo ? 0 : await contarPendientes().catch(() => 0);
+  let dueno = null;
+  if (faltan) {
+    const guardado = JSON.parse(localStorage.getItem(CLAVE_PERFIL) || 'null');
+    const p = yo || guardado || sesion?.user;
+    dueno = (await metaLeer('pendientes_de').catch(() => null)) || (p?.id ? { id: p.id, nombre: p.nombre || (p.correo ? cuentaDe(p) : '') } : null);
+  }
   // También se avisa al servidor (si hay internet) para que esa sesión ya no sirva en ningún lado.
   if (sesion?.access_token) fetch(`${SB}/auth/v1/logout`, { method: 'POST', headers: { apikey: LLAVE, Authorization: `Bearer ${sesion.access_token}` } }).catch(() => {});
   localStorage.removeItem(CLAVE_ACTIVIDAD);
   guardarSesion(null);
   localStorage.removeItem(CLAVE_PERFIL);
   yo = null;
-  await borrarLocal();
+  if (dueno) {
+    try {
+      await conservarPendientes(dueno);
+      mensaje = `${mensaje ? mensaje + ' ' : ''}${faltan === 1 ? 'Queda 1 cambio o foto' : `Quedan ${faltan} cambios o fotos`} sin subir en este aparato: se ${faltan === 1 ? 'sube' : 'suben'} cuando ${dueno.nombre || 'la misma persona'} vuelva a entrar.`;
+    } catch { await borrarLocal(); }
+  } else await borrarLocal();
   pantallaLogin(mensaje);
 }
 const MUY_LENTO = 'La conexión tardó demasiado. Revisa tu señal e intenta de nuevo.';
@@ -246,8 +278,33 @@ function leerEnlaceCorreo() {
   const p = new URLSearchParams(h);
   history.replaceState(null, '', location.pathname + location.search);
   if (p.get('error')) return { error: p.get('error_code') === 'otp_expired' ? 'El enlace del correo ya venció o ya se usó. Pide al administrador que te lo reenvíe.' : (p.get('error_description') || 'El enlace no es válido.') };
-  guardarSesion({ access_token: p.get('access_token'), refresh_token: p.get('refresh_token'), expires_in: p.get('expires_in'), expires_at: Number(p.get('expires_at')) || undefined });
-  return { tipo: p.get('type') };
+  // La app solo manda dos enlaces con acceso: invitación y contraseña nueva. Cualquier otro se ignora. Todavía no se guarda nada:
+  // antes bastaba abrir un enlace ajeno para cambiar la sesión de este aparato sin avisar.
+  if (!['invite', 'recovery'].includes(p.get('type')) || !p.get('refresh_token')) return null;
+  return { tipo: p.get('type'), nueva: { access_token: p.get('access_token'), refresh_token: p.get('refresh_token'), expires_in: p.get('expires_in'), expires_at: Number(p.get('expires_at')) || undefined } };
+}
+// Revisa con el servidor de quién es el enlace; si en este aparato ya hay otra persona, pregunta antes de cambiar.
+async function abrirEnlaceCorreo({ tipo, nueva }) {
+  let dueno;
+  try { dueno = await authHttp('GET', '/user', null, nueva.access_token); } catch (e) {
+    const texto = e.status ? 'El enlace del correo ya venció o no es válido. Pide al administrador que te lo reenvíe.' : 'Sin conexión: vuelve a abrir el enlace del correo cuando tengas internet.';
+    if (!sesion) return pantallaLogin(texto);
+    aviso(texto, 'roja');
+    return iniciar(null);
+  }
+  const cuenta = cuentaDe({ correo: dueno.email });
+  const seguir = () => { guardarSesion({ ...nueva, user: dueno }); return iniciar({ tipo, cuenta }); };
+  const anterior = JSON.parse(localStorage.getItem(CLAVE_PERFIL) || 'null');
+  const actual = sesion && (sesion.user?.id || anterior?.id);
+  if (!sesion || actual === dueno.id) return seguir();
+  pintarBarra(null);
+  app.innerHTML = `<section class="panel acceso"><h1>¿Cambiar de cuenta?</h1>
+    <p>El enlace que abriste es de <b>${esc(cuenta)}</b>, pero en este aparato está abierta la cuenta de <b>${esc(anterior?.nombre || cuentaDe(anterior || sesion.user || {}) || 'otra persona')}</b>.</p>
+    <p class="tenue">Si no esperabas este enlace, quédate en tu cuenta.</p>
+    <button class="boton primario separa" id="en-quedar">Quedarme en mi cuenta</button>
+    <button class="boton chico enlace separa" id="en-cambiar">Cambiar a ${esc(cuenta)}</button></section>`;
+  app.querySelector('#en-quedar').onclick = () => iniciar(null);
+  app.querySelector('#en-cambiar').onclick = async (ev) => { ev.target.disabled = true; await Promise.race([quitarAvisos(), new Promise((s) => setTimeout(s, 4000))]); seguir(); };
 }
 
 // ---------- pantallas ----------
@@ -259,7 +316,7 @@ const correoDeAcceso = (t) => (t.includes('@') ? t : `${t.toLowerCase()}@${DOMIN
 
 // En la entrada todavía no hay datos: se usa el logo que este aparato guardó la última vez, o el de Atelier.
 function logoDeEntrada() {
-  try { const l = localStorage.getItem('logo-negocio'); if (l) return { src: l, propio: true }; } catch { /* sin localStorage */ }
+  try { const l = logoSeguro(localStorage.getItem('logo-negocio')); if (l) return { src: l, propio: true }; } catch { /* sin localStorage */ }
   return { src: '../logo-atelier.svg', propio: false };
 }
 function pantallaLogin(mensaje = '') {
@@ -305,11 +362,12 @@ function pantallaLogin(mensaje = '') {
   });
 }
 
-function pantallaNuevaClave(tipo) {
+function pantallaNuevaClave(tipo, cuenta = '') {
   pintarBarra(null);
   app.innerHTML = `
     <section class="panel acceso">
       <h1>${tipo === 'invite' ? 'Bienvenido: crea tu contraseña' : 'Crea tu contraseña nueva'}</h1>
+      ${cuenta ? `<p>Cuenta: <b>${esc(cuenta)}</b></p>` : ''}
       <p class="tenue">Mínimo 8 caracteres. Guárdala en un lugar seguro; nadie más la conoce.</p>
       <form id="f-clave" class="pila">
         <label>Contraseña nueva <input name="c1" type="password" autocomplete="new-password" minlength="8" required></label>
@@ -362,7 +420,22 @@ function pintarBarra(perfil) {
     if (estadoSync.pendientes && !confirm(`Hay ${estadoSync.pendientes} cambio(s) sin subir. Si cierras sesión se pierden. ¿Cerrar de todos modos?`)) return;
     await quitarAvisos(); // este teléfono deja de recibir los avisos de esta persona
     try { await authHttp('POST', '/logout', null, sesion?.access_token); } catch { /* sin red: igual se borra aquí */ }
-    await sesionTerminada();
+    await sesionTerminada('', true);
+  };
+}
+// Entró una persona distinta a la que dejó cambios sin subir en este aparato.
+function pantallaPendientesAjenos(dueno, n) {
+  pintarBarra(null);
+  const quien = dueno.nombre || 'otra persona';
+  app.innerHTML = `<section class="panel acceso"><h1>Hay trabajo sin subir</h1>
+    <p>En este aparato ${n === 1 ? 'queda <b>1 cambio o foto</b>' : `quedan <b>${n} cambios o fotos</b>`} de <b>${esc(quien)}</b> sin subir. Para no perderlo, primero debe entrar esa persona con internet.</p>
+    <button class="boton primario separa" data-salir>Entrar con esa cuenta</button>
+    <button class="boton chico enlace separa" id="b-borrar-ajenos">Borrarlo y entrar con la mía</button></section>`;
+  app.querySelector('#b-borrar-ajenos').onclick = async () => {
+    if (!confirm(`Se borra para siempre lo que ${quien} no alcanzó a subir. ¿Continuar?`)) return;
+    await borrarLocal();
+    localStorage.removeItem(CLAVE_PERFIL);
+    iniciar();
   };
 }
 
@@ -430,10 +503,15 @@ function pintarSync(e = estadoSync) {
     : e.sincronizando ? 'Sincronizando…'
     : e.error ? 'Error al sincronizar'
     : e.sinEspacio ? 'Fotos: espacio lleno'
+    : e.fotosMal ? `${e.fotosMal} foto${e.fotosMal === 1 ? '' : 's'} sin subir`
     : e.pendientes ? `${e.pendientes} por subir` : 'Al día';
   b.textContent = txt;
-  b.className = 'sync ' + (!e.enLinea ? 'fuera' : e.error || e.sinEspacio ? 'error' : e.pendientes || e.sincronizando ? 'pend' : 'ok');
+  b.className = 'sync ' + (!e.enLinea ? 'fuera' : e.error || e.sinEspacio || e.fotosMal ? 'error' : e.pendientes || e.sincronizando ? 'pend' : 'ok');
   b.title = (e.error || e.sinEspacio ? (e.error || e.sinEspacio) + ' · ' : '') + (e.ultima ? 'Última sincronización: ' + fechaHora(e.ultima) : 'Sin sincronizar');
+  if (e.avisoFoto) {
+    aviso(`No se pudo subir una foto: ${e.avisoFoto.replace(/\.$/, '')}. Sigue guardada en este aparato; toca el indicador de arriba para verla.`, 'roja');
+    e.avisoFoto = '';
+  }
   if (e.rechazados.length) {
     const r = e.rechazados.splice(0);
     const motivo = /row-level security|permission denied|42501/i.test(r[0].motivo) ? 'tu usuario no tiene permiso para ese cambio' : r[0].motivo;
@@ -441,6 +519,21 @@ function pintarSync(e = estadoSync) {
   }
 }
 alCambiarSync.add(pintarSync);
+// Fotos que el servidor no aceptó: la persona las ve y decide (nunca se borran solas).
+async function verFotosSinSubir() {
+  const fotos = await fotosConProblema();
+  if (!fotos.length) return sincronizar();
+  const urls = fotos.map((f) => URL.createObjectURL(f.blob));
+  const m = abrirModal(`<h2>Fotos sin subir (${fotos.length})</h2><p>El servidor no las aceptó, pero siguen guardadas en este aparato. Se vuelven a intentar solas.</p>
+    <div class="fila separa">${fotos.map((f, i) => { const u = D.unidades.get(f.unidad_id); return `<div><img src="${urls[i]}" alt="Foto sin subir" width="110" height="110"><div class="tenue chica">${esc(f.ticket_id ? 'Ticket de compra' : u?.folio ? 'Folio ' + u.folio : 'Pieza no disponible')}<br>${esc(f.motivo || '')}</div></div>`; }).join('')}</div>
+    <div class="fila fin separa"><button type="button" class="boton peligro" id="fs-borrar">Descartar</button><button type="button" class="boton primario" id="fs-ya">Intentar ahora</button></div>`);
+  m.addEventListener('close', () => urls.forEach((u) => URL.revokeObjectURL(u)), { once: true });
+  m.querySelector('#fs-ya').onclick = () => { cerrarModal(); reintentarFotos(); };
+  m.querySelector('#fs-borrar').onclick = async () => {
+    if (!confirm(`Se ${fotos.length === 1 ? 'borra esta foto' : `borran estas ${fotos.length} fotos`} de este aparato para siempre. ¿Continuar?`)) return;
+    await descartarFotos(fotos.map((f) => f.k)); cerrarModal(); aviso('Fotos descartadas.', 'ok');
+  };
+}
 
 async function pantallaAdmin() {
   const params = new URLSearchParams(location.hash.split('?')[1] || '');
@@ -691,9 +784,9 @@ function eliminarUsuario(u, lista) {
     const pasar = $('#eu-pasar', m)?.value || null;
     ev.target.disabled = true; ev.target.textContent = 'Eliminando…';
     try {
-      await sincronizar(); // primero sube lo pendiente (por si se acaba de asignar algo)
+      await sincronizarTodo(true); // primero sube lo pendiente (por si se acaba de asignar algo)
       const r = await funcion('admin-usuarios', { accion: 'eliminar_usuario', id: u.id, pasar_a: pasar });
-      await sincronizar(); await cargarEquipo();
+      await sincronizarTodo(); await cargarEquipo();
       cerrarModal();
       const destino = pasar ? (lista.find((x) => x.id === pasar)?.nombre || 'la persona elegida') : null;
       aviso(`${nombre} quedó eliminada.${r.piezas ? ` ${r.piezas} pieza${r.piezas === 1 ? '' : 's'} ${destino ? `pasaron a ${destino}` : 'quedaron sin asignar'}.` : ''}`, 'ok');
@@ -975,10 +1068,11 @@ async function cerroPorInactividad() {
   if (await contarPendientes().catch(() => 0)) {
     // Al abrir la app todavía no se puede subir (falta el perfil): sigue, y se vuelve a revisar en 5 minutos.
     if (!yo) return false;
-    try { await sincronizar(); } catch { /* sin internet */ }
-    if (await contarPendientes().catch(() => 0)) return false;
+    try { await sincronizarTodo(); } catch { /* sin internet */ }
+    // Sin servidor se espera. Con servidor, lo que no quiso subir se conserva al cerrar: ya no deja la sesión abierta para siempre.
+    if (!estadoSync.enLinea && await contarPendientes().catch(() => 0)) return false;
   }
-  await sesionTerminada(`Por seguridad se cerró la sesión: la app no se usó en ${horas === 1 ? '1 hora' : horas + ' horas'}. Vuelve a entrar.`);
+  await sesionTerminada(`Por seguridad se cerró la sesión: la app no se usó en ${horas === 1 ? '1 hora' : horas + ' horas'}. Vuelve a entrar.`, false, true);
   return true;
 }
 ['pointerdown', 'keydown'].forEach((t) => document.addEventListener(t, marcarActividad, { passive: true }));
@@ -1005,14 +1099,16 @@ document.addEventListener('click', async (e) => {
 // ---------- arranque ----------
 async function iniciar(enlace = leerEnlaceCorreo()) {
   if (!SB || !LLAVE) { app.innerHTML = '<p class="alerta roja">Falta la configuración de Supabase (nube/config.js).</p>'; return; }
-  if (enlace?.error) return pantallaLogin(enlace.error);
+  if (enlace?.error && !sesion) return pantallaLogin(enlace.error);
+  if (enlace?.error) aviso(enlace.error, 'roja'); // ya había alguien dentro: sigue en su cuenta
+  if (enlace?.nueva) return abrirEnlaceCorreo(enlace);
   if (!sesion) return pantallaLogin();
   if (await cerroPorInactividad()) return;
   // Si la persona ya activó la verificación en dos pasos, el código va antes que todo (también antes de cambiar contraseña).
   try { if (!(await dosPasosListo(null, () => iniciar(enlace)))) return; } catch (e) {
     return sesionTerminada(e.sesionTerminada ? e.message : 'Tu sesión terminó. Vuelve a iniciar sesión.');
   }
-  if (enlace && ['invite', 'recovery'].includes(enlace.tipo)) return pantallaNuevaClave(enlace.tipo);
+  if (enlace && ['invite', 'recovery'].includes(enlace.tipo)) return pantallaNuevaClave(enlace.tipo, enlace.cuenta);
 
   // Perfil: del servidor si hay internet; si no, el último guardado en el teléfono.
   let perfil = null;
@@ -1025,12 +1121,19 @@ async function iniciar(enlace = leerEnlaceCorreo()) {
     perfil.apagados = (await rest('/taller_modulos?select=modulo&prendido=eq.false').catch(() => [])).map((m) => m.modulo);
     perfil.plataforma = perfil.rol === 'admin' && (await rest('/rpc/soy_plataforma', { method: 'POST', body: '{}' }).catch(() => false)) === true;
     const anterior = JSON.parse(localStorage.getItem(CLAVE_PERFIL) || 'null');
-    if (anterior && anterior.id !== perfil.id) await borrarLocal(); // otro usuario en este teléfono
-    else if (anterior && anterior.rol !== perfil.rol) {
-      // Le cambiaron el rol: primero sube lo pendiente y luego borra la copia (podía tener datos que ya no le tocan, p. ej. precios).
-      try { await sincronizar(); } catch { /* lo que no suba se pierde, igual que al cerrar sesión */ }
+    // Lo que otra persona dejó sin subir en este aparato no se borra sin preguntar.
+    const dueno = (await metaLeer('pendientes_de').catch(() => null)) || (anterior?.id ? { id: anterior.id, nombre: anterior.nombre || cuentaDe(anterior) } : null);
+    if (dueno && dueno.id !== perfil.id) {
+      const n = await contarPendientes().catch(() => 0);
+      if (n) return pantallaPendientesAjenos(dueno, n);
       await borrarLocal();
+    } else if (anterior && anterior.rol !== perfil.rol) {
+      // Le cambiaron el rol: primero sube lo pendiente y luego borra la copia (podía tener datos que ya no le tocan, p. ej. precios).
+      try { await sincronizarTodo(); } catch { /* se conserva abajo */ }
+      if (await contarPendientes().catch(() => 0)) await conservarPendientes({ id: perfil.id, nombre: perfil.nombre || cuentaDe(perfil) });
+      else await borrarLocal();
     }
+    await metaQuitar('pendientes_de').catch(() => {});
     localStorage.setItem(CLAVE_PERFIL, JSON.stringify(perfil));
   } catch (e) {
     // El servidor respondió que la sesión no vale (no es falta de internet): se cierra.
@@ -1057,6 +1160,6 @@ async function iniciar(enlace = leerEnlaceCorreo()) {
   renovarAvisos();
   if (!localStorage.getItem(CLAVE_ACTIVIDAD)) marcarActividad(); // empieza a contar (después cuenta cada toque)
 }
-document.getElementById('sync').addEventListener('click', () => sincronizar());
+document.getElementById('sync').addEventListener('click', () => (estadoSync.fotosMal ? verFotosSinSubir() : sincronizar()));
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 iniciar();

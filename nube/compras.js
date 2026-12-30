@@ -7,7 +7,7 @@ const FORMAS_PAGO = ['Efectivo', 'Tarjeta', 'Transferencia', 'Crédito'];
 const nombreMes = (ym) => { const [y, m] = ym.split('-').map(Number); return new Date(y, m - 1, 1).toLocaleDateString('es-MX', { month: 'long', year: 'numeric' }); };
 const moverMes = (ym, n) => { const [y, m] = ym.split('-').map(Number); const d = new Date(y, m - 1 + n, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; };
 const unicos = (l) => [...new Set(l.filter(Boolean).map((x) => String(x).trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b));
-const textoUnidad = (u) => (u ? [agenciaDe(u)?.nombre, u.folio, u.modelo, u.placa].filter(Boolean).join(' · ') : '');
+const textoUnidad = (u) => (u ? [agenciaDe(u)?.nombre, u.folio, u.tipo, u.marca, u.modelo].filter(Boolean).join(' · ') : '');
 const tieneFotoTicket = (t) => !!(t.foto_drive_id || t._foto_local);
 
 // ================= LISTA DEL MES =================
@@ -24,7 +24,7 @@ function vistaCompras() {
   const delMes = vivos('tickets').filter((t) => String(t.fecha || '').startsWith(mes));
   const lista = delMes
     .filter((t) => !categoria || (t.categoria || 'Sin categoría') === categoria)
-    .filter((t) => !q || [t.proveedor, t.folio, t.descripcion, t.categoria, t.notas, D.unidades.get(t.unidad_id)?.placa, D.unidades.get(t.unidad_id)?.folio]
+    .filter((t) => !q || [t.proveedor, t.folio, t.descripcion, t.categoria, t.notas, D.unidades.get(t.unidad_id)?.marca, D.unidades.get(t.unidad_id)?.folio]
       .some((v) => String(v || '').toLowerCase().includes(q)))
     .sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)));
   const suma = (l) => l.reduce((s, t) => s + (Number(t.total) || 0), 0);
@@ -41,7 +41,7 @@ function vistaCompras() {
       <span class="fila"><button class="boton chico" id="mes-ant" aria-label="Mes anterior">‹</button>
         <input type="month" id="mes" value="${mes}" style="width:auto"><button class="boton chico" id="mes-sig" aria-label="Mes siguiente">›</button></span>
       <select id="f-cat"><option value="">Todas las categorías</option>${cats.map((c) => `<option ${c === categoria ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
-      <input type="search" id="f-q" placeholder="Buscar proveedor, ticket, descripción, placa…" value="${esc(p.get('q') || '')}">
+      <input type="search" id="f-q" placeholder="Buscar proveedor, ticket, descripción, folio…" value="${esc(p.get('q') || '')}">
     </div>
     <div class="columnas separa">
       <div class="tarjetas" style="align-content:start">
@@ -55,7 +55,7 @@ function vistaCompras() {
     <div class="tabla-caja separa"><table><thead><tr><th>Fecha</th><th>Proveedor</th><th>Categoría</th><th>Descripción</th><th>Unidad</th><th>Pago</th><th class="derecha">Total</th></tr></thead><tbody id="t-tickets">
       ${lista.map((t) => { const u = D.unidades.get(t.unidad_id); return `<tr class="clic" data-ticket="${t.id}">
         <td>${fFecha(t.fecha)} ${t.folio ? `<span class="tenue mono">#${esc(t.folio)}</span>` : ''}${pendiente(t)}</td><td>${esc(t.proveedor || '')}</td><td>${esc(t.categoria || '')}</td>
-        <td>${esc((t.descripcion || '').slice(0, 70))}</td><td>${u ? `<a href="#/unidad/${u.id}">${esc([u.folio, u.placa].filter(Boolean).join(' · ') || 'Ver')}</a>` : ''}</td>
+        <td>${esc((t.descripcion || '').slice(0, 70))}</td><td>${u ? `<a href="#/pieza/${u.id}">${esc([u.folio, u.tipo].filter(Boolean).join(' · ') || 'Ver')}</a>` : ''}</td>
         <td>${esc(t.forma_pago || '')}${t.con_factura ? ' <span class="pastilla si">factura</span>' : ''}${tieneFotoTicket(t) ? ' 📷' : ''}</td>
         <td class="derecha"><b>${fDinero(t.total)}</b></td></tr>`; }).join('')
         || `<tr><td colspan="7" class="tenue">No hay tickets ${q || categoria ? 'con esos filtros' : 'en ' + esc(nombreMes(mes))}.</td></tr>`}
@@ -117,7 +117,7 @@ async function editarTicket(t, { unidad = null, alGuardar } = {}) {
       <label class="check"><input type="checkbox" name="con_factura" ${t?.con_factura ? 'checked' : ''} ${dis}> Se pidió factura</label>
       <label class="ancho">¿Qué se compró?<textarea name="descripcion" placeholder="Ej. 1 galón de transparente, 2 lijas 400, masilla" ${dis}>${esc(t?.descripcion || '')}</textarea></label>
       <div class="ancho">
-        <label>Para qué unidad (opcional)<input id="buscar-unidad-t" placeholder="Buscar por placa, folio o modelo…" ${unidadSel || !editable ? 'hidden' : ''}></label>
+        <label>Para qué pieza (opcional)<input id="buscar-unidad-t" placeholder="Buscar por folio, marca o modelo…" ${unidadSel || !editable ? 'hidden' : ''}></label>
         <div id="unidad-elegida" class="fila" ${unidadSel ? '' : 'hidden'}><span class="pastilla pend" id="unidad-texto">${esc(textoUnidad(unidadSel))}</span>
           ${editable ? '<button type="button" class="boton chico" id="quitar-unidad">Quitar</button>' : ''}</div>
         <div class="resultados-u" id="res-unidad" hidden></div>
@@ -157,7 +157,7 @@ async function editarTicket(t, { unidad = null, alGuardar } = {}) {
   buscador.addEventListener('input', () => {
     const q = buscador.value.trim().toLowerCase();
     if (q.length < 2) { res.hidden = true; return; }
-    const l = vivos('unidades').filter((u) => [u.placa, u.folio, u.modelo, u.vin, u.cliente].some((v) => String(v || '').toLowerCase().includes(q)))
+    const l = vivos('unidades').filter((u) => [u.folio, u.tipo, u.marca, u.modelo, u.vin].some((v) => String(v || '').toLowerCase().includes(q)))
       .sort((a, b) => Number(enTaller(b)) - Number(enTaller(a)) || String(b.fecha_ingreso).localeCompare(String(a.fecha_ingreso))).slice(0, 8);
     res.hidden = false;
     res.innerHTML = l.map((u) => `<button type="button" data-u="${u.id}">${esc(textoUnidad(u))} <span class="tenue">${esc(estatusDe(u)?.nombre || '')}</span></button>`).join('') || '<div class="tenue">Sin resultados</div>';
@@ -193,8 +193,8 @@ async function editarTicket(t, { unidad = null, alGuardar } = {}) {
     e.preventDefault();
     const otro = e.submitter?.dataset.otro === '1';
     const d = datosForm(f);
-    const total = Number(String(d.total).replace(/[$,\s]/g, ''));
-    if (!String(d.total).trim() || !Number.isFinite(total)) { f.total.classList.add('falta'); f.total.focus(); return aviso('Escribe el total del ticket (solo números).', 'roja'); }
+    const total = leerNumero(d.total);
+    if (total == null || !Number.isFinite(total)) { f.total.classList.add('falta'); f.total.focus(); return aviso('Escribe el total del ticket (solo números).', 'roja'); }
     if (f.dataset.guardando) return;
     f.dataset.guardando = '1';
     $$('button', f).forEach((b) => (b.disabled = true));

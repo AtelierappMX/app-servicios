@@ -3,7 +3,8 @@
 // cuando la artesana toca "Estoy enterada". Aquí: activarlos en este teléfono, renovarlos al entrar y quitarlos al salir.
 'use strict';
 
-const RECIBE_AVISOS = ['admin', 'supervisora', 'editor'];
+const RECIBE_AVISOS = ['admin', 'supervisora', 'editor', 'lector'];
+const CLAVE_AVISOS_ON = () => APP_ID + '-avisos-de'; // quién los tenía encendidos en este aparato: al volver a entrar se encienden solos
 const esIphone = () => /iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const appInstalada = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 const bytesDeB64u = (s) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4)), (c) => c.charCodeAt(0));
@@ -38,14 +39,20 @@ async function activarAvisos() {
   if (sub && anterior && !mismosBytes(new Uint8Array(anterior), bytes)) { await sub.unsubscribe(); sub = null; } // era de otra instalación
   if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes });
   await funcion('notificar', { accion: 'suscribir', suscripcion: sub.toJSON() });
+  try { localStorage.setItem(CLAVE_AVISOS_ON(), yo.id); } catch { /* sin espacio */ }
   await funcion('notificar', { accion: 'probar' }).catch(() => {}); // un aviso de muestra
 }
 
 // Al abrir la app: si este teléfono ya tiene avisos, se registran a nombre de quien entró (por si cambió de usuario).
 async function renovarAvisos() {
   try {
-    if (!RECIBE_AVISOS.includes(yo?.rol) || !navigator.onLine || !('Notification' in window) || Notification.permission !== 'granted') return;
-    const sub = await (await registroSW())?.pushManager.getSubscription();
+    if (!yo || !navigator.onLine || !('Notification' in window) || Notification.permission !== 'granted') return;
+    if (!RECIBE_AVISOS.includes(yo.rol)) return void await quitarAvisos(); // aquí entró alguien que no los usa: ya no llegan los de la persona anterior
+    const reg = await registroSW();
+    let sub = await reg?.pushManager.getSubscription();
+    if (!sub && reg && localStorage.getItem(CLAVE_AVISOS_ON()) === yo.id) {
+      sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytesDeB64u((await funcion('notificar', { accion: 'llave' })).llave) });
+    }
     if (sub) await funcion('notificar', { accion: 'suscribir', suscripcion: sub.toJSON() });
   } catch { /* se intenta la próxima vez */ }
 }
@@ -55,8 +62,9 @@ async function quitarAvisos() {
   try {
     const sub = await (await registroSW())?.pushManager.getSubscription();
     if (!sub) return;
-    await funcion('notificar', { accion: 'quitar', endpoint: sub.endpoint }).catch(() => {});
-    await sub.unsubscribe();
+    const { endpoint } = sub;
+    await sub.unsubscribe(); // primero en el aparato: vale aunque no haya internet o la sesión ya no sirva
+    await funcion('notificar', { accion: 'quitar', endpoint }).catch(() => {});
   } catch { /* sin internet: el servidor lo limpia cuando ese teléfono deje de responder */ }
 }
 
@@ -92,9 +100,7 @@ async function pintarPanelAvisos(caja) {
 // (empezó antes de que el servidor guardara la pieza), se espera a que acabe y se baja otra vez.
 async function sincronizarPorAviso() {
   if (typeof sincronizar !== 'function') return;
-  const yaIba = estadoSync.sincronizando;
-  await sincronizar();
-  if (yaIba) await sincronizar();
+  await sincronizarTodo();
 }
 
 // Mensajes del trabajador: al tocar un aviso con la app abierta, ir a la pieza; al llegar un aviso, sincronizar.

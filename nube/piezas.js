@@ -33,7 +33,28 @@ function estadoCobro(cb) {
   const s = saldoDe(cb);
   return s > 0 ? `<span class="pastilla pend">Saldo ${fDinero(s)}</span>` : '<span class="pastilla si">Pagado</span>';
 }
-const numOnull = (v) => (v === '' || v == null ? null : Number(String(v).replace(/[$,\s]/g, '')));
+// Cada pago que de verdad entró por una pieza, con su fecha. La lista la escribe el servidor (cobros.abonos), también con lo
+// abonado en el CRM. Lo recién capturado aquí que todavía no sube se suma como diferencia.
+function pagosDe(c) {
+  if (!c || c.borrado) return [];
+  const cobrado = Number((c.liquidado ? c.precio : c.anticipo) || 0);
+  let l;
+  if (Array.isArray(c.abonos)) {
+    l = c.abonos.map((a) => ({ fecha: a.fecha, monto: Number(a.monto), forma: a.origen === 'taller' && c.liquidado && a.fecha === c.fecha_liquidado ? '' : a.forma || '' }));
+    const falta = Math.round((cobrado - l.reduce((s, a) => s + a.monto, 0)) * 100) / 100;
+    if (c._pendiente && falta) l.push({ fecha: (c.liquidado ? c.fecha_liquidado : c.fecha_anticipo) || hoyISO(), monto: falta, forma: c.liquidado ? '' : c.forma_pago || '' });
+  } else {
+    const anticipo = Number(c.anticipo || 0), resto = Number(c.precio || 0) - anticipo;
+    l = [];
+    if (anticipo > 0) l.push({ fecha: c.fecha_anticipo || D.unidades.get(c.unidad_id)?.fecha_ingreso || c.fecha_liquidado || '', monto: anticipo, forma: c.forma_pago || '' });
+    if (c.liquidado && resto > 0) l.push({ fecha: c.fecha_liquidado || '', monto: resto, forma: '' });
+  }
+  l.sort((a, b) => String(a.fecha).localeCompare(String(b.fecha)));
+  const ultimo = c.liquidado ? l.map((a) => a.monto > 0 && a.fecha === c.fecha_liquidado).lastIndexOf(true) : -1;
+  return l.map((a, i) => ({ ...a, concepto: a.monto < 0 ? 'Corrección' : i === ultimo ? 'Liquidación' : i === 0 ? 'Anticipo' : 'Abono' }));
+}
+const cobradoDe = (c) => pagosDe(c).reduce((s, p) => s + p.monto, 0);
+const numOnull = leerNumero; // local.js
 
 // ---------- fecha de entrega ----------
 // Urgencia: 'roja' si faltan 2 días o menos (o ya se pasó), 'amarilla' si la oficina la marcó urgente y va en tiempo.
@@ -369,7 +390,7 @@ function vistaNuevaPieza() {
   f.addEventListener('submit', async (ev) => {
     ev.preventDefault();
     const d = leerPieza(datosForm(f));
-    const faltan = [['cliente', 'Nombre del cliente'], ['trabajo', 'Trabajo a realizar']].filter(([n]) => !d[n]);
+    const faltan = [['cliente', 'Nombre del cliente'], ...(formatoPieza().tipos.length ? [['tipo', 'Tipo']] : []), ['trabajo', 'Trabajo a realizar']].filter(([n]) => !d[n]);
     $$('.falta', f).forEach((x) => x.classList.remove('falta'));
     if (faltan.length) {
       faltan.forEach(([n]) => f[n].classList.add('falta'));
@@ -394,16 +415,23 @@ function vistaNuevaPieza() {
     f.dataset.guardando = '1';
     $$('button', f).forEach((b) => (b.disabled = true));
     try {
-      await guardar('unidades', u, 'nuevo');
-      await guardar('cobros', cb, 'nuevo');
-      await registrarAvance(u, u.estatus_id, u.fecha_ingreso, null);
+      // Las fotos se preparan antes de guardar: si una no se puede leer, todavía no hay nada registrado y se puede corregir.
+      // (Antes la pieza ya estaba guardada, y al volver a tocar «Guardar» se duplicaba con todo y anticipo.)
       const reducidas = [];
-      for (const { archivo: a } of fotosNuevas) {
-        const b = await reducirImagen(a);
+      for (const [i, { archivo: a }] of fotosNuevas.entries()) {
+        const b = await reducirImagen(a).catch(() => null);
+        if (!b) throw new Error(`No se pudo leer la foto ${i + 1}. Quítala o tómala otra vez. La pieza todavía no se ha guardado.`);
         reducidas.push(b);
-        await guardarFoto(u.id, b, a.name.replace(/\.\w+$/, '') + '.jpg', 'ingreso');
       }
-      aviso(navigator.onLine ? 'Pieza registrada.' : 'Pieza guardada en el teléfono. Se sube cuando haya internet.', 'ok');
+      await guardarJuntos([['unidades', u, 'nuevo'], ['cobros', cb, 'nuevo']]);
+      // De aquí en adelante la pieza ya existe: si algo falla se avisa y se sigue a su ficha, nunca se regresa al formulario.
+      let faltaron = 0, sinAvance = false;
+      try { await registrarAvance(u, u.estatus_id, u.fecha_ingreso, null); } catch { sinAvance = true; }
+      for (const [i, b] of reducidas.entries()) {
+        try { await guardarFoto(u.id, b, fotosNuevas[i].archivo.name.replace(/\.\w+$/, '') + '.jpg', 'ingreso'); } catch { faltaron++; }
+      }
+      if (faltaron || sinAvance) aviso(`La pieza quedó registrada, pero ${faltaron ? `${faltaron} foto${faltaron === 1 ? '' : 's'} no se ${faltaron === 1 ? 'pudo' : 'pudieron'} guardar (¿falta espacio en el aparato?). Agrégalas desde su ficha` : 'falta registrar su estatus. Hazlo desde su ficha'}.`, 'roja');
+      else aviso(navigator.onLine ? 'Pieza registrada.' : 'Pieza guardada en el teléfono. Se sube cuando haya internet.', 'ok');
       // La ventana se abre ya en la ficha (al cambiar de pantalla se cierran las ventanas).
       window.addEventListener('hashchange', () => despuesDeRecibir(u.id, reducidas), { once: true });
       location.hash = `#/pieza/${u.id}`;
@@ -422,7 +450,7 @@ function confirmarPieza(u, cb, nFotos) {
         ${fila('Recibida', fFecha(u.fecha_ingreso))}${fila('Entrega', fFecha(u.fecha_promesa) + (u.urgente ? ' <span class="dias dias-amarillo">Urgente</span>' : ''))}
         ${puede('asignar') ? fila('Técnico/a', esc(nombrePersona(u.asignado_a)) || 'Sin asignar') : ''}${fila('Estatus', esc(D.estatus.get(u.estatus_id)?.nombre || ''))}
         ${fila('Precio', fDinero(cb.precio))}${fila('Anticipo', fDinero(cb.anticipo))}
-        ${cb.precio ? fila('Saldo', `<b>${fDinero(Math.max(0, (cb.precio || 0) - (cb.anticipo || 0)))}</b>`) : ''}
+        ${cb.precio ? fila('Saldo', `<b>${fDinero(saldoDe(cb))}</b>`) : ''}
       </dl>
       <div class="fila fin separa"><button type="button" class="boton grande" id="ci-editar">Editar</button>
         <button type="button" class="boton primario grande" id="ci-listo">Listo</button></div>`);
@@ -555,12 +583,14 @@ function registrarGarantia(u, alTerminar) {
     $$('button', f).forEach((b) => (b.disabled = true));
     try {
       await registrarAvance(u, g.id, hoyISO(), 'Motivo: ' + motivo);
+      let fallaron = 0;
       for (const { archivo: a } of fotos) {
-        try { await guardarFoto(u.id, await reducirImagen(a), a.name.replace(/\.\w+$/, '') + '.jpg', 'garantia'); } catch (e) { aviso(e.message, 'roja'); }
+        try { await guardarFoto(u.id, await reducirImagen(a), a.name.replace(/\.\w+$/, '') + '.jpg', 'garantia'); } catch { fallaron++; }
       }
       fotos.forEach((x) => x.url && URL.revokeObjectURL(x.url));
       cerrarModal();
-      aviso(navigator.onLine ? 'Garantía registrada. El administrador y el supervisor/a reciben el aviso.' : 'Guardada en el teléfono. Los avisos salen cuando haya internet.', 'ok');
+      if (fallaron) aviso(`Garantía registrada, pero ${fallaron === 1 ? '1 foto no se pudo guardar' : `${fallaron} fotos no se pudieron guardar`}. Agréga${fallaron === 1 ? 'la' : 'las'} desde la ficha.`, 'roja');
+      else aviso(navigator.onLine ? 'Garantía registrada. El administrador y el supervisor/a reciben el aviso.' : 'Guardada en el teléfono. Los avisos salen cuando haya internet.', 'ok');
       alTerminar?.();
     } catch (e) { aviso(e.message, 'roja'); delete f.dataset.guardando; $$('button', f).forEach((b) => (b.disabled = false)); }
   });
@@ -614,7 +644,7 @@ function frenaEntrega(u, alTerminar) {
     const boton = $('button.peligro', m); boton.disabled = true;
     try {
       await rest('/rpc/crm_entregar_con_saldo', { method: 'POST', body: JSON.stringify({ p_unidad: u.id, p_motivo: motivo }) });
-      await sincronizar();
+      await sincronizarTodo();
       cerrarModal(); aviso('Entregada con saldo pendiente. Quedó registrada tu autorización.', 'ok'); alTerminar?.();
     } catch (e) { aviso(e.message, 'roja'); boton.disabled = false; }
   });
@@ -633,9 +663,9 @@ function marcarCortesia(u, alTerminar) {
     if (!navigator.onLine) return aviso('Para autorizar se necesita internet.', 'roja');
     const boton = $('button.primario', m); boton.disabled = true;
     try {
-      await sincronizar(); // que el servidor tenga lo último antes de marcarla
+      await sincronizarTodo(true); // que el servidor tenga lo último antes de marcarla
       await rest('/rpc/crm_marcar_cortesia', { method: 'POST', body: JSON.stringify({ p_unidad: u.id, p_motivo: motivo }) });
-      await sincronizar();
+      await sincronizarTodo();
       cerrarModal(); aviso('Cortesía registrada. Ya se puede entregar.', 'ok'); alTerminar?.();
     } catch (e) { aviso(e.message, 'roja'); boton.disabled = false; }
   });
@@ -708,7 +738,7 @@ function vistaPieza(id) {
     if (!u && navigator.onLine && piezaBuscada !== id) {
       piezaBuscada = id;
       app.innerHTML = '<p class="tenue">Buscando la pieza…</p>';
-      sincronizar().catch(() => {}).finally(() => { if (location.hash === '#/pieza/' + id) navegar(); });
+      sincronizarTodo().catch(() => {}).finally(() => { if (location.hash === '#/pieza/' + id) navegar(); });
       return () => vistaPieza(id);
     }
     app.innerHTML = `<div class="panel vacio">${yo.rol === 'editor' ? 'Esta pieza no está asignada a ti.' : 'La pieza no existe en este teléfono.'} <a href="#/">Regresar</a></div>`;
@@ -718,8 +748,7 @@ function vistaPieza(id) {
   const est = estatusDe(u);
   const cb = puede('cliente') ? D.cobros.get(id) : null; // supervisora: solo nombre/teléfono/correo (sin dinero)
   const admin = puede('editar');
-  const avances = vivos('historial').filter((h) => h.unidad_id === id)
-    .sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)) || String(b.creado_en || '').localeCompare(String(a.creado_en || '')));
+  const avances = vivos('historial').filter((h) => h.unidad_id === id).sort(masNuevoPrimero);
   const fotos = fotosDe(id);
   const dato = (t, v) => (v ? `<div><dt>${t}</dt><dd>${v}</dd></div>` : '');
   const retirada = esRetiradaParaMi(u), urg = urgenciaDe(u);
@@ -852,12 +881,15 @@ function vistaPieza(id) {
   const guardarFotos = async (archivos, etapa) => {
     if (!archivos.length) return;
     const fin = window.Carga?.ocupado('Preparando fotos');
+    let bien = 0, motivo = '';
     for (const a of archivos) {
-      try { await guardarFoto(id, await reducirImagen(a), a.name.replace(/\.\w+$/, '') + '.jpg', etapa); } catch (e) { aviso(e.message, 'roja'); }
+      try { await guardarFoto(id, await reducirImagen(a), a.name.replace(/\.\w+$/, '') + '.jpg', etapa); bien++; } catch (e) { motivo = e.message; }
     }
     fin?.();
     const donde = ETAPAS_FOTO.find((x) => x.e === etapa)?.titulo.toLowerCase() || 'fotos';
-    aviso(navigator.onLine ? `${archivos.length} foto(s) guardada(s) en ${donde}; subiendo…` : `Guardadas en ${donde} en el teléfono. Se suben cuando haya internet.`, 'ok');
+    const mal = archivos.length - bien;
+    if (mal) aviso(`${bien ? `Se guardaron ${bien} de ${archivos.length} fotos.` : 'No se guardó ninguna foto.'} ${mal === 1 ? 'Una no se pudo leer' : `${mal} no se pudieron leer`} (${String(motivo).replace(/\.$/, '')}). Inténtalo otra vez.`, 'roja');
+    else aviso(navigator.onLine ? `${bien} foto(s) guardada(s) en ${donde}; subiendo…` : `Guardadas en ${donde} en el teléfono. Se suben cuando haya internet.`, 'ok');
     repintar();
   };
   app.querySelectorAll('[data-galeria]').forEach((i) => i.addEventListener('change', (ev) => guardarFotos([...ev.target.files], i.dataset.galeria)));
@@ -934,7 +966,7 @@ function bloqueLlegada(u) {
 function esperarFotos(id, fotos, repintar) {
   if (!fotos.some((f) => f._pendiente) || !navigator.onLine) return;
   setTimeout(async () => {
-    await sincronizar().catch(() => {});
+    await sincronizarTodo().catch(() => {});
     if (location.hash === '#/pieza/' + id) repintar();
   }, 2500);
 }
@@ -945,8 +977,8 @@ async function confirmarLlegada(u, boton, alTerminar) {
   boton.disabled = true;
   try {
     await registrarAvance(u, inicio.id, hoyISO(), 'Llegada confirmada con fotos de ingreso');
-    await sincronizar();
-    aviso('Llegada confirmada. Ya se puede asignar.', 'ok');
+    await sincronizarTodo(true);
+    if (!porRecibir(D.unidades.get(u.id) || {})) aviso('Llegada confirmada. Ya se puede asignar.', 'ok'); // si el servidor no la aceptó, el motivo sale aparte
   } catch (e) { aviso(e.message, 'roja'); boton.disabled = false; }
   alTerminar?.();
 }
@@ -998,11 +1030,21 @@ function editarCobro(u, alTerminar) {
     d.precio = numOnull(d.precio); d.anticipo = numOnull(d.anticipo);
     if ([d.precio, d.anticipo].some((n) => n != null && !(n >= 0))) return aviso('Precio y anticipo van en números.', 'roja');
     if (d.liquidado && !d.fecha_liquidado) d.fecha_liquidado = hoyISO();
+    if (d.anticipo > 0 && !d.fecha_anticipo) d.fecha_anticipo = hoyISO(); // sin fecha no contaba en ningún mes
+    // Ya estaba liquidada y le subieron el precio: vuelve a deber la diferencia (el servidor hace lo mismo).
+    let debe = 0;
+    if (cb?.liquidado && d.liquidado && d.precio > Number(cb.precio || 0)) {
+      const pagado = Math.max(0, cobradoDe(cb));
+      debe = d.precio - pagado;
+      if (debe > 0) Object.assign(d, { liquidado: false, fecha_liquidado: '', anticipo: pagado || null, fecha_anticipo: pagado ? d.fecha_anticipo || cb.fecha_liquidado || hoyISO() : '' });
+    }
     if (cb) {
       const c = cambiosDe(cb, d);
       if (Object.keys(c).length) await guardar('cobros', { unidad_id: u.id, ...c });
     } else await guardar('cobros', { unidad_id: u.id, ...Object.fromEntries(Object.entries(d).map(([k, x]) => [k, x === '' ? null : x])), borrado: false }, 'nuevo');
-    cerrarModal(); aviso('Cobro guardado.', 'ok'); alTerminar?.();
+    cerrarModal();
+    aviso(debe > 0 ? `Cobro guardado. Como subió el precio, ahora debe ${fDinero(debe)}. Si ya lo pagó, toca «Liquidar saldo».` : 'Cobro guardado.', debe > 0 ? '' : 'ok');
+    alTerminar?.();
   });
 }
 
@@ -1342,12 +1384,12 @@ function vistaCobros() {
   const listas = filas.filter((x) => ['lista', 'entregada'].includes(estatusDe(x.u)?.tipo));
   const totalListas = listas.reduce((s, x) => s + saldoDe(x.cb), 0);
   const mes = hoyISO().slice(0, 7);
-  const anticiposMes = vivos('cobros').filter((c) => String(c.fecha_anticipo || '').startsWith(mes)).reduce((s, c) => s + Number(c.anticipo || 0), 0);
+  const anticiposMes = resumenMes(mes).anticipos;
   app.innerHTML = `<div class="entre"><h1>Por cobrar</h1><button class="boton chico" data-excel>Descargar Excel</button></div>
     <div class="tarjetas separa">
       <div class="tarjeta"><div class="cifra">${fDinero(total)}</div><div class="etiqueta">Saldo por cobrar (${filas.length})</div></div>
       <div class="tarjeta"><div class="cifra">${fDinero(totalListas)}</div><div class="etiqueta">De piezas ya listas (${listas.length})</div></div>
-      <div class="tarjeta"><div class="cifra">${fDinero(anticiposMes)}</div><div class="etiqueta">Anticipos de este mes</div></div>
+      <div class="tarjeta"><div class="cifra">${fDinero(anticiposMes)}</div><div class="etiqueta">Anticipos y abonos de este mes</div></div>
     </div>
     <div class="tabla-caja separa"><table><thead><tr><th>Folio</th><th>Cliente</th><th>Pieza</th><th>Estatus</th><th class="derecha">Precio</th><th class="derecha">Anticipo</th><th class="derecha">Saldo</th><th></th></tr></thead><tbody>
     ${filas.map(({ u, cb }) => `<tr class="clic" data-id="${u.id}"><td class="mono">${esc(u.folio || '')}</td><td>${esc(cb.cliente || '')}<div class="tenue chica">${esc(cb.telefono || '')}</div></td>
@@ -1365,14 +1407,19 @@ function vistaCobros() {
 
 // ================= ENTREGADAS Y COBRADO POR MES =================
 // "Entregadas" = piezas con fecha de entrega en ese mes. "Cobrado" = dinero que entró ese mes:
-// anticipos (por su fecha de anticipo) + saldos liquidados (por su fecha de liquidación; el saldo es precio − anticipo).
+// cada pago por la fecha en que se recibió (pagosDe), sin importar el precio que tenga hoy la pieza.
 // nombreMes y moverMes vienen de compras.js (se carga antes).
 const tituloMes = (m) => { const t = nombreMes(m); return t[0].toUpperCase() + t.slice(1); };
 const mesDe = (f) => String(f || '').slice(0, 7);
-const saldoLiquidado = (c) => Math.max(0, Number(c.precio || 0) - Number(c.anticipo || 0));
+// Una pieza que regresó por garantía cuenta una sola vez, en el mes en que se entregó por primera vez.
+function fechaEntregada(u) {
+  if (!ultimaGarantia(u)) return u.fecha_entrega;
+  return vivos('historial').filter((h) => h.unidad_id === u.id && D.estatus.get(h.estatus_id)?.tipo === 'entregada').map((h) => h.fecha).sort()[0] || u.fecha_entrega;
+}
 function entregadasDelMes(m) {
-  return vivos('unidades').filter((u) => u.fecha_entrega && mesDe(u.fecha_entrega) === m)
-    .sort((a, b) => String(a.fecha_entrega).localeCompare(String(b.fecha_entrega)) || String(a.folio || '').localeCompare(String(b.folio || '')))
+  return vivos('unidades').map((u) => ({ u, f: fechaEntregada(u) })).filter((x) => x.f && mesDe(x.f) === m)
+    .sort((a, b) => String(a.f).localeCompare(String(b.f)) || String(a.u.folio || '').localeCompare(String(b.u.folio || '')))
+    .map(({ u, f }) => ({ ...u, fecha_entrega: f }))
     .map((u) => ({ u, cb: D.cobros.get(u.id) || {} }));
 }
 // Cada pago que entró en el mes (para ver de dónde sale la suma).
@@ -1381,8 +1428,7 @@ function pagosDelMes(m) {
   for (const c of vivos('cobros')) {
     const u = D.unidades.get(c.unidad_id);
     if (!u || u.borrado) continue;
-    if (Number(c.anticipo) > 0 && mesDe(c.fecha_anticipo) === m) l.push({ fecha: c.fecha_anticipo, u, c, concepto: 'Anticipo', monto: Number(c.anticipo) });
-    if (c.liquidado && mesDe(c.fecha_liquidado) === m && saldoLiquidado(c) > 0) l.push({ fecha: c.fecha_liquidado, u, c, concepto: 'Liquidación', monto: saldoLiquidado(c) });
+    for (const p of pagosDe(c)) if (mesDe(p.fecha) === m) l.push({ ...p, u, c });
   }
   return l.sort((a, b) => String(a.fecha).localeCompare(String(b.fecha)));
 }
@@ -1395,7 +1441,7 @@ function resumenMes(m) {
     mes: m, ent, pagos, pendiente,
     piezas: ent.length,
     valor: suma(ent, (x) => Number(x.cb.precio || 0)),
-    anticipos: suma(pagos.filter((p) => p.concepto === 'Anticipo'), (p) => p.monto),
+    anticipos: suma(pagos.filter((p) => p.concepto !== 'Liquidación'), (p) => p.monto),
     liquidaciones: suma(pagos.filter((p) => p.concepto === 'Liquidación'), (p) => p.monto),
     cobrado: suma(pagos, (p) => p.monto),
     debe: suma(pendiente, (x) => saldoDe(x.cb)),
@@ -1404,8 +1450,8 @@ function resumenMes(m) {
 // Meses con movimiento (entregas o pagos), del más reciente al más viejo; siempre incluye el mes actual.
 function mesesConDatos() {
   const s = new Set([hoyISO().slice(0, 7)]);
-  for (const u of vivos('unidades')) if (u.fecha_entrega) s.add(mesDe(u.fecha_entrega));
-  for (const c of vivos('cobros')) { if (Number(c.anticipo) > 0 && c.fecha_anticipo) s.add(mesDe(c.fecha_anticipo)); if (c.liquidado && c.fecha_liquidado) s.add(mesDe(c.fecha_liquidado)); }
+  for (const u of vivos('unidades')) if (fechaEntregada(u)) s.add(mesDe(fechaEntregada(u)));
+  for (const c of vivos('cobros')) for (const p of pagosDe(c)) s.add(mesDe(p.fecha));
   return [...s].filter((m) => /^\d{4}-\d{2}$/.test(m)).sort().reverse();
 }
 
@@ -1431,7 +1477,7 @@ function vistaEntregadas() {
       <div class="tarjeta"><div class="cifra">${r.piezas}</div><div class="etiqueta">Piezas entregadas</div></div>
       <div class="tarjeta"><div class="cifra dinero">${fDinero(r.valor)}</div><div class="etiqueta">Valor de lo entregado</div></div>
       <div class="tarjeta"><div class="cifra dinero">${fDinero(r.cobrado)}</div><div class="etiqueta">Cobrado en el mes</div>
-        <div class="tenue chica">Anticipos ${fDinero(r.anticipos)} · Liquidaciones ${fDinero(r.liquidaciones)}</div></div>
+        <div class="tenue chica">Anticipos y abonos ${fDinero(r.anticipos)} · Liquidaciones ${fDinero(r.liquidaciones)}</div></div>
       <div class="tarjeta"><div class="cifra dinero">${fDinero(r.debe)}</div><div class="etiqueta">Entregadas que aún deben (${r.pendiente.length})</div></div>
     </div>
     <h2 class="separa">Piezas entregadas en ${mesTxt}</h2>
@@ -1448,18 +1494,18 @@ function vistaEntregadas() {
     <h2 class="separa">Pagos recibidos en ${mesTxt}</h2>
     <div class="tabla-caja"><table><thead><tr><th>Fecha</th><th>Folio</th><th>Cliente</th><th>Concepto</th><th>Forma de pago</th><th class="derecha">Monto</th></tr></thead><tbody>
       ${r.pagos.map((x) => `<tr class="clic" data-id="${x.u.id}"><td>${fFecha(x.fecha)}</td><td class="mono">${esc(x.u.folio || '—')}</td><td>${esc(x.c.cliente || '')}</td>
-        <td>${x.concepto}</td><td>${x.concepto === 'Anticipo' ? esc(x.c.forma_pago || '') : ''}</td><td class="derecha">${fDinero(x.monto)}</td></tr>`).join('')
+        <td>${x.concepto}</td><td>${esc(x.forma)}</td><td class="derecha">${fDinero(x.monto)}</td></tr>`).join('')
         || '<tr><td colspan="6" class="tenue">No entró dinero este mes.</td></tr>'}
       ${r.pagos.length ? `<tr class="total"><td colspan="5"><b>Total cobrado</b></td><td class="derecha"><b>${fDinero(r.cobrado)}</b></td></tr>` : ''}
     </tbody></table></div>
     <h2 class="separa">Resumen por mes</h2>
     <div class="tabla-caja"><table><thead><tr><th>Mes</th><th class="derecha">Entregadas</th><th class="derecha">Valor entregado</th>
-      <th class="derecha">Anticipos</th><th class="derecha">Liquidaciones</th><th class="derecha">Total cobrado</th></tr></thead><tbody>
+      <th class="derecha">Anticipos y abonos</th><th class="derecha">Liquidaciones</th><th class="derecha">Total cobrado</th></tr></thead><tbody>
       ${meses.map((x) => `<tr class="clic${x.mes === m ? ' elegido' : ''}" data-mes-ir="${x.mes}"><td>${esc(tituloMes(x.mes))}</td><td class="derecha">${x.piezas}</td>
         <td class="derecha">${fDinero(x.valor)}</td><td class="derecha">${fDinero(x.anticipos)}</td><td class="derecha">${fDinero(x.liquidaciones)}</td>
         <td class="derecha"><b>${fDinero(x.cobrado)}</b></td></tr>`).join('')}
     </tbody></table></div>
-    <p class="tenue chica separa">"Cobrado" suma los anticipos por la fecha en que se recibieron y los saldos por la fecha en que se liquidaron.</p></div>`;
+    <p class="tenue chica separa">"Cobrado" suma cada pago por la fecha en que se recibió, también los abonos registrados en el CRM.</p></div>`;
   const caja = $('#entregadas');
   $('#e-mes', caja).addEventListener('change', (e) => { if (/^\d{4}-\d{2}$/.test(e.target.value)) ir(e.target.value); });
   caja.addEventListener('click', (e) => {
@@ -1548,7 +1594,9 @@ function dibujarNota(g, n, img) {
 
   // Pieza
   y = titulo(n.titulo.toUpperCase(), y);
-  y = Math.max(par(n.titulo, n.pieza, X + 2, y, w3), par(n.nMaterial, n.material, X + 2 + w3 + 4, y, w3), par(n.nSerie, n.serie, X + 2 + 2 * (w3 + 4), y, w3)) + 2;
+  // Un dato oculto en Configuración no sale (a menos que la pieza ya lo traiga).
+  const datosPieza = [[n.titulo, n.pieza], [n.nMaterial, n.material], [n.nSerie, n.serie]].filter(([t]) => t);
+  y = Math.max(...datosPieza.map(([t, v], i) => par(t, v, X + 2 + i * (w3 + 4), y, w3))) + 2;
   y = par('Trabajo a realizar', n.trabajo, X + 2, y, ANCHO - 4) + 2;
   y = par('Cómo se recibe', n.estado, X + 2, y, ANCHO - 4) + 3;
 
@@ -1601,17 +1649,17 @@ async function crearPdfNota(u) {
     const i = url && (await cargarImagen(url));
     if (i) fotos.push(i);
   }
-  const img = { logo: cfg('logo') ? await cargarImagen(cfg('logo')) : null, fotos };
+  const img = { logo: logoTaller() ? await cargarImagen(logoTaller()) : null, fotos };
   // La nota usa la letra de la app (Jost); se espera a que esté lista para que no salga con otra.
   try { await Promise.all([document.fonts.load('400 16px Jost'), document.fonts.load('700 16px Jost')]); } catch { /* sin Jost usa Arial */ }
   const precio = Number(cb.precio) > 0;
   const n = {
     negocio: cfg('nombre_taller') || '', direccion: cfg('direccion_taller'), telefono: cfg('telefono_taller'),
     folio: u.folio, fecha: fFecha(u.fecha_ingreso), cliente: cb.cliente, tel: cb.telefono, correo: cb.correo,
-    titulo: tituloPieza(), nMaterial: nombreCampo('material'), nSerie: nombreCampo('vin'),
+    titulo: tituloPieza(), nMaterial: datoVisible('material', u) ? nombreCampo('material') : '', nSerie: datoVisible('vin', u) ? nombreCampo('vin') : '',
     pieza: [u.tipo, u.marca, u.modelo, u.color].filter(Boolean).join(' '), material: u.material, serie: u.vin, trabajo: u.trabajo, estado: u.notas,
     entrega: fFecha(u.fecha_promesa), precio: precio ? fDinero(cb.precio) : '', anticipo: Number(cb.anticipo) > 0 ? fDinero(cb.anticipo) : '',
-    saldo: precio ? fDinero(Math.max(0, Number(cb.precio) - Number(cb.anticipo || 0))) : '', condiciones: cfg('condiciones_recepcion'),
+    saldo: precio ? fDinero(saldoDe(cb)) : '', condiciones: cfg('condiciones_recepcion'),
   };
   const ANCHO = 215.9, CARTA = 279.4, K = 150 / 25.4;
   const medir = document.createElement('canvas').getContext('2d');
@@ -1631,7 +1679,7 @@ async function conFolio(id) {
   if (!u) return null;
   if (!u.folio && navigator.onLine) {
     aviso('Asignando folio…');
-    for (let i = 0; i < 2 && !D.unidades.get(id)?.folio; i++) await sincronizar();
+    for (let i = 0; i < 2 && !D.unidades.get(id)?.folio; i++) await sincronizarTodo();
     u = D.unidades.get(id) || u;
     document.querySelectorAll('.alerta.flotante').forEach((x) => x.remove());
   }
@@ -1673,8 +1721,8 @@ function hojasEntregadas(m) {
     dinX(cb.precio), dinX(cb.anticipo), dinX(saldoDe(cb)), cb.liquidado ? 'Sí' : '']);
   const tP = ['Fecha', 'Folio', 'Cliente', 'Pieza', 'Concepto', 'Forma de pago', 'Monto'];
   const filasP = r.pagos.map((x) => [fecX(x.fecha), x.u.folio, x.c.cliente, [x.u.tipo, x.u.marca, x.u.modelo].filter(Boolean).join(' '), x.concepto,
-    x.concepto === 'Anticipo' ? x.c.forma_pago : '', dinX(x.monto)]);
-  const tR = ['Mes', 'Piezas entregadas', 'Valor entregado', 'Anticipos', 'Liquidaciones', 'Total cobrado'];
+    x.forma, dinX(x.monto)]);
+  const tR = ['Mes', 'Piezas entregadas', 'Valor entregado', 'Anticipos y abonos', 'Liquidaciones', 'Total cobrado'];
   const filasR = mesesConDatos().map(resumenMes).map((x) => [tituloMes(x.mes), { v: x.piezas, s: 'entero' }, dinX(x.valor), dinX(x.anticipos), dinX(x.liquidaciones), dinX(x.cobrado)]);
   const neg = (v) => ({ v, s: 'negrita' });
   const dneg = (v) => ({ v, s: 'dineroNegrita' });

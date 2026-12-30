@@ -2,6 +2,8 @@
 // cliente y un solo folio. Lo que cada quien puede ver o cambiar lo decide el servidor (RLS); aquí solo se ocultan
 // los botones que de todos modos rechazaría. Con «#seg=código» manda a la página de estatus del cliente (../estatus/).
 'use strict';
+// Blindaje: igual que el taller, no se deja mostrar dentro de otra página.
+if (window.top !== window.self) { try { window.top.location.replace(location.href); } catch { document.documentElement.textContent = ''; } }
 
 const { url: SB, llave: LLAVE, app: APP } = window.TALLER_NUBE || {};
 const CLAVE_SESION = String(APP || 'servicios').replace(/[^\w-]/g, '') + '-sesion';
@@ -88,16 +90,25 @@ async function cargar() {
   if ((await rest('rpc/mi_rol', { metodo: 'POST', cuerpo: {} })) === null) { D = null; return; }
   crmApagado = (await rest('taller_modulos?select=modulo&prendido=eq.false&modulo=eq.crm').catch(() => [])).length > 0;
   if (crmApagado) { D = null; return; }
-  const t = (ruta) => rest(ruta);
+  // El servidor manda como máximo 1000 filas por petición: se piden por páginas hasta tenerlas todas.
+  const t = async (ruta) => {
+    if (/[?&]limit=/.test(ruta)) return rest(ruta);
+    const todo = [];
+    for (let desde = 0; ; desde += 1000) {
+      const filas = await rest(`${ruta}&limit=1000&offset=${desde}`);
+      todo.push(...filas);
+      if (filas.length < 1000) return todo;
+    }
+  };
   const vivas = 'borrado=eq.false';
   const [clientes, unidades, cobros, estatus, oportunidades, cotizaciones, actividades, pagos, enlaces, config, historial, catalogo, mensajes, flujoFilas, conocimiento, dudas, bitacora, iaUso, ligas, plantillas, equipo] = await Promise.all([
-    t(`clientes?select=*&${vivas}&order=nombre`), t(`unidades?select=id,folio,cliente_id,tipo,marca,modelo,estatus_id,fecha_promesa,trabajo&${vivas}`),
-    t(`cobros?select=unidad_id,precio,anticipo,liquidado&${vivas}`), t('estatus?select=id,nombre,color,tipo'), t(`oportunidades?select=*&${vivas}&order=creado_en`),
-    t(`cotizaciones?select=*&${vivas}&order=creado_en`), t(`actividades?select=*&${vivas}&order=vence`), t(`pagos?select=*&${vivas}&order=creado_en`),
-    t(`enlaces_seguimiento?select=*&${vivas}&order=creado_en`), t('config?select=clave,valor'), t(`historial?select=unidad_id,estatus_nombre,fecha,comentario,creado_en&${vivas}&order=creado_en`), t(`catalogo?select=*&${vivas}&order=nombre`), t(`mensajes?select=*&${vivas}&order=creado_en.desc,orden.desc&limit=600`), t(`flujo_versiones?select=*&${vivas}&order=n`),
-    t(`crm_conocimiento?select=*&${vivas}&order=creado_en.desc`), t('crm_dudas?select=*&order=creado_en.desc&limit=200'), t('crm_agente_log?select=*&order=creado_en.desc&limit=200'),
-    t(`crm_ia_uso?select=cliente_id,costo_usd,aceptada,error,creado_en&creado_en=gte.${new Date(Date.now() - 366 * 864e5).toISOString().slice(0, 10)}`),
-    t(`ligas_pago?select=*&${vivas}&order=creado_en`), t(`crm_plantillas?select=*&${vivas}&order=nombre`), rest('rpc/crm_equipo', { metodo: 'POST', cuerpo: {} }),
+    t(`clientes?select=*&${vivas}&order=nombre,id`), t(`unidades?select=id,folio,cliente_id,tipo,marca,modelo,estatus_id,fecha_promesa,trabajo&${vivas}&order=id`),
+    t(`cobros?select=unidad_id,precio,anticipo,liquidado&${vivas}&order=unidad_id`), t('estatus?select=id,nombre,color,tipo&order=id'), t(`oportunidades?select=*&${vivas}&order=creado_en,id`),
+    t(`cotizaciones?select=*&${vivas}&order=creado_en,id`), t(`actividades?select=*&${vivas}&order=vence,id`), t(`pagos?select=*&${vivas}&order=creado_en,id`),
+    t(`enlaces_seguimiento?select=*&${vivas}&order=creado_en,id`), t('config?select=clave,valor&order=clave'), t(`historial?select=unidad_id,estatus_nombre,fecha,comentario,creado_en&${vivas}&order=creado_en,id`), t(`catalogo?select=*&${vivas}&order=nombre,id`), t(`mensajes?select=*&${vivas}&order=creado_en.desc,orden.desc&limit=600`), t(`flujo_versiones?select=*&${vivas}&order=n,id`),
+    t(`crm_conocimiento?select=*&${vivas}&order=creado_en.desc,id`), t('crm_dudas?select=*&order=creado_en.desc&limit=200'), t('crm_agente_log?select=*&order=creado_en.desc&limit=200'),
+    t(`crm_ia_uso?select=cliente_id,costo_usd,aceptada,error,creado_en&creado_en=gte.${new Date(Date.now() - 366 * 864e5).toISOString().slice(0, 10)}&order=id`),
+    t(`ligas_pago?select=*&${vivas}&order=creado_en,id`), t(`crm_plantillas?select=*&${vivas}&order=nombre,id`), rest('rpc/crm_equipo', { metodo: 'POST', cuerpo: {} }),
   ]);
   mensajes.reverse(); // los 600 más recientes, en orden
   D = { ligas, plantillas, equipo, conocimiento, dudas, bitacora, iaUso, flujoFilas, catalogo, mensajes, clientes, unidades, cobros, estatus, oportunidades, cotizaciones, actividades, pagos, enlaces, historial, config: Object.fromEntries(config.map((c) => [c.clave, c.valor])) };
@@ -263,7 +274,7 @@ function embudo() {
 // ---------- rutas ----------
 // Barra lateral: el logo del negocio si lo subió; si no, el de Atelier.
 function logoBarra() {
-  const img = $('.barra .marca img'), nombre = (D?.config?.nombre_taller || '').trim(), logo = D?.config?.logo || '';
+  const img = $('.barra .marca img'), nombre = (D?.config?.nombre_taller || '').trim(), logo = /^data:image\/(png|jpeg|webp|gif|svg\+xml);base64,[A-Za-z0-9+/=]+$/.test(D?.config?.logo || '') ? D.config.logo : '';
   if (img) {
     const src = logo || '../logo-atelier-crema.svg';
     if (img.getAttribute('src') !== src) img.src = src;
@@ -298,7 +309,29 @@ function pintar() {
   else if (chat) chat.scrollTop = chat.scrollHeight;
 }
 const sinSesion = () => { menuPintado = ''; htmlPintado = ''; $('#menu').innerHTML = ''; app.innerHTML = '<div class="panel vacio">Entra primero en la app del taller con tu usuario. <a href="../nube/index.html">Iniciar sesión</a></div>'; };
+// Cierre por inactividad: el mismo reloj que el taller (Configuración → Seguridad). Al cumplirse se manda al taller, que es
+// quien cierra la sesión y cuida lo que falte por subir. Antes, con solo el CRM abierto, la sesión no se cerraba nunca.
+const CLAVE_ACTIVIDAD = CLAVE_SESION.replace(/-sesion$/, '-actividad');
+const paginaPublica = () => location.hash.startsWith('#seg=') || !!rutaPublica();
+let marcadaEn = 0;
+function marcarActividad() {
+  if (paginaPublica() || !leerSesion() || Date.now() - marcadaEn < 60e3 || cerroPorInactividad()) return;
+  marcadaEn = Date.now();
+  try { localStorage.setItem(CLAVE_ACTIVIDAD, String(marcadaEn)); } catch { /* sin espacio */ }
+}
+function cerroPorInactividad() {
+  if (paginaPublica() || !leerSesion()) return false;
+  const horas = Number(localStorage.getItem('cierre-horas')) || 8, ultima = Number(localStorage.getItem(CLAVE_ACTIVIDAD) || 0);
+  if (!ultima || Date.now() - ultima < horas * 3600e3) return false;
+  D = null; app.innerHTML = ''; $('#menu').innerHTML = '';
+  location.replace('../nube/index.html');
+  return true;
+}
+['pointerdown', 'keydown'].forEach((t) => document.addEventListener(t, marcarActividad, { passive: true }));
+document.addEventListener('visibilitychange', () => { if (!document.hidden) cerroPorInactividad(); });
+setInterval(cerroPorInactividad, 5 * 60e3);
 async function refrescar() {
+  if (cerroPorInactividad()) return;
   if (location.hash.startsWith('#seg=')) return location.replace('../estatus/#' + location.hash.slice(5)); // enlaces de antes de la v56
   if (rutaPublica()) return publica(rutaPublica()[1], rutaPublica()[2]);
   try { await cargar(); pintar(); } catch (e) { if (e.status === 401) sinSesion(); else avisar(e.message, true); }
@@ -311,7 +344,16 @@ async function hacer(accion, listo, boton) {
   fin?.();
   if (boton) boton.disabled = false;
 }
-const numero = (t) => Number(String(t || '').replace(/[$,\s]/g, ''));
+// Igual que leerNumero del taller (nube/local.js): «1,500.50», «1500,50» y «1.500,50»; lo que se presta a dudas no se acepta.
+function numero(v) {
+  let t = String(v ?? '').replace(/[$\s]|mxn/gi, '');
+  if (t === '') return 0;
+  if (/^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(t)) t = t.replace(/,/g, '');
+  else if (/^-?\d{1,3}(\.\d{3})+,\d{1,2}$/.test(t)) t = t.replace(/\./g, '').replace(',', '.');
+  else if (/^-?\d+,\d{1,2}$/.test(t)) t = t.replace(',', '.');
+  else if (/^-?[1-9]\d{0,2}(\.\d{3})+$/.test(t)) return NaN;
+  return /^-?(\d+(\.\d*)?|\.\d+)$/.test(t) ? Number(t) : NaN;
+}
 
 const abrirMenu = (si) => { $('#menu').classList.toggle('abierto', si); $('#abrir-menu').setAttribute('aria-expanded', String(si)); $('#abrir-menu').textContent = si ? 'Cerrar' : 'Menú'; };
 $('#abrir-menu').addEventListener('click', () => abrirMenu(!$('#menu').classList.contains('abierto')));

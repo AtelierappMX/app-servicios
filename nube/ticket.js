@@ -100,7 +100,7 @@ const tkBloque = (t, v) => (v ? `<div class="tk-bloque"><span>${t}</span><p>${es
 function ticketCliente(u, cb, enlace) {
   const precio = Number(cb.precio) > 0, saldo = saldoDe(cb);
   return `<section class="ticket tk-cliente">
-    ${cfg('ticket_logo') === 'si' && cfg('logo') ? `<img class="tk-logo" src="${esc(cfg('logo'))}" alt="">` : ''}
+    ${cfg('ticket_logo') === 'si' && logoTaller() ? `<img class="tk-logo" src="${esc(logoTaller())}" alt="">` : ''}
     <h1>${esc(cfg('nombre_taller') || '')}</h1>
     ${[...String(cfg('direccion_taller') || '').split(/\r?\n/), cfg('telefono_taller') ? 'Tel. ' + cfg('telefono_taller') : ''].filter((l) => l.trim()).map((l) => `<p class="tk-centro">${esc(l)}</p>`).join('')}
     <hr><p class="tk-centro">Folio</p><p class="tk-folio">${esc(u.folio || '')}</p><hr>
@@ -109,7 +109,7 @@ function ticketCliente(u, cb, enlace) {
     ${tkBloque('Trabajo a realizar', u.trabajo)}
     ${tkBloque('Cómo se recibe', u.notas)}
     <hr>${tkFila('Recibida', fFecha(u.fecha_ingreso))}${tkFila('Entrega estimada', fFecha(u.fecha_promesa))}
-    ${cb.cortesia_en ? `<hr>${tkFila('Precio', 'Cortesía')}` : precio ? `<hr>${tkFila('Precio', fDinero(cb.precio))}${Number(cb.anticipo) > 0 ? tkFila('Anticipo', fDinero(cb.anticipo)) : ''}${tkFila(cb.liquidado ? 'Pagado' : 'Saldo', cb.liquidado ? '✓' : fDinero(saldo), 'tk-total')}` : ''}
+    ${cb.cortesia_en ? `<hr>${tkFila('Precio', 'Cortesía')}` : precio ? `<hr>${tkFila('Precio', fDinero(cb.precio))}${Number(cb.anticipo) > 0 ? tkFila('Anticipo', fDinero(cb.anticipo)) : ''}${tkFila(cb.liquidado ? 'Pagado' : 'Saldo', cb.liquidado ? '✓' : fDinero(saldo), 'tk-total')}` : Number(cb.anticipo) > 0 ? `<hr>${tkFila('Anticipo', fDinero(cb.anticipo))}${tkFila('Precio', 'Por definir')}` : ''}
     ${enlace ? `<hr>${enlace.url ? qrSvg(enlace.url) : '<div class="tk-qr tk-hueco">El código se crea al imprimir</div>'}<p class="tk-centro"><b>Escanee para ver cómo va su pieza</b></p>${enlace.hasta ? `<p class="tk-centro tk-chico">Sirve hasta el ${esc(enlace.hasta)}</p>` : ''}` : ''}
     ${cfg('condiciones_recepcion') ? `<hr><p class="tk-chico">${esc(cfg('condiciones_recepcion'))}</p>` : ''}
   </section>`;

@@ -29,9 +29,12 @@ try { ponerColor(localStorage.getItem('color-marca')); } catch { /* sin localSto
 
 // Logo de Atelier (cuando el negocio no sube el suyo). Al abrir, si ya se conoce el logo del negocio, se pone sin esperar los datos.
 const LOGO_ATELIER = '../logo-atelier-crema.svg';
+// Solo se acepta una imagen guardada dentro del dato (así la guarda la app); nada de direcciones de fuera ni texto raro.
+const logoSeguro = (v) => (/^data:image\/(png|jpeg|webp|gif|svg\+xml);base64,[A-Za-z0-9+/=]+$/.test(v || '') ? v : '');
+const logoTaller = () => logoSeguro(cfg('logo'));
 function logoRapido() {
   try {
-    const l = localStorage.getItem('logo-negocio'), img = document.querySelector('.barra .marca img');
+    const l = logoSeguro(localStorage.getItem('logo-negocio')), img = document.querySelector('.barra .marca img');
     if (!l || !img) return;
     img.src = l; img.classList.add('logo-empresa'); img.classList.remove('logo-atelier');
     const s = document.querySelector('.barra .marca span'); if (s) s.textContent = '';
@@ -46,7 +49,7 @@ function aplicarLogo() {
   const marca = document.querySelector('.barra .marca');
   if (!marca) return;
   const img = marca.querySelector('img');
-  const logo = cfg('logo');
+  const logo = logoTaller();
   const nombre = cfg('nombre_taller') || '';
   try { localStorage.setItem('logo-negocio', logo || ''); } catch { /* sin espacio */ } // para la pantalla de entrada, antes de tener datos
   if (img.getAttribute('src') !== (logo || LOGO_ATELIER)) img.src = logo || LOGO_ATELIER;
@@ -83,7 +86,7 @@ async function reducirLogo(archivo) {
 
 function vistaConfig() {
   if (!puede('editar')) { app.innerHTML = '<div class="panel vacio">Solo el administrador puede cambiar la configuración.</div>'; return; }
-  const logo = cfg('logo');
+  const logo = logoTaller();
   const agencias = vivos('agencias').sort((a, b) => a.nombre.localeCompare(b.nombre));
   const estatus = estatusOrdenados();
   const TIPOS_EST = { inicio: 'Ingreso', proceso: 'En proceso', bunker: 'Terminada por el técnico/a', lista: 'Lista para entregar', entregada: 'Entregada', garantia: 'Garantía' };
@@ -100,7 +103,7 @@ function vistaConfig() {
       </form></section>
     <section class="panel"><h2>Logo de tu negocio</h2>
       <div class="fila">
-        <div class="logo-prev">${logo ? `<img src="${logo}" alt="Logo de tu negocio">` : '<img src="../logo-atelier-crema.svg" alt="Atelier">'}</div>
+        <div class="logo-prev">${logo ? `<img src="${esc(logo)}" alt="Logo de tu negocio">` : '<img src="../logo-atelier-crema.svg" alt="Atelier">'}</div>
         <div><p class="tenue chica">${logo ? 'Es el que se ve en la barra, en la entrada y en la nota de recepción.' : 'Mientras no subas el tuyo se muestra el de Atelier.'} PNG, JPG o SVG.</p>
           <div class="fila"><label class="boton primario">${logo ? 'Cambiar logo' : 'Subir logo'}<input type="file" id="i-logo" accept="image/png,image/jpeg,image/webp,image/svg+xml,.svg" hidden></label>
           ${logo ? '<button class="boton peligro" id="b-sin-logo">Quitar logo</button>' : ''}</div></div>

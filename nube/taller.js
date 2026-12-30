@@ -211,14 +211,22 @@ function estatusPermitido(e, u) {
   if (yo.rol === 'editor' && yaLaRecogieron(u)) return false;
   return tipos.includes(e.tipo);
 }
+// Cuándo pasó de verdad: la hora en que llegó al servidor menos lo que esperó sin señal. Lo que falta por subir es lo último.
+const momentoDe = (h) => (h.creado_en ? new Date(Date.parse(h.creado_en) - (Number(h.atraso_s) || 0) * 1000).toISOString() : '9');
+const masNuevoPrimero = (a, b) => String(b.fecha).localeCompare(String(a.fecha)) || momentoDe(b).localeCompare(momentoDe(a));
 async function registrarAvance(u, estatusId, fecha, comentario) {
   const e = D.estatus.get(estatusId);
+  if (fecha > hoyISO()) throw new Error('La fecha no puede ser después de hoy.');
+  const ultimo = vivos('historial').filter((h) => h.unidad_id === u.id && h.estatus_id).sort(masNuevoPrimero)[0];
+  const regresa = estatusDe(u)?.tipo === 'garantia' && !garantiaPendiente(u); // garantía cubierta: su siguiente entrega es otra
   await guardar('historial', { id: crypto.randomUUID(), unidad_id: u.id, estatus_id: estatusId || null, estatus_nombre: e?.nombre || null, fecha, comentario: comentario || null, borrado: false }, 'avance');
   // Lo mismo que hace el servidor al recibir el avance (para verlo ya, sin internet).
-  if (e) await reflejarLocal('unidades', {
+  if (!e || (ultimo && ultimo.fecha > fecha)) return; // un avance con fecha anterior queda en el historial, pero no mueve la pieza
+  const cambia = e.id !== u.estatus_id;
+  await reflejarLocal('unidades', {
     id: u.id, estatus_id: e.id,
-    fecha_terminacion: ['bunker', 'lista', 'entregada'].includes(e.tipo) ? (u.fecha_terminacion || fecha) : u.fecha_terminacion,
-    fecha_entrega: e.tipo === 'entregada' ? (u.fecha_entrega || fecha) : u.fecha_entrega,
+    fecha_terminacion: ['bunker', 'lista', 'entregada'].includes(e.tipo) ? (u.fecha_terminacion || fecha) : cambia && ['inicio', 'proceso'].includes(e.tipo) ? null : u.fecha_terminacion,
+    fecha_entrega: e.tipo === 'entregada' ? (regresa ? fecha : u.fecha_entrega || fecha) : cambia && e.tipo !== 'garantia' ? null : u.fecha_entrega,
   });
 }
 function moverEstatus(u, alTerminar) {
@@ -235,7 +243,7 @@ function moverEstatus(u, alTerminar) {
     <p class="tenue"><span class="mono">${esc(u.folio || '')}</span> · ${vehiculo(u)} · ahora: ${etiquetaEstatus(estatusDe(u))}</p>${nota}
     <form id="f-mover" class="rejilla">
       <label>Nuevo estatus<select name="estatus_id"><option value="">— Igual (solo nota) —</option>${opciones}</select></label>
-      <label>Fecha<input type="date" name="fecha" value="${hoyISO()}" required></label>
+      <label>Fecha<input type="date" name="fecha" value="${hoyISO()}" max="${hoyISO()}" required></label>
       <label class="ancho">Comentario (opcional)<textarea name="comentario" placeholder="Ej. Ya se cosió la correa; falta tintura"></textarea></label>
       <div class="fila fin ancho"><button type="button" class="boton" data-cancelar>Cancelar</button><button class="boton primario">Guardar</button></div>
     </form>`);
@@ -288,9 +296,9 @@ function eliminarUnidad(u, nFotos, nAvances) {
     if (!navigator.onLine) return aviso('Eliminar necesita internet (también se borra de Drive).', 'roja');
     si.disabled = true; si.textContent = 'Eliminando…';
     try {
-      await sincronizar(); // primero sube lo pendiente de esta pieza
+      await sincronizarTodo(true); // primero sube lo pendiente de esta pieza
       const r = await funcion('admin-usuarios', { accion: 'eliminar_unidad', id: u.id });
-      await sincronizar(); // trae la marca de eliminada y limpia la copia del teléfono
+      await sincronizarTodo(); // trae la marca de eliminada y limpia la copia del teléfono
       cerrarModal();
       aviso(`Pieza eliminada${r.fotos ? ` (${r.fotos} foto${r.fotos === 1 ? '' : 's'} quitada${r.fotos === 1 ? '' : 's'} de Drive)` : ''}.`, 'ok');
       location.hash = '#/piezas';
@@ -303,7 +311,9 @@ function eliminarUnidad(u, nFotos, nAvances) {
 }
 
 // ---------- compartir avance (WhatsApp / correo) ----------
-function textoAvance(u, avances, { todos, vin }) {
+// Al cliente solo le llegan los cambios de estatus: los comentarios, las asignaciones y las marcas internas son del equipo.
+function textoAvance(u, historial, { todos, vin }) {
+  const avances = historial.filter((h) => h.estatus_id);
   const est = estatusDe(u);
   const cb = D.cobros.get(u.id);
   const l = [`*${cfg('nombre_taller') || ''}* — Avance de tu pieza`, ''];
@@ -313,17 +323,14 @@ function textoAvance(u, avances, { todos, vin }) {
   l.push(`Recibida: ${fFecha(u.fecha_ingreso)}`);
   if (u.fecha_promesa && !u.fecha_entrega) l.push(`Entrega estimada: ${fFecha(u.fecha_promesa)}`);
   l.push('');
-  const ultimo = avances.find((h) => h.estatus_id);
+  const ultimo = avances[0];
   l.push(`*Estatus: ${est?.nombre || 'Recibida'}*${ultimo ? ` (desde ${fFecha(ultimo.fecha)})` : ''}`);
   const hist = todos ? avances : avances.slice(0, 3);
   if (hist.length) {
     l.push('', todos ? 'Avances:' : 'Últimos avances:');
-    for (const h of [...hist].reverse()) l.push(`• ${fFecha(h.fecha)} — ${D.estatus.get(h.estatus_id)?.nombre || h.estatus_nombre || 'Nota'}${h.comentario ? ': ' + h.comentario : ''}`);
+    for (const h of [...hist].reverse()) l.push(`• ${fFecha(h.fecha)} — ${D.estatus.get(h.estatus_id)?.nombre || h.estatus_nombre || ''}`);
   }
-  if (cb && Number(cb.precio) > 0 && !cb.liquidado) {
-    const saldo = Number(cb.precio || 0) - Number(cb.anticipo || 0);
-    if (saldo > 0) l.push('', `Saldo pendiente: ${fDinero(saldo)}`);
-  }
+  if (saldoDe(cb) > 0) l.push('', `Saldo pendiente: ${fDinero(saldoDe(cb))}`);
   if (u.fecha_entrega) l.push('', `Entregada el ${fFecha(u.fecha_entrega)}. ¡Gracias por tu confianza!`);
   if (cfg('telefono_taller')) l.push('', `Dudas: ${cfg('telefono_taller')}`);
   return l.join('\n');

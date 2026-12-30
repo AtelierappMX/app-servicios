@@ -30,6 +30,8 @@ const tituloPieza = () => formatoPieza().titulo;
 // Aunque el dato esté oculto, si una pieza vieja lo trae se muestra con su nombre de siempre.
 const nombreCampo = (k) => formatoPieza().campos[k] || CAMPOS_PIEZA.find(([c]) => c === k)[1];
 
+const datoVisible = (k, u) => !!formatoPieza().campos[k] || !!u?.[k];
+
 // Los datos de la pieza en un formulario. u = la pieza que se corrige (nada si es nueva).
 const OTRO_TIPO = '__otro';
 function camposDePieza(u) {
@@ -37,7 +39,7 @@ function camposDePieza(u) {
   let tipo;
   if (f.tipos.length) {
     const lista = u?.tipo && !f.tipos.includes(u.tipo) ? [u.tipo, ...f.tipos] : f.tipos;
-    tipo = `<label>Tipo<select name="tipo">${u && !u.tipo ? '<option value=""></option>' : ''}${lista.map((t) => `<option${t === u?.tipo ? ' selected' : ''}>${esc(t)}</option>`).join('')}<option value="${OTRO_TIPO}">Otro (escribirlo)…</option></select></label>
+    tipo = `<label>Tipo<select name="tipo">${!u ? '<option value="">Elige…</option>' : !u.tipo ? '<option value=""></option>' : ''}${lista.map((t) => `<option${t === u?.tipo ? ' selected' : ''}>${esc(t)}</option>`).join('')}<option value="${OTRO_TIPO}">Otro (escribirlo)…</option></select></label>
       <label data-otro-tipo hidden>¿Qué es?<input name="tipo_otro" maxlength="40" autocomplete="off"></label>`;
   } else tipo = `<label>Tipo (qué es)<input name="tipo" value="${v('tipo')}" maxlength="40" autocomplete="off"></label>`;
   return tipo + CAMPOS_PIEZA.filter(([k]) => f.campos[k] || u?.[k])
