@@ -110,7 +110,7 @@ function aplicarEnMemoria(tabla, fila) {
 async function contarPendientes() {
   const cola = await tx(['cola'], 'readonly', (t) => pedirIDB(t.objectStore('cola').count()));
   const fotos = (await leerTodo('imagenes')).filter((i) => i.k.startsWith('pend:')).length;
-  return cola + fotos;
+  return cola + fotos + ((await metaLeer('tienda_enviando')) ? 1 : 0); // y la venta de la tienda que no se sabe si llegó
 }
 const hayDatosLocales = async () => !!(await metaLeer('ultima_sync'));
 
@@ -134,10 +134,12 @@ function vaciarMemoria() {
 // La sesión se cerró sin que la persona lo pidiera y quedaban cambios o fotos por subir: se borra la copia de los datos,
 // pero lo pendiente se guarda hasta que esa misma persona vuelva a entrar (dueno = { id, nombre }).
 async function conservarPendientes(dueno) {
+  const venta = await metaLeer('tienda_enviando');
   await tx([...TABLAS, 'meta', 'imagenes'], 'readwrite', (t) => {
     for (const x of TABLAS) t.objectStore(x).clear();
     t.objectStore('meta').clear();
     t.objectStore('meta').put({ k: 'pendientes_de', v: dueno });
+    if (venta) t.objectStore('meta').put({ k: 'tienda_enviando', v: venta });
     const im = t.objectStore('imagenes');
     im.getAllKeys().onsuccess = (e) => { for (const k of e.target.result) if (!String(k).startsWith('pend:')) im.delete(k); };
   });

@@ -5,6 +5,7 @@
 const MODULO_TXT = {
   piezas: ['Piezas', 'Recibir, trabajar, cobrar y entregar lo que dejan los clientes'],
   crm: ['CRM', 'Clientes, cotizaciones, agenda y conversaciones'],
+  marchante: ['Punto de venta', 'Vender desde el celular con el inventario de la caja (Marchante)'],
   web: ['Chat de su página', 'El asistente que contesta en su página web'],
   whatsapp: ['WhatsApp', 'Mandar y recibir por WhatsApp'],
   ia: ['Inteligencia artificial', 'Respuestas con IA cuando el diagrama no alcanza'],
@@ -15,7 +16,7 @@ let datosTalleres = null;
 // Las que se pueden elegir y lo que incluyen las dice el servidor (datosTalleres.plantillas); aquí solo van los textos.
 const PLANTILLA_TXT = {
   servicios: ['Servicios', 'Talleres que reciben algo, lo trabajan y lo entregan.', 'Agenda con horarios'],
-  comercio: ['Comercio', 'Tienditas y comercios: clientes y compras, sin recibir piezas.', 'Ventas e inventario con Marchante'],
+  comercio: ['Comercio', 'Tienditas y comercios que venden productos: punto de venta, inventario y clientes.'],
   automotriz: ['Automotriz', 'Vehículos, diagnósticos y refacciones.'],
   distribucion: ['Distribución', 'Pedidos, almacenes y rutas.'],
 };
@@ -291,7 +292,7 @@ function nuevoTaller() {
 }
 
 // ---------- lo que ve la empresa ----------
-// Inicio de una empresa sin «Piezas». El punto de venta llegará aquí cuando se conecte Marchante.
+// Inicio de una empresa sin «Piezas» y sin punto de venta (con él, el inicio es vistaTienda, en tienda.js).
 function vistaInicio() {
   const dinero = puede('dinero'), mes = hoyISO().slice(0, 7);
   const compras = vivos('tickets').filter((t) => String(t.fecha || '').startsWith(mes));
@@ -307,7 +308,7 @@ function vistaInicio() {
 async function pintarFunciones() {
   const filas = await rest('/taller_modulos?select=modulo,incluido,prendido').catch(() => null), p = $('#p-funciones');
   if (!filas || !p) return; // sin internet no se muestra
-  const de = Object.fromEntries(filas.map((f) => [f.modulo, f])), hay = Object.keys(MODULO_TXT).filter((m) => de[m]?.incluido ?? true);
+  const de = Object.fromEntries(filas.map((f) => [f.modulo, f])), hay = Object.keys(MODULO_TXT).filter((m) => de[m]?.incluido ?? m !== 'marchante');
   p.hidden = false;
   p.innerHTML = `<h2>Funciones</h2><p class="tenue chica">Lo que incluye tu plan. Apagar una función la oculta a todo tu equipo; no borra nada y la puedes volver a prender.</p>
     <div class="ta-accesos">${hay.map((m) => `<label class="check"><input type="checkbox" data-funcion="${m}" ${de[m]?.prendido ?? true ? 'checked' : ''}><span><b>${MODULO_TXT[m][0]}</b><span class="tenue chica ta-que">${MODULO_TXT[m][1]}</span></span></label>`).join('')}</div>`;
@@ -322,6 +323,7 @@ async function pintarFunciones() {
         }
         await rest('/rpc/modulo_prender', { method: 'POST', body: JSON.stringify({ p_modulo: m, p_prendido: c.checked }) });
         yo.apagados = (yo.apagados || []).filter((x) => x !== m).concat(c.checked ? [] : [m]);
+        if (m === 'marchante') yo.tienda = c.checked;
         localStorage.setItem(CLAVE_PERFIL, JSON.stringify(yo));
         aviso(`${MODULO_TXT[m][0]}: ${c.checked ? 'prendido' : 'apagado'}. Tu equipo lo ve al volver a abrir la app.`, 'ok');
         pintarBarra(yo); navegar();

@@ -28,6 +28,7 @@ function aviso(texto, tipo = '') {
   d.setAttribute('role', 'status');
   d.textContent = texto;
   document.body.append(d);
+  try { d.popover = 'manual'; d.showPopover(); } catch { d.removeAttribute('popover'); } // así se ve también encima de una ventana abierta
   setTimeout(() => d.remove(), 5000);
 }
 
@@ -398,6 +399,7 @@ function pantallaPausa() {
 let yo = null;
 // Una empresa sin «Piezas» (una tienda, por ejemplo) no ve tablero, terminadas ni entregas.
 const sinPiezas = (p = yo) => !!p?.apagados?.includes('piezas');
+// Con punto de venta, el inicio de una empresa sin «Piezas» es su tienda (tienda.js).
 const RUTAS_PIEZAS = ['piezas', 'terminadas', 'notificaciones', 'cobros', 'entregadas'];
 function pintarBarra(perfil) {
   document.getElementById('quien').textContent = perfil ? `${perfil.nombre || cuentaDe(perfil)} · ${ROL_TXT[perfil.rol]}` : '';
@@ -406,6 +408,7 @@ function pintarBarra(perfil) {
   menu.innerHTML = perfil ? (perfil.rol === 'ventas' ? [['../crm/conectado.html', 'crm', 'CRM'], ['#/perfil', 'perfil', 'Mi perfil']] : [
     ['#/', 'tablero', sinPiezas(perfil) ? 'Inicio' : perfil.rol === 'editor' ? 'Mis trabajos' : 'Tablero'], ['#/piezas', 'piezas', 'Piezas'],
     ['#/terminadas', 'terminadas', perfil.rol === 'editor' ? 'Mis terminadas' : 'Terminadas'],
+    ...(conTienda(perfil) ? [...(sinPiezas(perfil) ? [] : [['#/tienda', 'tienda', 'Tienda']]), ...(vendeTienda(perfil) ? [['#/vender', 'vender', 'Vender']] : []), ['#/productos', 'productos', 'Productos']] : []),
     ...(['supervisora', 'lector'].includes(perfil.rol) ? [['#/notificaciones', 'notificaciones', 'Notificaciones']] : []),
     ...(['admin', 'lector'].includes(perfil.rol) ? [['#/cobros', 'cobros', 'Por cobrar'], ['#/entregadas', 'entregadas', 'Entregadas'], ['#/compras', 'compras', 'Compras']] : []),
     ...(perfil.rol === 'admin' ? [['#/config', 'config', 'Configuración'], ['#/admin', 'admin', 'Administración']] : []),
@@ -454,6 +457,9 @@ const ICONOS = {
   config: '<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>',
   admin: '<circle cx="9" cy="8.5" r="3"/><path d="M3.5 19a5.5 5.5 0 0 1 11 0M15.5 5.8a3 3 0 0 1 0 5.4M17.5 19a5.5 5.5 0 0 0-2.3-4.4"/>',
   talleres: '<path d="M4 9.5 5.5 4h13L20 9.5M4 9.5a2.7 2.7 0 0 0 5.3 0 2.7 2.7 0 0 0 5.4 0 2.7 2.7 0 0 0 5.3 0M5.5 12.5V20h13v-7.5M10 20v-4.5h4V20"/>',
+  vender: '<path d="M4 5h2l2.2 10.2a1 1 0 0 0 1 .8h8a1 1 0 0 0 1-.8L19.8 8.5H7"/><circle cx="10" cy="19.5" r="1.2"/><circle cx="16.5" cy="19.5" r="1.2"/>',
+  productos: '<rect x="4" y="4" width="7" height="7" rx="1.2"/><rect x="13" y="4" width="7" height="7" rx="1.2"/><rect x="4" y="13" width="7" height="7" rx="1.2"/><path d="M13 14.5h7M13 18.5h7"/>',
+  tienda: '<path d="M4 9.5 5.5 4h13L20 9.5M4 9.5a2.7 2.7 0 0 0 5.3 0 2.7 2.7 0 0 0 5.4 0 2.7 2.7 0 0 0 5.3 0M5.5 12.5V20h13v-7.5M10 20v-4.5h4V20"/>',
   mas: '<circle cx="5.5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="18.5" cy="12" r="1.3"/>',
   mas_activo: '<rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/>',
   nueva: '<path d="M12 5v14M5 12h14"/>',
@@ -464,17 +470,18 @@ const ICONOS = {
   buscar: '<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/>',
 };
 const icono = (n) => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${ICONOS[n] || ''}</svg>`;
-const RUTAS_PRINCIPALES = ['tablero', 'piezas', 'terminadas', 'notificaciones'];
+const RUTAS_PRINCIPALES = ['tablero', 'piezas', 'terminadas', 'notificaciones'], RUTAS_TIENDA = ['tablero', 'productos', 'compras'];
 function pintarTabs(perfil, items) {
   const tabs = document.getElementById('tabs');
   const hoja = document.getElementById('hoja-mas');
   tabs.hidden = !perfil;
   if (!perfil) { tabs.innerHTML = ''; return; }
-  const corto = { tablero: 'Inicio', piezas: 'Piezas', terminadas: 'Terminadas', notificaciones: 'Avisos' };
-  const principales = items.filter(([, r]) => RUTAS_PRINCIPALES.includes(r));
-  const resto = items.filter(([, r]) => !RUTAS_PRINCIPALES.includes(r));
+  const corto = { tablero: 'Inicio', piezas: 'Piezas', terminadas: 'Terminadas', notificaciones: 'Avisos', productos: 'Productos', compras: 'Compras' };
+  const tienda = conTienda(perfil) && sinPiezas(perfil), primero = tienda ? RUTAS_TIENDA : RUTAS_PRINCIPALES;
+  const principales = items.filter(([, r]) => primero.includes(r));
+  const resto = items.filter(([, r]) => !primero.includes(r) && !(tienda && r === 'vender'));
   const tab = ([h, r]) => `<a href="${h}" data-ruta="${r}">${icono(r)}<span>${corto[r]}</span></a>`;
-  const centro = puede('recibir') && !sinPiezas(perfil) ? `<a href="#/nueva" class="tab-nueva" data-ruta="nueva" aria-label="Recibir pieza">${icono('nueva')}</a>` : '';
+  const centro = puede('recibir') && !sinPiezas(perfil) ? `<a href="#/nueva" class="tab-nueva" data-ruta="nueva" aria-label="Recibir pieza">${icono('nueva')}</a>` : tienda && vendeTienda(perfil) ? `<a href="#/vender" class="tab-nueva" data-ruta="vender" aria-label="Vender">${icono('vender')}</a>` : '';
   tabs.innerHTML = principales.slice(0, 2).map(tab).join('') + centro + principales.slice(2).map(tab).join('')
     + `<button type="button" data-ruta="mas" data-abrir-mas>${icono('mas')}<span>Más</span></button>`;
   hoja.innerHTML = `<div class="hoja-asa"></div>
@@ -937,7 +944,7 @@ function navegar() {
     return;
   }
   const rutas = [
-    [/^\/$/, () => (sinPiezas() ? vistaInicio() : vistaTablero()), 'tablero'],
+    [/^\/$/, () => (!sinPiezas() ? vistaTablero() : conTienda() ? vistaTienda() : vistaInicio()), 'tablero'],
     [/^\/pieza\/([\w-]+)$/, (m) => vistaPieza(m[1]), 'piezas'],
     [/^\/nueva$/, () => (puede('recibir') ? vistaNuevaPieza() : (location.hash = '#/')), 'tablero'],
     [/^\/piezas$/, () => vistaPiezas(), 'piezas'],
@@ -948,6 +955,9 @@ function navegar() {
     [/^\/config$/, () => (yo.rol === 'admin' ? vistaConfig() : (location.hash = '#/')), 'config'],
     [/^\/admin$/, () => (yo.rol === 'admin' ? pantallaAdmin() : (location.hash = '#/')), 'admin'],
     [/^\/talleres(?:\/([\w-]+))?$/, (m) => (yo.plataforma ? vistaTalleres(m[1]) : (location.hash = '#/')), 'talleres'],
+    [/^\/tienda$/, () => (conTienda() && !sinPiezas() ? vistaTienda() : (location.hash = '#/')), 'tienda'],
+    [/^\/vender$/, () => (vendeTienda() ? vistaVender() : (location.hash = '#/')), 'vender'],
+    [/^\/productos$/, () => (conTienda() ? vistaProductos() : (location.hash = '#/')), 'productos'],
     [/^\/perfil$/, () => vistaPerfil(), 'perfil'],
     [/^\/notificaciones$/, () => (['supervisora', 'lector'].includes(yo.rol) ? vistaNotificaciones() : (location.hash = '#/')), 'notificaciones'],
   ];
@@ -1122,7 +1132,9 @@ async function iniciar(enlace = leerEnlaceCorreo()) {
     // Taller en pausa: no entra nadie. No se cierra la sesión ni se borra la copia (puede haber cambios sin subir).
     if ((await rest('/rpc/mi_taller_en_pausa', { method: 'POST', body: '{}' }).catch(() => false)) === true) return pantallaPausa();
     if (!perfil || !perfil.activo) return sesionTerminada('Tu usuario no está activo. Pide al administrador que lo active.');
-    perfil.apagados = (await rest('/taller_modulos?select=modulo&prendido=eq.false').catch(() => [])).map((m) => m.modulo);
+    const modulos = await rest('/taller_modulos?select=modulo,incluido,prendido').catch(() => []);
+    perfil.apagados = modulos.filter((m) => !m.prendido).map((m) => m.modulo);
+    perfil.tienda = modulos.some((m) => m.modulo === 'marchante' && m.incluido && m.prendido);
     perfil.plataforma = perfil.rol === 'admin' && (await rest('/rpc/soy_plataforma', { method: 'POST', body: '{}' }).catch(() => false)) === true;
     const anterior = JSON.parse(localStorage.getItem(CLAVE_PERFIL) || 'null');
     // Lo que otra persona dejó sin subir en este aparato no se borra sin preguntar.
@@ -1161,6 +1173,7 @@ async function iniciar(enlace = leerEnlaceCorreo()) {
     if (!(await hayDatosLocales())) { app.innerHTML = `<p class="alerta roja">No se pudieron descargar los datos: ${esc(estadoSync.error || 'sin conexión')}.</p><button class="boton separa" data-recargar>Reintentar</button>`; return; }
   } else sincronizar();
   navegar();
+  if (vendeTienda()) retomarVenta();
   renovarAvisos();
   if (!localStorage.getItem(CLAVE_ACTIVIDAD)) marcarActividad(); // empieza a contar (después cuenta cada toque)
 }

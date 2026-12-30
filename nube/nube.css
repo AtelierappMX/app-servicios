@@ -8,6 +8,7 @@
 .form-usuario { display: grid; grid-template-columns: 2fr 1.4fr 1fr auto; gap: .6rem; align-items: end; margin-bottom: .5rem; }
 .cambios { font-size: .82rem; max-width: 520px; overflow-wrap: anywhere; }
 .alerta.flotante { position: fixed; left: 50%; bottom: 1.2rem; transform: translateX(-50%); z-index: 50; max-width: min(92vw, 560px); box-shadow: 0 6px 24px rgba(21, 21, 21, .18); }
+.alerta.flotante[popover] { top: auto; right: auto; margin: 0; }
 td .boton + .boton { margin-left: .3rem; }
 @media (max-width: 720px) {
   .form-usuario { grid-template-columns: 1fr; }
@@ -187,3 +188,99 @@ body.con-camara { overflow: hidden; }
 .espacio { max-width: 420px; margin: .5rem 0; }
 .espacio progress { width: 100%; height: .6rem; accent-color: var(--marca); }
 .espacio progress.casi { accent-color: #b3261e; }
+
+/* Tienda (tienda.js y lector.js): vender, productos y el día, con el inventario de la caja. */
+.ti-portada .ti-dia { gap: .6rem; flex-wrap: wrap; }
+.ti-portada .ti-dia .fila { flex-wrap: nowrap; gap: .35rem; }
+.ti-portada .ti-dia input { min-height: 34px; padding: .2rem .5rem; width: auto; }
+.ti-portada .portada-cifras { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.ti-portada .portada-cifras b { font-size: clamp(1.25rem, 5.6vw, 1.9rem); overflow-wrap: anywhere; }
+.ti-dos { display: grid; gap: 1rem; align-items: start; }
+.ti-dos > div { min-width: 0; }
+.ti-lista { list-style: none; margin: 0; padding: 0; }
+.ti-lista li { display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: .6rem 0; border-top: 1px solid color-mix(in srgb, var(--borde) 60%, #fff); }
+.ti-lista li:first-child { border-top: 0; }
+.ti-lista li > div, .ti-lista button > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.ti-lista li > div > b, .ti-lista li > div > span, .ti-lista button > span > b, .ti-lista button > span > span { display: block; }
+.ti-lista li > button { flex: 1; display: flex; align-items: center; justify-content: space-between; gap: .75rem; min-height: 44px; padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.ti-lista li > button:hover b { color: var(--marca-tinta); }
+.ti-lista b { font-weight: 500; }
+.ti-lista .pastilla, .ti-lista li > .fila { flex: none; }
+.ti-lista.panel { padding-block: .4rem; }
+.ti-der { text-align: right; flex: none; }
+.ti-cancelada b { text-decoration: line-through; color: var(--suave); }
+.ti-mal { border-color: var(--rojo); }
+.ti-mal li { flex-wrap: wrap; }
+.ti-cero { color: var(--rojo); }
+.ti-formas { display: grid; grid-template-columns: 1fr auto; gap: .45rem 1rem; margin: 0 0 .75rem; }
+.ti-formas dt { color: var(--suave); }
+.ti-formas dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.ti-conectar { max-width: 640px; }
+.ti-conectar li { margin: .35rem 0; }
+.ti-codigo { margin: .5rem 0; font-size: clamp(1.7rem, 8vw, 2.6rem); font-weight: 500; letter-spacing: .06em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ti-buscar { display: flex; gap: .5rem; }
+.ti-buscar input { flex: 1; min-width: 0; }
+.ti-buscar .boton { flex: none; min-height: 44px; }
+.ti-filtros { margin: .75rem 0; flex-wrap: nowrap; }
+.ti-filtros .fila { gap: .4rem; }
+.ti-vender { display: grid; gap: 1rem; margin-top: .75rem; }
+.ti-vender > * { min-width: 0; }
+.ti-productos { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: .6rem; margin-top: .75rem; }
+.ti-productos button { display: flex; flex-direction: column; align-items: flex-start; gap: .1rem; min-height: 92px; padding: .7rem .8rem; text-align: left; font: inherit; color: inherit; background: var(--panel); border: 1px solid transparent; border-radius: var(--radio-chico); box-shadow: var(--sombra); cursor: pointer; }
+.ti-productos button:active { transform: scale(.98); }
+.ti-productos button:focus-visible, .ti-lista button:focus-visible, .ti-ver:focus-visible, .ti-enlace:focus-visible { outline: 2px solid var(--marca); outline-offset: 2px; }
+.ti-productos button.lleva { border-color: var(--marca); background: var(--marca-suave); }
+.ti-productos b { font-weight: 500; line-height: 1.25; overflow-wrap: anywhere; }
+.ti-precio { margin-top: auto; font-size: 1.1rem; font-variant-numeric: tabular-nums; }
+.ti-carrito { margin: 0; scroll-margin-top: 80px; }
+.ti-pasos { display: flex; align-items: center; gap: .45rem; flex: none; font-variant-numeric: tabular-nums; }
+.ti-pasos .boton { min-width: 36px; min-height: 36px; padding-inline: .5rem; }
+.ti-pasos > b { min-width: 4.4rem; text-align: right; }
+.ti-enlace { border: 0; padding: .3rem 0; background: none; font: inherit; font-size: .86rem; color: var(--marca-tinta); text-decoration: underline; cursor: pointer; }
+.ti-total { margin: .6rem 0; padding-top: .7rem; border-top: 1px solid var(--borde); }
+.ti-total b { font-size: 1.6rem; font-weight: 400; font-variant-numeric: tabular-nums; }
+.ti-cobrar { width: 100%; margin-top: .5rem; }
+.ti-barra { position: fixed; z-index: 15; left: 12px; right: 12px; bottom: calc(var(--tabs-alto) + 34px + env(safe-area-inset-bottom)); display: flex; align-items: center; gap: .75rem; padding: .5rem .5rem .5rem 1.1rem; color: #fff; background: var(--marca-tinta); border-radius: 999px; box-shadow: 0 10px 26px -10px rgba(0, 0, 0, .5); }
+.ti-barra[hidden] { display: none; }
+.ti-carrito [data-cobrar] { display: none; } /* en el teléfono se cobra desde la barra de abajo */
+.ti-ver { flex: 1; min-width: 0; border: 0; padding: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.ti-ver b { display: block; font-size: 1.2rem; font-weight: 500; line-height: 1.15; }
+.ti-ver span { font-size: .82rem; opacity: .85; }
+.ti-vender:has(+ .ti-barra:not([hidden])) { padding-bottom: 84px; }
+.ti-grande { margin: 0 0 .6rem; font-size: 2.4rem; font-weight: 300; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.ti-grande small { font-size: 1rem; color: var(--suave); }
+.ti-cobro > .tenue:first-child { margin: 0; }
+.ti-fin { text-align: center; padding: .5rem 0; }
+.ti-fin .carga-giro { margin: 1rem auto; }
+.ti-metodos { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: .4rem; margin: .4rem 0 .9rem; padding: 0; border: 0; min-width: 0; }
+.ti-metodos legend { margin-bottom: .3rem; padding: 0; color: var(--suave); }
+.ti-metodos label { display: block; position: relative; margin: 0; }
+.ti-metodos input { position: absolute; opacity: 0; width: 100%; height: 100%; min-height: 0; margin: 0; cursor: pointer; }
+.ti-metodos span { display: grid; place-items: center; min-height: 46px; padding: .3rem; font-size: .95rem; color: var(--texto); border: 1px solid var(--borde); border-radius: var(--radio-chico); }
+.ti-metodos :checked + span { border-color: var(--marca); background: var(--marca-suave); color: var(--marca-tinta); font-weight: 600; }
+.ti-metodos :focus-visible + span { outline: 2px solid var(--marca); outline-offset: 2px; }
+.ti-cambio { min-height: 1.9rem; margin: .5rem 0 0; font-size: 1.2rem; }
+.ti-mover { margin-top: .5rem; padding-top: 1rem; border-top: 1px solid var(--borde); }
+.ti-lector { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; border-radius: 0; background: #000; color: #fff; }
+.ti-lector[open] { display: grid; place-items: end center; }
+.ti-lector video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.ti-lector p { position: absolute; top: calc(1.2rem + env(safe-area-inset-top)); left: 0; right: 0; margin: 0; text-align: center; text-shadow: 0 1px 4px #000; }
+.ti-lector .boton { position: relative; margin-bottom: calc(1.6rem + env(safe-area-inset-bottom)); }
+.ti-mira { position: absolute; inset: 0; margin: auto; width: min(78vw, 380px); height: 150px; border: 2px solid rgba(255, 255, 255, .9); border-radius: 18px; box-shadow: 0 0 0 200vmax rgba(0, 0, 0, .38); }
+@media (min-width: 900px) {
+  .ti-dos { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); }
+  .ti-vender { grid-template-columns: minmax(0, 1.5fr) minmax(320px, 1fr); align-items: start; padding-bottom: 0 !important; }
+  .ti-carrito { position: sticky; top: 80px; }
+  .ti-barra { display: none; }
+  .ti-carrito [data-cobrar] { display: block; }
+  .ti-portada .portada-cifras { grid-template-columns: repeat(var(--n), minmax(0, 1fr)); }
+}
+.ti-cobro .chip, .ti-filtros .chip { font-family: inherit; font-size: .95rem; min-height: 40px; border: 1px solid var(--borde); }
+#ti > .panel { margin-top: 1rem; }
+.ti-dos { margin-top: 1rem; }
+.ti-dos .panel { margin: 0 0 1rem; }
+@media (max-width: 899px) {
+  body:has(.ti-barra:not([hidden])) .alerta.flotante { bottom: calc(var(--tabs-alto) + 112px + env(safe-area-inset-bottom)); }
+  .ti-portada .portada-cifras > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+}
+.ti-cobro label + .fila { margin-top: .55rem; gap: .4rem; }
