@@ -1,0 +1,14 @@
+/* Sección del checador. Usa las letras y colores de la portada. Sube este archivo a la carpeta portada/ */
+.checador { padding: 64px 20px; }
+.checador-caja { max-width: 720px; margin: 0 auto; padding: 36px 28px; border: 1px solid rgba(243, 241, 234, .18); border-radius: 24px; background: #211014; text-align: center; }
+.checador-ceja { margin: 0 0 6px; font-size: 14px; letter-spacing: .08em; text-transform: uppercase; opacity: .7; }
+.checador h2 { margin: 0 0 14px; }
+.checador ul { display: inline-block; margin: 8px 0 24px; padding-left: 20px; text-align: left; }
+.checador-botones { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px; margin: 0; }
+.checador-botones a { padding: 12px 26px; border-radius: 999px; font-weight: 400; text-decoration: none; }
+.checador-botones .checador-principal { background: #f3f1ea; color: #7a1e2b; }
+.checador-botones .checador-entrar { border: 1px solid rgba(243, 241, 234, .45); color: #f3f1ea; }
+.checador-nota { margin: 14px 0 0; font-size: 14px; opacity: .7; }
+
+/* en pantallas angostas el menú de arriba no tiene espacio para otro enlace */
+@media (max-width: 1199px) { header a[href="#checador"] { display: none; } }

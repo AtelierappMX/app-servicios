@@ -2,7 +2,7 @@
 // se mandan completos a la app. Solo los apartados de esta portada se quedan aquí; si agregas uno, súmalo a la lista.
 'use strict';
 (() => {
-  const APARTADOS = ['', '#inicio', '#para-quien', '#que-hace', '#por-dentro', '#lo-que-viene', '#empezar', '#contacto', '#lg'];
+  const APARTADOS = ['', '#inicio', '#para-quien', '#que-hace', '#por-dentro', '#lo-que-viene', '#empezar', '#checador', '#contacto', '#lg'];
   const seguir = () => {
     if (!APARTADOS.includes(location.hash) || /[?&](code|token|token_hash|error|error_code)=/.test(location.search)) location.replace('nube/index.html' + location.search + location.hash);
   };
