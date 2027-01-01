@@ -17,8 +17,8 @@ const sumarDias = (iso, n) => { if (!iso) return null; const d = new Date(String
 const nivelDias = (d) => (d == null ? 'gris' : d <= 7 ? 'verde' : d <= 15 ? 'ambar' : d <= 30 ? 'naranja' : 'rojo');
 const pildoraDias = (d) => (d == null ? '' : `<span class="dias dias-${nivelDias(d)}" title="Días desde que ingresó"><b>${d}</b> día${d === 1 ? '' : 's'}</span>`);
 const etiquetaEstatus = (e) => (e ? `<span class="etiqueta-est" style="--c:${esc(e.color || '#a99d8b')}">${esc(e.nombre)}</span>` : '<span class="tenue">Sin estatus</span>');
-// Descripción corta de la pieza (tipo, marca, modelo, color).
-const vehiculo = (u) => [u.tipo, u.marca, u.modelo, u.color].filter(Boolean).map(esc).join(' ');
+// Descripción corta de la pieza (tipo, marca, modelo, color). Un vehículo lleva también su año y su placa.
+const vehiculo = (u) => [esc(vehiculoTxt(u)), placaHtml(u)].filter(Boolean).join(' ');
 const vivos = (t) => [...D[t].values()].filter((f) => !f.borrado);
 // Qué ve y hace cada rol en pantalla (la seguridad real la pone el servidor: RLS y triggers en instalar.sql).
 //   lector = Recepción · editor = Artesana · supervisora = asigna y corrige, sin dinero.
@@ -318,7 +318,7 @@ function textoAvance(u, historial, { todos, vin }) {
   const cb = D.cobros.get(u.id);
   const l = [`*${cfg('nombre_taller') || ''}* — Avance de tu pieza`, ''];
   if (cb?.cliente) l.push(`Hola ${cb.cliente.split(' ')[0]}, te compartimos cómo va tu pieza:`, '');
-  l.push(`Folio: ${u.folio || 'por asignar'}`, `Pieza: ${[u.tipo, u.marca, u.modelo, u.color].filter(Boolean).join(' ')}`);
+  l.push(`Folio: ${u.folio || 'por asignar'}`, `Pieza: ${vehiculoTxt(u)}`, ...(u.placa ? [`Placa: ${u.placa}`] : []));
   if (vin && u.vin) l.push(`No. de serie: ${u.vin}`);
   l.push(`Recibida: ${fFecha(u.fecha_ingreso)}`);
   if (u.fecha_promesa && !u.fecha_entrega) l.push(`Entrega estimada: ${fFecha(u.fecha_promesa)}`);
@@ -340,7 +340,7 @@ function textoAlta(u, { vin }) {
   const cb = D.cobros.get(u.id);
   const l = [`*${cfg('nombre_taller') || ''}* — Recibimos tu pieza`, ''];
   if (cb?.cliente) l.push(`Hola ${cb.cliente.split(' ')[0]}, ya tenemos tu pieza:`, '');
-  l.push(`Folio: ${u.folio || 'por asignar'}`, `Pieza: ${[u.tipo, u.marca, u.modelo, u.color].filter(Boolean).join(' ')}`);
+  l.push(`Folio: ${u.folio || 'por asignar'}`, `Pieza: ${vehiculoTxt(u)}`, ...(u.placa ? [`Placa: ${u.placa}`] : []));
   if (vin && u.vin) l.push(`No. de serie: ${u.vin}`);
   if (u.trabajo) l.push(`Trabajo: ${u.trabajo}`);
   l.push(`Recibida: ${fFecha(u.fecha_ingreso)}`);
@@ -354,10 +354,10 @@ function textoAlta(u, { vin }) {
 }
 function compartirAvance(u, avances, fotos, { alta = false, archivos = [] } = {}) {
   const cb = D.cobros.get(u.id);
-  const ag = { whatsapp: cb?.telefono, correo: cb?.correo }; // se le manda al cliente de la pieza
+  const agencia = deAgencia(u), ag = agencia ? agenciaDe(u) : { whatsapp: cb?.telefono, correo: cb?.correo }; // se le manda a la agencia o al cliente de la pieza
   if (alta) fotos = archivos.map((b, i) => ({ blob: b, url: URL.createObjectURL(b), i }));
   const puedeArchivos = !!navigator.canShare?.({ files: [new File([''], 'x.jpg', { type: 'image/jpeg' })] });
-  const m = abrirModal(`<h2>${alta ? 'Avisar al cliente que se recibió' : 'Compartir avance'}</h2>
+  const m = abrirModal(`<h2>${alta ? `Avisar ${agencia ? 'a la agencia' : 'al cliente'} que se recibió` : 'Compartir avance'}</h2>
     <div class="fila">${alta ? '' : '<label class="check"><input type="checkbox" id="c-todos"> Incluir todos los avances</label>'}
       <label class="check"><input type="checkbox" id="c-vin" ${alta ? '' : 'checked'}> Incluir ${esc(nombreCampo('vin').toLowerCase())}</label></div>
     ${fotos.length ? `<div class="separa"><b>Fotos</b> <span class="tenue chica">(toca para quitar o agregar)</span>
@@ -366,8 +366,8 @@ function compartirAvance(u, avances, fotos, { alta = false, archivos = [] } = {}
     <label class="separa">Mensaje (puedes editarlo)<textarea id="c-texto" class="mensaje-compartir"></textarea></label>
     <div class="rejilla separa">
       <label>WhatsApp (número)<input id="c-wa" type="tel" placeholder="Ej. 8112345678" value="${esc(ag?.whatsapp || '')}"></label>
-      <label>Correo<input id="c-correo" type="email" placeholder="correo@cliente.com" value="${esc(ag?.correo || '')}"></label></div>
-    <p class="tenue chica">Si dejas el número vacío, WhatsApp te deja elegir el contacto o grupo. Se toman de los datos del cliente de la pieza.</p>
+      <label>Correo<input id="c-correo" type="email" placeholder="${agencia ? 'correo@agencia.com' : 'correo@cliente.com'}" value="${esc(ag?.correo || '')}"></label></div>
+    <p class="tenue chica">Si dejas el número vacío, WhatsApp te deja elegir el contacto o grupo. Se toman de los datos ${agencia ? 'de la agencia, en Configuración' : 'del cliente de la pieza'}.</p>
     <div class="fila fin separa">
       <button class="boton" id="c-copiar">Copiar</button>
       ${alta ? '<button class="boton" id="c-cerrar">Ahora no</button>' : '<button class="boton" id="c-mail">Correo</button>'}
@@ -375,7 +375,7 @@ function compartirAvance(u, avances, fotos, { alta = false, archivos = [] } = {}
       ${puedeArchivos ? '<button class="boton verde" id="c-compartir">Enviar con fotos</button>' : ''}</div>`);
   activarFotos(m);
   const ta = $('#c-texto', m);
-  const generar = () => (ta.value = alta ? textoAlta(u, { vin: $('#c-vin', m).checked }) : textoAvance(u, avances, { todos: $('#c-todos', m).checked, vin: $('#c-vin', m).checked }));
+  const generar = () => (ta.value = agencia ? textoAgencia(u, avances, { alta, vin: $('#c-vin', m).checked, todos: !!$('#c-todos', m)?.checked }) : alta ? textoAlta(u, { vin: $('#c-vin', m).checked }) : textoAvance(u, avances, { todos: $('#c-todos', m).checked, vin: $('#c-vin', m).checked }));
   generar();
   if ($('#c-todos', m)) $('#c-todos', m).onchange = generar;
   if (alta) {
@@ -414,7 +414,7 @@ function compartirAvance(u, avances, fotos, { alta = false, archivos = [] } = {}
     window.open(`https://wa.me/${num}?text=${encodeURIComponent(ta.value)}`, '_blank', 'noopener');
   };
   if ($('#c-mail', m)) $('#c-mail', m).onclick = () => {
-    const asunto = `Avance de tu pieza ${u.folio || ''} — ${cfg('nombre_taller') || ''}`.replace(/\s+/g, ' ').trim();
+    const asunto = `Avance de ${agencia ? 'la unidad' : 'tu pieza'} ${u.folio || ''} — ${cfg('nombre_taller') || ''}`.replace(/\s+/g, ' ').trim();
     location.href = `mailto:${encodeURIComponent($('#c-correo', m).value.trim())}?subject=${encodeURIComponent(asunto)}&body=${encodeURIComponent(ta.value.replace(/\*/g, ''))}`;
   };
 }

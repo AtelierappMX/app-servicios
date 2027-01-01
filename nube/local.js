@@ -457,7 +457,9 @@ async function quitarCopiaDeEliminadas(ids, ajenas = false) {
 
 // La supervisora no puede leer "cobros" (dinero): en su lugar baja "clientes_pieza" (solo nombre, teléfono y correo)
 // y se guarda en el mismo lugar, así las pantallas muestran el cliente sin que el teléfono tenga precios.
-const origenDe = (t) => (t === 'cobros' && typeof yo !== 'undefined' && yo?.rol === 'supervisora' ? 'clientes_pieza' : t);
+// Igual con las agencias: a supervisión solo le llega el nombre y la forma del folio.
+const SIN_DINERO = { cobros: 'clientes_pieza', agencias: 'agencias_nombres' };
+const origenDe = (t) => (typeof yo !== 'undefined' && yo?.rol === 'supervisora' && SIN_DINERO[t]) || t;
 
 // Baja una lista completa de 1000 en 1000 (el servidor nunca manda más de 1000 filas de un jalón).
 async function bajarPaginas(ruta, alLlegar) {

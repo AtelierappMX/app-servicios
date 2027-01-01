@@ -4,6 +4,7 @@
 'use strict';
 const MODULO_TXT = {
   piezas: ['Piezas', 'Recibir, trabajar, cobrar y entregar lo que dejan los clientes'],
+  agencias: ['Agencias y vehículos', 'Recibir vehículos con placa y VIN, por agencia y con el folio de cada una'],
   crm: ['CRM', 'Clientes, cotizaciones, agenda y conversaciones'],
   marchante: ['Punto de venta', 'Vender desde el celular con el inventario de la caja (Marchante)'],
   web: ['Chat de su página', 'El asistente que contesta en su página web'],
@@ -308,7 +309,7 @@ function vistaInicio() {
 async function pintarFunciones() {
   const filas = await rest('/taller_modulos?select=modulo,incluido,prendido').catch(() => null), p = $('#p-funciones');
   if (!filas || !p) return; // sin internet no se muestra
-  const de = Object.fromEntries(filas.map((f) => [f.modulo, f])), hay = Object.keys(MODULO_TXT).filter((m) => de[m]?.incluido ?? m !== 'marchante');
+  const de = Object.fromEntries(filas.map((f) => [f.modulo, f])), hay = Object.keys(MODULO_TXT).filter((m) => de[m]?.incluido ?? !['marchante', 'agencias'].includes(m));
   p.hidden = false;
   p.innerHTML = `<h2>Funciones</h2><p class="tenue chica">Lo que incluye tu plan. Apagar una función la oculta a todo tu equipo; no borra nada y la puedes volver a prender.</p>
     <div class="ta-accesos">${hay.map((m) => `<label class="check"><input type="checkbox" data-funcion="${m}" ${de[m]?.prendido ?? true ? 'checked' : ''}><span><b>${MODULO_TXT[m][0]}</b><span class="tenue chica ta-que">${MODULO_TXT[m][1]}</span></span></label>`).join('')}</div>`;
@@ -324,6 +325,7 @@ async function pintarFunciones() {
         await rest('/rpc/modulo_prender', { method: 'POST', body: JSON.stringify({ p_modulo: m, p_prendido: c.checked }) });
         yo.apagados = (yo.apagados || []).filter((x) => x !== m).concat(c.checked ? [] : [m]);
         if (m === 'marchante') yo.tienda = c.checked;
+        if (m === 'agencias') yo.agencias = c.checked;
         localStorage.setItem(CLAVE_PERFIL, JSON.stringify(yo));
         aviso(`${MODULO_TXT[m][0]}: ${c.checked ? 'prendido' : 'apagado'}. Tu equipo lo ve al volver a abrir la app.`, 'ok');
         pintarBarra(yo); navegar();

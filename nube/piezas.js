@@ -26,7 +26,8 @@ const opcionesArtesanas = (sel) => '<option value="">— Sin asignar —</option
 
 // ---------- cobro ----------
 const saldoDe = (cb) => (!cb || cb.liquidado ? 0 : Math.max(0, Number(cb.precio || 0) - Number(cb.anticipo || 0)));
-function estadoCobro(cb) {
+function estadoCobro(cb, u) {
+  if (sinCobroAqui(u, cb)) return '<span class="tenue">Agencia</span>'; // se cobra por factura
   if (cb?.cortesia_en) return '<span class="pastilla si">Cortesía</span>';
   if (!cb || !(Number(cb.precio) > 0)) return '<span class="pastilla no">Sin precio</span>';
   if (cb.liquidado) return `<span class="pastilla si">Liquidado${cb.fecha_liquidado ? ' ' + fFecha(cb.fecha_liquidado) : ''}</span>`;
@@ -146,8 +147,8 @@ const estadoConfirmacion = (u) => (!u.asignado_a ? '' : u.enterada_en
   ? `<span class="pastilla si" title="El técnico/a confirmó que la recibió">✓ Enterado/a ${esc(horaRegistro(u.enterada_en))}</span>`
   : '<span class="pastilla pend" title="El técnico/a todavía no toca «Estoy enterado/a»">Sin confirmar</span>');
 
-const buscable = (u) => [u.folio, u.vin, u.tipo, u.marca, u.modelo, u.color, u.material, u.trabajo, D.cobros.get(u.id)?.cliente, D.cobros.get(u.id)?.telefono, nombrePersona(u.asignado_a)];
-const coincide = (u, q) => !q || buscable(u).some((v) => String(v || '').toLowerCase().includes(q));
+const buscable = (u) => [u.folio, u.vin, u.placa, u.num_orden, u.anio, agenciaDe(u)?.nombre, u.tipo, u.marca, u.modelo, u.color, u.material, u.trabajo, D.cobros.get(u.id)?.cliente, D.cobros.get(u.id)?.telefono, nombrePersona(u.asignado_a)];
+const coincide = (u, q) => !q || pareceSuPlaca(u, q) || buscable(u).some((v) => String(v || '').toLowerCase().includes(q));
 
 function tarjetaPieza(u, conEstatus) {
   const foto = fotosDe(u.id)[0];
@@ -168,8 +169,8 @@ function tarjetaPieza(u, conEstatus) {
   return `<article class="tarjeta-u${nueva ? ' nueva' : ''}${urg ? ' urg-' + urg : ''}" data-id="${u.id}">
     ${img}
     <div class="tu-cab">${nueva ? '<span class="punto-rojo" title="Pieza nueva"></span>' : ''}<span class="mono tu-folio">${esc(u.folio || '—')}</span><span class="tu-ag">${quien}</span>${pildoraDias(dias(u.fecha_ingreso))}</div>
-    <div class="tu-veh">${vehiculo(u) || '<span class="tenue">Sin descripción</span>'}</div>
-    <div class="tu-sub">${esc((u.trabajo || '').slice(0, 70))}${cb?.cliente ? ` · ${esc(cb.cliente)}` : ''}${pendiente(u)}</div>
+    <div class="tu-veh">${esc(vehiculoTxt(u)) || '<span class="tenue">Sin descripción</span>'}</div>
+    <div class="tu-sub">${placaHtml(u)} ${[esc((u.trabajo || '').slice(0, 70)), cb || (deAgencia(u) && puede('cliente')) ? esc(quienDejaTxt(u)) : ''].filter(Boolean).join(' · ')}${pendiente(u)}</div>
     <div class="tu-pie">${nueva ? '<span class="etiqueta-nueva">Nueva</span>' : ''}${reasignada && nueva ? '<span class="pastilla pend" title="Antes la tenía otro técnico/a">Reasignada</span>' : ''}${yo.rol !== 'editor' && sinConfirmar(u) ? '<span class="pastilla pend" title="El técnico/a todavía no confirma que la recibió">Sin confirmar</span>' : ''}${conEstatus ? etiquetaEstatus(estatusDe(u)) : ''}${pildoraEntrega(u)}
       ${nueva ? `<button class="boton chico primario" data-enterada="${u.id}">Estoy enterado/a</button>` : puede('avance') ? `<button class="boton chico" data-mover="${u.id}">Avance</button>` : ''}</div>
   </article>`;
@@ -196,10 +197,11 @@ function vistaTablero() {
       </div>
       <h1>${artesana ? 'Mis trabajos' : 'Piezas en proceso'} <span id="cuantas"></span></h1>
       <div class="portada-cifras" id="t-cifras"></div>
-      <label class="portada-buscar">${icono('buscar')}<input type="search" id="t-buscar" aria-label="Buscar" placeholder="Buscar folio, marca, trabajo${artesana ? '' : ', cliente'}…" value="${esc(p.get('q') || '')}"></label>
+      <label class="portada-buscar">${icono('buscar')}<input type="search" id="t-buscar" aria-label="Buscar" placeholder="Buscar folio, ${conAgencias() ? 'placa, ' : ''}marca, trabajo${artesana ? '' : ', cliente'}…" value="${esc(p.get('q') || '')}"></label>
     </section>
     <div id="t-avisos"></div><div id="t-crm"></div><div id="panel-avisos"></div>
     <div class="barra-filtros">
+      ${filtroAgencias('t-agencia', p.get('ag') || '')}
       ${artesana ? '' : `<select id="t-artesana"><option value="">Todos los técnicos/as</option><option value="-">Sin asignar</option>${opcionesArtesanas(p.get('a')).replace('<option value="">— Sin asignar —</option>', '')}</select>`}
       <span style="margin-left:auto" class="fila">
         ${artesana ? '' : `<a class="chip ${vista === 'lista' ? 'activo' : ''}" href="#/?vista=lista">Lista</a>`}
@@ -212,9 +214,9 @@ function vistaTablero() {
   const caja = $('#tablero');
   const pintar = () => {
     const q = $('#t-buscar').value.trim().toLowerCase();
-    const a = $('#t-artesana')?.value || '';
+    const a = $('#t-artesana')?.value || '', ag = $('#t-agencia')?.value || '';
     const rango = (u) => ({ roja: 2, amarilla: 1 })[urgenciaDe(u)] || 0;
-    const lista = vivos('unidades').filter(enTaller).filter(esMiaArtesana)
+    const lista = vivos('unidades').filter(enTaller).filter(esMiaArtesana).filter((u) => pasaAgencia(u, ag))
       .filter((u) => !a || (a === '-' ? !u.asignado_a : u.asignado_a === a))
       .filter((u) => coincide(u, q))
       .sort(vista === 'entrega'
@@ -242,7 +244,7 @@ function vistaTablero() {
     pintarAvisosTablero(artesana);
     actualizarPuntoMenu();
     if (!lista.length) {
-      caja.innerHTML = `${arriba}<div class="panel vacio">${q || a ? 'No hay piezas con esos filtros.' : artesana ? 'No tienes piezas asignadas por ahora.' : 'No hay piezas en proceso.'}</div>`;
+      caja.innerHTML = `${arriba}<div class="panel vacio">${q || a || ag ? 'No hay piezas con esos filtros.' : artesana ? 'No tienes piezas asignadas por ahora.' : 'No hay piezas en proceso.'}</div>`;
       activarFotos(caja);
       return;
     }
@@ -271,6 +273,7 @@ function vistaTablero() {
   });
   $('#t-buscar').addEventListener('input', pintar);
   $('#t-artesana')?.addEventListener('change', pintar);
+  $('#t-agencia')?.addEventListener('change', pintar);
   pintar();
   pintarAvisosCliente();
   pintarPanelAvisos($('#panel-avisos'));
@@ -305,12 +308,12 @@ function listaAgrupada(lista) {
   if (sin.length) grupos.push({ e: { nombre: 'Sin estatus', color: '#999999' }, l: sin });
   const cliente = puede('cliente');
   const fila = (u) => {
-    const foto = fotosDe(u.id)[0], cb = cliente ? D.cobros.get(u.id) : null, urg = urgenciaDe(u);
+    const foto = fotosDe(u.id)[0], urg = urgenciaDe(u);
     return `<tr data-id="${u.id}" class="clic${urg ? ' urg-' + urg : ''}">
       <td class="lg-foto">${foto ? `<img class="mini" data-foto="${foto.id}" alt="">` : '<div class="mini sin"></div>'}</td>
       <td class="mono">${esc(u.folio || '—')}</td>
       <td><b>${vehiculo(u) || 'Pieza'}</b>${pendiente(u)}<div class="tenue chica">${esc((u.trabajo || '').slice(0, 60))}</div></td>
-      ${cliente ? `<td>${esc(cb?.cliente || '')}</td>` : ''}
+      ${cliente ? `<td>${quienDeja(u)}</td>` : ''}
       <td>${u.asignado_a ? esc(nombrePersona(u.asignado_a)) : '<span class="tenue">Sin asignar</span>'}${sinConfirmar(u) ? '<div><span class="pastilla pend">Sin confirmar</span></div>' : ''}</td>
       <td>${pildoraDias(dias(u.fecha_ingreso))}</td>
       <td>${pildoraEntrega(u)}</td>
@@ -326,38 +329,46 @@ function listaAgrupada(lista) {
 function vistaNuevaPieza() {
   const inicial = estatusOrdenados().find((e) => e.tipo === 'inicio' && e.activo !== false) || estatusOrdenados().find((e) => e.tipo !== 'por_recibir');
   const promesa = sumarDias(hoyISO(), Number(cfg('dias_entrega')) || 15);
-  app.innerHTML = `<a href="#/" class="tenue volver">← Tablero</a><h1 class="separa">Recibir ${esc(tituloPieza().toLowerCase())}</h1>
-    <form id="f-nueva" novalidate>
-      <section class="panel rejilla"><h2 class="ancho">Cliente</h2>
-        <label>Nombre *<input name="cliente" autocomplete="off"></label>
+  // Con agencias primero se elige de dónde viene; lo demás aparece después, según lo que toque.
+  const agencias = conAgencias(), tras = agencias ? ' data-despues' : '';
+  const cliente = `<section class="panel rejilla${agencias ? ' separa' : ''}"${tras}><h2 class="ancho">${agencias ? '<span data-de="agencia">Cliente del vehículo (opcional)</span><span data-de="particular">Cliente</span>' : 'Cliente'}</h2>
+        <label><span>Nombre<span${agencias ? ' data-de="particular"' : ''}> *</span></span><input name="cliente" autocomplete="off"></label>
         <label>Teléfono (WhatsApp)<input name="telefono" inputmode="tel" autocomplete="off"></label>
         <label>Correo<input name="correo" type="email" autocomplete="off"></label>
-        <div id="previa" class="ancho"></div></section>
-      <section class="panel rejilla separa"><h2 class="ancho">${esc(tituloPieza())}</h2>
-        ${camposDePieza()}
-        <label class="ancho">Trabajo a realizar *<textarea name="trabajo" placeholder="Qué se le va a hacer"></textarea></label>
+        <div id="previa" class="ancho"></div></section>`;
+  app.innerHTML = `<a href="#/" class="tenue volver">← Tablero</a><h1 class="separa">Recibir ${esc(tituloPieza().toLowerCase())}</h1>
+    <form id="f-nueva" novalidate>
+      ${agencias ? bloqueOrigen() : ''}
+      ${agencias ? '' : cliente}
+      <section class="panel rejilla separa"${tras}><h2 class="ancho">${esc(tituloPieza())}</h2>
+        ${agencias ? `${campoPlaca()}<label data-de="agencia">Folio de la agencia *<input name="folio" class="mayus mono" maxlength="30" autocapitalize="characters" autocomplete="off"></label>${campoOrden()}${campoServicio()}
+          <div class="ancho" id="folio-previo"></div><div class="ancho" id="placa-previa"></div>` : ''}
+        ${camposDePieza()}${agencias ? '<p class="tenue chica ancho" id="vin-previo" role="status"></p>' : ''}
+        <label class="ancho"><span>Trabajo a realizar<span${agencias ? ' data-de="particular"' : ''}> *</span></span><textarea name="trabajo" placeholder="Qué se le va a hacer"></textarea></label>
         <label class="ancho">Cómo llega (detalles, rayones, faltantes)<textarea name="notas"></textarea></label>
         <div class="ancho campo-fotos"><span class="etiqueta-campo">Fotos de ingreso (cómo llega)</span>
           <span class="tenue chica">La cámara se queda abierta: toma todas las que necesites y toca «Listo».</span>
           <div class="fila"><button type="button" class="boton" id="np-camara">Tomar fotos</button>
             <label class="boton">Elegir de la galería<input type="file" id="np-galeria" accept="image/*" multiple hidden></label></div>
           <div class="miniaturas-nuevas" id="np-fotos"></div></div></section>
-      <section class="panel rejilla separa"><h2 class="ancho">Entrega</h2>
+      ${agencias ? cliente : ''}
+      <section class="panel rejilla separa"${tras}><h2 class="ancho">Entrega</h2>
         <label>Fecha de recepción<input type="date" name="fecha_ingreso" value="${hoyISO()}" required></label>
         <label>Fecha de entrega<input type="date" name="fecha_promesa" value="${promesa}"></label>
         <label class="check casilla-urgente"><input type="checkbox" name="urgente"> Urgente <span class="tenue chica">(el técnico/a lo verá en amarillo y en el aviso)</span></label>
         ${puede('asignar') ? `<label>Técnico/a<select name="asignado_a">${opcionesArtesanas('')}</select></label>` : ''}
         ${puede('editar') ? `<label>Estatus inicial<select name="estatus_id">${opcionesEstatus(inicial?.id, (e) => e.tipo !== 'por_recibir')}</select></label>`
           : `<input type="hidden" name="estatus_id" value="${esc(inicial?.id || '')}">`}</section>
-      <section class="panel rejilla separa"><h2 class="ancho">Cobro</h2>
+      <section class="panel rejilla separa"${agencias ? ' data-de="particular"' : ''}><h2 class="ancho">Cobro</h2>
         <label>Precio<input name="precio" inputmode="decimal" placeholder="0.00"></label>
         <label>Anticipo<input name="anticipo" inputmode="decimal" placeholder="0.00"></label>
         <label>Forma de pago del anticipo<select name="forma_pago"><option value=""></option>${FORMAS_COBRO.map((f) => `<option>${f}</option>`).join('')}</select></label>
         <p class="tenue ancho" id="saldo-previo"></p></section>
-      <div class="fila fin separa"><button class="boton primario grande">Guardar ${esc(tituloPieza().toLowerCase())}</button></div>
+      <div class="fila fin separa"${tras}><button class="boton primario grande">Guardar ${esc(tituloPieza().toLowerCase())}</button></div>
     </form>`;
   const f = $('#f-nueva');
   activarOtroTipo(f);
+  if (agencias) activarOrigen(f);
   const saldo = () => {
     const pr = numOnull(f.precio.value) || 0, an = numOnull(f.anticipo.value) || 0;
     $('#saldo-previo').textContent = pr ? `Saldo al entregar: ${fDinero(Math.max(0, pr - an))}` : '';
@@ -390,26 +401,29 @@ function vistaNuevaPieza() {
   f.addEventListener('submit', async (ev) => {
     ev.preventDefault();
     const d = leerPieza(datosForm(f));
-    const faltan = [['cliente', 'Nombre del cliente'], ...(formatoPieza().tipos.length ? [['tipo', 'Tipo']] : []), ['trabajo', 'Trabajo a realizar']].filter(([n]) => !d[n]);
+    const suya = agencias && agenciaElegida(f);
+    const faltan = (suya ? [['placa', 'Placa'], ['folio', 'Folio de la agencia']] : [['cliente', 'Nombre del cliente'], ...(formatoPieza().tipos.length ? [['tipo', 'Tipo']] : []), ['trabajo', 'Trabajo a realizar']]).filter(([n]) => !d[n]);
     $$('.falta', f).forEach((x) => x.classList.remove('falta'));
     if (faltan.length) {
       faltan.forEach(([n]) => f[n].classList.add('falta'));
       f[faltan[0][0]].focus();
       return aviso(`Falta: ${faltan.map(([, t]) => t).join(' y ')}.`, 'roja');
     }
-    const precio = numOnull(d.precio), anticipo = numOnull(d.anticipo);
+    const origen = agencias ? datosDeOrigen(f, d) : { extra: {} };
+    if (origen.error) { f[origen.campo].classList.add('falta'); f[origen.campo].focus(); return aviso(origen.error, 'roja'); }
+    const precio = suya ? null : numOnull(d.precio), anticipo = suya ? null : numOnull(d.anticipo);
     if ([precio, anticipo].some((n) => n != null && !(n >= 0))) return aviso('Precio y anticipo van en números, por ejemplo 1500.', 'roja');
     if (precio != null && anticipo > precio) return aviso('El anticipo es mayor que el precio.', 'roja');
     if (f.dataset.guardando) return;
     const u = {
       id: crypto.randomUUID(), folio: null, tipo: d.tipo || null, marca: d.marca || null, modelo: d.modelo || null, color: d.color || null,
-      material: d.material || null, vin: d.vin || null, trabajo: d.trabajo, notas: d.notas || null,
+      material: d.material || null, vin: d.vin || null, trabajo: d.trabajo || null, notas: d.notas || null,
       fecha_ingreso: d.fecha_ingreso || hoyISO(), fecha_promesa: d.fecha_promesa || null, asignado_a: (puede('asignar') && d.asignado_a) || null,
-      estatus_id: d.estatus_id || null, urgente: !!d.urgente, origen: 'app', archivada: false, borrado: false,
+      estatus_id: d.estatus_id || null, urgente: !!d.urgente, origen: 'app', archivada: false, borrado: false, ...origen.extra,
     };
     const cb = {
       unidad_id: u.id, cliente: d.cliente, telefono: d.telefono || null, correo: d.correo || null, precio, anticipo,
-      fecha_anticipo: anticipo ? u.fecha_ingreso : null, forma_pago: d.forma_pago || null, liquidado: false, borrado: false,
+      fecha_anticipo: anticipo ? u.fecha_ingreso : null, forma_pago: (!suya && d.forma_pago) || null, liquidado: false, borrado: false,
     };
     if (!(await confirmarPieza(u, cb, fotosNuevas.length))) return;
     f.dataset.guardando = '1';
@@ -423,7 +437,7 @@ function vistaNuevaPieza() {
         if (!b) throw new Error(`No se pudo leer la foto ${i + 1}. Quítala o tómala otra vez. La pieza todavía no se ha guardado.`);
         reducidas.push(b);
       }
-      await guardarJuntos([['unidades', u, 'nuevo'], ['cobros', cb, 'nuevo']]);
+      await guardarJuntos([['unidades', u, 'nuevo'], ...(suya && !cb.cliente && !cb.telefono && !cb.correo ? [] : [['cobros', cb, 'nuevo']])]);
       // De aquí en adelante la pieza ya existe: si algo falla se avisa y se sigue a su ficha, nunca se regresa al formulario.
       let faltaron = 0, sinAvance = false;
       try { await registrarAvance(u, u.estatus_id, u.fecha_ingreso, null); } catch { sinAvance = true; }
@@ -444,8 +458,9 @@ function confirmarPieza(u, cb, nFotos) {
     const fila = (t, v) => (v ? `<div><dt>${t}</dt><dd>${v}</dd></div>` : '');
     const m = abrirModal(`<h2>Verifica que la información esté correcta</h2>
       <dl class="datos separa">
-        ${fila('Cliente', esc([cb.cliente, cb.telefono, cb.correo].filter(Boolean).join(' · ')))}
-        ${fila(esc(tituloPieza()), vehiculo(u))}${fila(esc(nombreCampo('material')), esc(u.material))}${fila(esc(nombreCampo('vin')), u.vin && `<span class="mono">${esc(u.vin)}</span>`)}
+        ${deAgencia(u) ? fila('Agencia', `<b>${esc(agenciaDe(u)?.nombre)}</b>`) + fila('Folio', `<b class="mono">${esc(u.folio)}</b>`) + fila('No. de orden', esc(u.num_orden)) + fila('Servicio', esc(u.servicio)) : ''}
+        ${fila(deAgencia(u) ? 'Cliente del vehículo' : 'Cliente', esc([cb.cliente, cb.telefono, cb.correo].filter(Boolean).join(' · ')))}
+        ${fila(esc(tituloPieza()), vehiculo(u))}${fila(esc(nombreCampo('material')), esc(u.material))}${fila(esc(nombreCampo('vin')), u.vin && `<span class="mono">${esc(u.vin)}</span>${conAgencias() && avisoVin(u.vin) ? `<div class="chica">${avisoVin(u.vin)}</div>` : ''}`)}
         ${fila('Trabajo', esc(u.trabajo))}${fila('Cómo llega', esc(u.notas))}${fila('Fotos', nFotos ? String(nFotos) : '')}
         ${fila('Recibida', fFecha(u.fecha_ingreso))}${fila('Entrega', fFecha(u.fecha_promesa) + (u.urgente ? ' <span class="dias dias-amarillo">Urgente</span>' : ''))}
         ${puede('asignar') ? fila('Técnico/a', esc(nombrePersona(u.asignado_a)) || 'Sin asignar') : ''}${fila('Estatus', esc(D.estatus.get(u.estatus_id)?.nombre || ''))}
@@ -469,11 +484,11 @@ function despuesDeRecibir(id, reducidas) {
   const u = D.unidades.get(id);
   if (!u) return;
   const m = abrirModal(`<h2>Pieza recibida</h2>
-    <p class="tenue">${vehiculo(u)} · ${esc(D.cobros.get(id)?.cliente || '')}</p>
+    <p class="tenue">${[vehiculo(u), esc(quienDejaTxt(u))].filter(Boolean).join(' · ')}</p>
     <div class="fila separa">
       <button class="boton primario grande" id="dr-nota">Nota de recepción (PDF)</button>
       <button class="boton primario grande" id="dr-ticket">Imprimir tickets</button>
-      <button class="boton verde grande" id="dr-wa">Avisar al cliente</button>
+      <button class="boton verde grande" id="dr-wa">Avisar ${deAgencia(u) ? 'a la agencia' : 'al cliente'}</button>
       <button class="boton" id="dr-listo">Listo</button></div>`);
   $('#dr-nota', m).onclick = () => notaRecepcion(id);
   $('#dr-ticket', m).onclick = () => imprimirPieza(id);
@@ -609,6 +624,7 @@ function garantiaCubiertaSinEntregar(u) {
 function bloqueoEntrega(u) {
   if (cfg('crm_camino') !== 'si' || !puede('dinero')) return null;
   const cb = D.cobros.get(u.id);
+  if (deAgencia(u) && !(Number(cb?.precio) > 0)) return null; // se cobra por factura
   const sinPrecio = !cb || cb.borrado || cb.precio == null || cb.precio === '';
   if (sinPrecio || (Number(cb.precio) === 0 && !cb.cortesia_en)) return garantiaCubiertaSinEntregar(u) ? null : sinPrecio ? 'sin_precio' : 'sin_cortesia';
   return saldoDe(cb) > 0 ? 'saldo' : null;
@@ -778,7 +794,8 @@ function vistaPieza(id) {
     <div class="columnas separa">
       <div>
         <section class="panel"><h2>${esc(tituloPieza())}</h2><dl class="datos">
-          ${dato('Tipo', esc(u.tipo))}${['marca', 'modelo', 'color', 'material'].map((k) => dato(esc(nombreCampo(k)), esc(u[k]))).join('')}
+          ${dato('Placa', u.placa && `<span class="mono">${esc(u.placa)}</span>`)}${dato('No. de orden', u.num_orden && `<span class="mono">${esc(u.num_orden)}</span>`)}${dato('Servicio', esc(u.servicio))}
+          ${dato('Tipo', esc(u.tipo))}${['marca', 'modelo', 'color', 'material'].map((k) => dato(esc(nombreCampo(k)), esc(u[k])) + (k === 'modelo' ? dato('Año', esc(u.anio)) : '')).join('')}
           ${dato(esc(nombreCampo('vin')), u.vin && `<span class="mono">${esc(u.vin)}</span>`)}
           ${dato('Trabajo', esc(u.trabajo))}${dato('Cómo llegó', esc(u.notas))}
           ${dato('Recibida', fFecha(u.fecha_ingreso))}${dato('Entrega prometida', fFecha(u.fecha_promesa))}${dato('Terminada', fFecha(u.fecha_terminacion))}${dato('Entregada', fFecha(u.fecha_entrega))}
@@ -802,11 +819,12 @@ function vistaPieza(id) {
           <p class="tenue chica">Cada estatus, nota, asignación y corrección queda aquí con quién la hizo y cuándo. Nadie más que el administrador puede cambiarlo.</p>
           ${avances.length ? `<ol class="linea-tiempo">${avances.map(renglonHistorial).join('')}</ol>` : '<p class="tenue">Sin movimientos.</p>'}
         </section>
-        ${!puede('dinero') && puede('cliente') ? `<section class="panel"><h2>Cliente</h2><dl class="datos">
+        ${deAgencia(u) && puede('cliente') ? panelAgencia(u, cb) : ''}
+        ${!deAgencia(u) && !puede('dinero') && puede('cliente') ? `<section class="panel"><h2>Cliente</h2><dl class="datos">
           ${dato('Cliente', esc(cb?.cliente))}${dato('Teléfono', esc(cb?.telefono))}${dato('Correo', esc(cb?.correo))}</dl></section>` : ''}
-        ${puede('dinero') ? `<section class="panel"><div class="entre"><h2>Cliente y cobro</h2>${admin ? '<button class="boton chico" id="b-cobro">Editar</button>' : ''}</div>
+        ${puede('dinero') && !sinCobroAqui(u, cb) ? `<section class="panel"><div class="entre"><h2>${deAgencia(u) ? 'Cobro' : 'Cliente y cobro'}</h2>${admin && !deAgencia(u) ? '<button class="boton chico" id="b-cobro">Editar</button>' : ''}</div>
           <p>${estadoCobro(cb)}${pendiente(cb)}</p>
-          <dl class="datos">${dato('Cliente', esc(cb?.cliente))}${dato('Teléfono', esc(cb?.telefono))}${dato('Correo', esc(cb?.correo))}
+          <dl class="datos">${deAgencia(u) ? '' : `${dato('Cliente', esc(cb?.cliente))}${dato('Teléfono', esc(cb?.telefono))}${dato('Correo', esc(cb?.correo))}`}
             ${dato('Precio', fDinero(cb?.precio))}${dato('Anticipo', cb?.anticipo ? `${fDinero(cb.anticipo)} <span class="tenue">${fFecha(cb.fecha_anticipo)} ${esc(cb.forma_pago || '')}</span>` : '')}
             ${dato('Saldo', cb?.precio ? `<b>${fDinero(saldoDe(cb))}</b>` : '')}${dato('Notas', esc(cb?.notas))}</dl>
           ${puede('cobrar') && cb && !cb.liquidado && saldoDe(cb) > 0 ? '<button class="boton verde separa" id="b-liquidar">Liquidar saldo</button>' : ''}
@@ -917,22 +935,22 @@ async function enlaceCliente(u) {
   const sinEnlace = () => {
     poner(`<p>El cliente abre el enlace en su teléfono y ve en qué va su pieza, siempre al día y sin contraseña. No ve notas, fotos ni nombres del equipo.</p>
       <div class="rejilla separa"><label>¿Cuánto tiempo sirve?<select id="en-dias"><option value="7">7 días</option><option value="15" selected>15 días</option><option value="30">30 días</option></select></label></div>
-      ${puede('dinero') ? '<label class="check separa"><input type="checkbox" id="en-saldo"> Mostrar también el saldo pendiente</label>' : ''}
+      ${puede('dinero') && !sinCobroAqui(u, D.cobros.get(u.id)) ? '<label class="check separa"><input type="checkbox" id="en-saldo"> Mostrar también el saldo pendiente</label>' : ''}
       <div class="fila fin separa"><button type="button" class="boton" id="en-no">Cancelar</button><button type="button" class="boton primario" id="en-crear">Crear enlace</button></div>`);
     $('#en-no', m).onclick = cerrarModal;
     hacer($('#en-crear', m), async () => { const l = await pide('crear', { p_dias: Number($('#en-dias', m).value), p_saldo: !!$('#en-saldo', m)?.checked }); if (vivo) conEnlace(l); });
   };
   const conEnlace = (l) => {
     const url = new URL('../estatus/#' + l.codigo, location.href).href, cb = D.cobros.get(u.id), hasta = new Date(l.vence_en).toLocaleDateString('es-MX', { day: 'numeric', month: 'long' });
-    const nombre = String(cb?.cliente || '').trim().split(/\s+/)[0];
+    const nombre = deAgencia(u) ? '' : String(cb?.cliente || '').trim().split(/\s+/)[0];
     poner(`<p>Sirve hasta el <b>${esc(hasta)}</b>${l.con_saldo ? ' y muestra el saldo pendiente' : ''}. Si la pieza se entrega, deja de servir 7 días después.</p>
       <label class="separa">Mensaje (puedes editarlo)<textarea id="en-texto" rows="6"></textarea></label>
-      <label class="separa">WhatsApp del cliente<input id="en-wa" type="tel" placeholder="Ej. 8112345678" value="${esc(cb?.telefono || '')}"></label>
+      <label class="separa">WhatsApp ${deAgencia(u) ? 'de la agencia' : 'del cliente'}<input id="en-wa" type="tel" placeholder="Ej. 8112345678" value="${esc((deAgencia(u) ? agenciaDe(u)?.whatsapp : cb?.telefono) || '')}"></label>
       <p class="tenue chica">Se abre WhatsApp con el mensaje escrito; tú solo tocas enviar. Sin número, WhatsApp deja elegir el contacto.</p>
       <div class="fila fin separa"><button type="button" class="boton peligro" id="en-apagar">Apagar enlace</button><a class="boton" href="${esc(url)}" target="_blank" rel="noopener">Ver como cliente</a><button type="button" class="boton" id="en-copiar">Copiar enlace</button><button type="button" class="boton verde" id="en-abrir">Enviar por WhatsApp</button></div>
       <div id="en-seguro" hidden><p class="separa"><b>¿Apagar el enlace?</b> El cliente ya no podrá abrirlo. Después puedes crear otro.</p><div class="fila fin"><button type="button" class="boton" id="en-dejar">No, dejarlo</button><button type="button" class="boton peligro" id="en-si">Sí, apagar</button></div></div>`);
     const ta = $('#en-texto', m);
-    ta.value = `Hola${nombre ? ' ' + nombre : ''}, aquí puede ver cómo va su pieza${u.folio ? ` (folio ${u.folio})` : ''}:\n${url}\n\nEl enlace sirve hasta el ${hasta}.${cfg('nombre_taller') ? '\n' + cfg('nombre_taller') : ''}`;
+    ta.value = `Hola${nombre ? ' ' + nombre : ''}, aquí puede ver cómo va ${deAgencia(u) ? 'la unidad' : 'su pieza'}${u.folio ? ` (folio ${u.folio})` : ''}:\n${url}\n\nEl enlace sirve hasta el ${hasta}.${cfg('nombre_taller') ? '\n' + cfg('nombre_taller') : ''}`;
     $('#en-copiar', m).onclick = async () => {
       try { await navigator.clipboard.writeText(url); aviso('Enlace copiado.', 'ok'); }
       catch { ta.select(); aviso(document.execCommand('copy') ? 'Mensaje con el enlace copiado.' : 'No se pudo copiar. Selecciónalo en el mensaje.', 'ok'); }
@@ -988,7 +1006,7 @@ function editarPieza(u, alTerminar) {
   const fecha = (n, t) => `<label>${t}<input type="date" name="${n}" value="${esc(u[n] || '')}"></label>`;
   const admin = puede('editar'); // la supervisora no cambia folio ni fechas de recepción/entrega (el servidor tampoco la deja)
   const m = abrirModal(`<h2>Editar pieza</h2><p class="tenue chica">Cada corrección queda en el historial de la pieza.</p><form id="f-ed" class="rejilla">
-    ${admin ? campo('folio', 'Folio', 'class="mono"') : ''}
+    ${admin ? campo('folio', 'Folio', 'class="mono"') : ''}${camposAgenciaEdicion(u)}
     ${camposDePieza(u)}
     ${admin ? fecha('fecha_ingreso', 'Recibida') : ''}${fecha('fecha_promesa', 'Entrega prometida')}${admin ? fecha('fecha_entrega', 'Entregada') : ''}
     <label class="check casilla-urgente"><input type="checkbox" name="urgente" ${u.urgente ? 'checked' : ''}> Urgente <span class="tenue chica">(si la marcas, el técnico/a tiene que volver a confirmar)</span></label>
@@ -1000,6 +1018,8 @@ function editarPieza(u, alTerminar) {
   $('#f-ed', m).addEventListener('submit', async (ev) => {
     ev.preventDefault();
     const d = leerPieza(datosForm(ev.target));
+    const mal = revisarCorreccion(u, d);
+    if (mal) return aviso(mal, 'roja');
     const c = cambiosDe(u, d);
     if (!Object.keys(c).length) return cerrarModal();
     await guardar('unidades', { id: u.id, ...c });
@@ -1011,17 +1031,18 @@ function editarPieza(u, alTerminar) {
 function editarCobro(u, alTerminar) {
   const cb = D.cobros.get(u.id);
   const v = (k) => esc(cb?.[k] ?? '');
-  const m = abrirModal(`<h2>Cliente y cobro</h2><p class="tenue"><span class="mono">${esc(u.folio || '')}</span> · ${vehiculo(u)}</p><form id="f-cb" class="rejilla">
+  const soloCliente = sinCobroAqui(u, cb); // de agencia: el dinero va en la factura
+  const m = abrirModal(`<h2>${soloCliente ? 'Cliente del vehículo' : 'Cliente y cobro'}</h2><p class="tenue"><span class="mono">${esc(u.folio || '')}</span> · ${vehiculo(u)}</p><form id="f-cb" class="rejilla">
     <label>Cliente<input name="cliente" value="${v('cliente')}"></label>
     <label>Teléfono<input name="telefono" inputmode="tel" value="${v('telefono')}"></label>
     <label>Correo<input name="correo" type="email" value="${v('correo')}"></label>
-    <label>Precio<input name="precio" inputmode="decimal" value="${v('precio')}"></label>
+    ${soloCliente ? '' : `<label>Precio<input name="precio" inputmode="decimal" value="${v('precio')}"></label>
     <label>Anticipo<input name="anticipo" inputmode="decimal" value="${v('anticipo')}"></label>
     <label>Fecha del anticipo<input type="date" name="fecha_anticipo" value="${v('fecha_anticipo')}"></label>
     <label>Forma de pago<select name="forma_pago"><option value=""></option>${FORMAS_COBRO.map((f) => `<option ${cb?.forma_pago === f ? 'selected' : ''}>${f}</option>`).join('')}</select></label>
     <label class="check"><input type="checkbox" name="liquidado" ${cb?.liquidado ? 'checked' : ''}> Liquidado</label>
     <label>Fecha de liquidación<input type="date" name="fecha_liquidado" value="${v('fecha_liquidado')}"></label>
-    <label class="ancho">Notas<textarea name="notas">${v('notas')}</textarea></label>
+    <label class="ancho">Notas<textarea name="notas">${v('notas')}</textarea></label>`}
     <div class="fila fin ancho"><button type="button" class="boton" data-cancelar>Cancelar</button><button class="boton primario">Guardar</button></div></form>`);
   $('[data-cancelar]', m).onclick = cerrarModal;
   $('#f-cb', m).addEventListener('submit', async (ev) => {
@@ -1043,7 +1064,7 @@ function editarCobro(u, alTerminar) {
       if (Object.keys(c).length) await guardar('cobros', { unidad_id: u.id, ...c });
     } else await guardar('cobros', { unidad_id: u.id, ...Object.fromEntries(Object.entries(d).map(([k, x]) => [k, x === '' ? null : x])), borrado: false }, 'nuevo');
     cerrarModal();
-    aviso(debe > 0 ? `Cobro guardado. Como subió el precio, ahora debe ${fDinero(debe)}. Si ya lo pagó, toca «Liquidar saldo».` : 'Cobro guardado.', debe > 0 ? '' : 'ok');
+    aviso(soloCliente ? 'Cliente guardado.' : debe > 0 ? `Cobro guardado. Como subió el precio, ahora debe ${fDinero(debe)}. Si ya lo pagó, toca «Liquidar saldo».` : 'Cobro guardado.', debe > 0 ? '' : 'ok');
     alTerminar?.();
   });
 }
@@ -1343,16 +1364,17 @@ function vistaPiezas() {
   const cliente = puede('cliente');
   app.innerHTML = `<div class="entre"><h1>Piezas</h1>${dinero ? '<button class="boton chico" data-excel>Descargar Excel</button>' : ''}</div>
     <div class="barra-filtros">
-      <input type="search" id="u-buscar" placeholder="Buscar folio, marca, trabajo${artesana ? '' : ', cliente, teléfono'}…" value="${esc(p.get('q') || '')}">
+      <input type="search" id="u-buscar" placeholder="Buscar folio, ${conAgencias() ? 'placa, ' : ''}marca, trabajo${artesana ? '' : ', cliente, teléfono'}…" value="${esc(p.get('q') || '')}">
+      ${filtroAgencias('u-agencia')}
       ${artesana ? '' : `<select id="u-artesana"><option value="">Todos los técnicos/as</option><option value="-">Sin asignar</option>${opcionesArtesanas().replace('<option value="">— Sin asignar —</option>', '')}</select>`}
       <select id="u-estado"><option value="proceso">Por terminar</option><option value="terminadas">Terminadas (sin entregar)</option><option value="entregadas">Entregadas</option><option value="archivadas">Archivadas</option><option value="todas">Todas</option></select>
     </div><p class="conteo" id="u-conteo"></p><div class="tabla-caja"><table class="responsiva tabla-lista"><thead><tr>
       <th>Folio</th><th>Pieza</th>${cliente ? '<th>Cliente</th>' : ''}<th>Trabajo</th>${artesana ? '' : '<th>Técnico/a</th>'}<th>Recibida</th><th>Entrega</th><th>Estatus</th><th>Último cambio</th>${dinero ? '<th>Cobro</th>' : ''}</tr></thead><tbody id="u-filas"></tbody></table></div>`;
   const pintar = () => {
     const q = $('#u-buscar').value.trim().toLowerCase();
-    const a = $('#u-artesana')?.value || '';
+    const a = $('#u-artesana')?.value || '', ag = $('#u-agencia')?.value || '';
     const est = $('#u-estado').value;
-    const l = vivos('unidades').filter(esMiaArtesana)
+    const l = vivos('unidades').filter(esMiaArtesana).filter((u) => pasaAgencia(u, ag))
       .filter((u) => est === 'todas' || (est === 'archivadas' ? u.archivada : !u.archivada && (est === 'proceso' ? porTerminar(u) : est === 'terminadas' ? enTerminadas(u) || enListas(u) : estatusDe(u)?.tipo === 'entregada')))
       .filter((u) => !a || (a === '-' ? !u.asignado_a : u.asignado_a === a))
       .filter((u) => coincide(u, q))
@@ -1360,14 +1382,15 @@ function vistaPiezas() {
     $('#u-conteo').textContent = `${l.length} pieza${l.length === 1 ? '' : 's'}${l.length > 300 ? ' (se muestran 300; usa la búsqueda)' : ''}`;
     const cols = 7 + (dinero ? 1 : 0) + (cliente ? 1 : 0) + (artesana ? 0 : 1);
     $('#u-filas').innerHTML = l.slice(0, 300).map((u) => `<tr class="clic" data-id="${u.id}"><td class="mono folio-l" data-t="Folio">${esc(u.folio || '—')}</td><td class="principal" data-t="Pieza">${vehiculo(u)}</td>
-      ${cliente ? `<td data-t="Cliente">${esc(D.cobros.get(u.id)?.cliente || '')}</td>` : ''}<td data-t="Trabajo">${esc((u.trabajo || '').slice(0, 60))}</td>
+      ${cliente ? `<td data-t="Cliente"><div>${quienDeja(u)}</div></td>` : ''}<td data-t="Trabajo">${esc((u.trabajo || '').slice(0, 60))}</td>
       ${artesana ? '' : `<td data-t="Técnico/a">${u.asignado_a ? esc(nombrePersona(u.asignado_a)) : '<span class="tenue">Sin asignar</span>'}${u.asignado_antes && u.asignado_antes !== u.asignado_a ? `<div class="tenue chica">antes: ${esc(nombrePersona(u.asignado_antes))}</div>` : ''}</td>`}<td data-t="Recibida">${fFecha(u.fecha_ingreso)}</td><td data-t="Entrega">${fFecha(u.fecha_entrega || u.fecha_promesa)} ${pildoraEntrega(u)}</td>
-      <td data-t="Estatus">${etiquetaEstatus(estatusDe(u))}</td><td data-t="Último cambio">${celdaCambio(u)}</td>${dinero ? `<td data-t="Cobro">${estadoCobro(D.cobros.get(u.id))}</td>` : ''}</tr>`).join('')
+      <td data-t="Estatus">${etiquetaEstatus(estatusDe(u))}</td><td data-t="Último cambio">${celdaCambio(u)}</td>${dinero ? `<td data-t="Cobro">${estadoCobro(D.cobros.get(u.id), u)}</td>` : ''}</tr>`).join('')
       || `<tr><td colspan="${cols}" class="tenue">Sin resultados.</td></tr>`;
   };
   $('#u-filas').addEventListener('click', (e) => { const tr = e.target.closest('tr[data-id]'); if (tr) location.hash = `#/pieza/${tr.dataset.id}`; });
   $('#u-buscar').addEventListener('input', pintar);
   $('#u-artesana')?.addEventListener('change', pintar);
+  $('#u-agencia')?.addEventListener('change', pintar);
   $('#u-estado').addEventListener('change', pintar);
   pintar();
   return pintar;
@@ -1484,9 +1507,9 @@ function vistaEntregadas() {
     <div class="tabla-caja"><table><thead><tr><th>Entregada</th><th>Folio</th><th>Pieza</th><th>Cliente</th><th>Técnico/a</th>
       <th class="derecha">Precio</th><th class="derecha">Anticipo</th><th class="derecha">Saldo</th></tr></thead><tbody>
       ${r.ent.map(({ u, cb }) => `<tr class="clic" data-id="${u.id}"><td>${fFecha(u.fecha_entrega)}</td><td class="mono">${esc(u.folio || '—')}</td><td>${vehiculo(u)}</td>
-        <td>${esc(cb.cliente || '')}<div class="tenue chica">${esc(cb.telefono || '')}</div></td><td>${esc(nombrePersona(u.asignado_a))}</td>
+        <td>${quienDeja(u)}${deAgencia(u) ? '' : `<div class="tenue chica">${esc(cb.telefono || '')}</div>`}</td><td>${esc(nombrePersona(u.asignado_a))}</td>
         <td class="derecha">${fDinero(cb.precio)}</td><td class="derecha">${fDinero(cb.anticipo)}</td>
-        <td class="derecha">${saldoDe(cb) > 0 ? `<b class="texto-rojo">${fDinero(saldoDe(cb))}</b>` : '<span class="tenue">Pagado</span>'}</td></tr>`).join('')
+        <td class="derecha">${saldoDe(cb) > 0 ? `<b class="texto-rojo">${fDinero(saldoDe(cb))}</b>` : `<span class="tenue">${sinCobroAqui(u, cb) ? 'Agencia' : 'Pagado'}</span>`}</td></tr>`).join('')
         || '<tr><td colspan="8" class="tenue">No se entregó ninguna pieza este mes.</td></tr>'}
       ${r.ent.length ? `<tr class="total"><td colspan="5"><b>Total (${r.piezas})</b></td><td class="derecha"><b>${fDinero(r.valor)}</b></td><td></td>
         <td class="derecha"><b>${fDinero(r.debe)}</b></td></tr>` : ''}
@@ -1524,17 +1547,19 @@ const fecX = (v) => ({ v: v || null, s: 'fecha' });
 const filtroX = (n, filas) => `A1:${letraCol(n - 1)}${Math.max(1, filas)}`;
 function hojasDelTaller() {
   const piezas = vivos('unidades').sort((a, b) => String(b.fecha_ingreso || '').localeCompare(String(a.fecha_ingreso || '')));
-  const tP = ['Folio', 'Tipo', ...CAMPOS_PIEZA.map(([k]) => nombreCampo(k)), 'Trabajo', 'Técnico/a', 'Cliente', 'Teléfono', 'Recibida', 'Entrega prometida',
+  // Con vehículos se agregan la agencia, la orden, el servicio, la placa y el año.
+  const autos = conAgencias() || piezas.some((u) => u.agencia_id || u.placa), va = (...x) => (autos ? x : []);
+  const tP = ['Folio', ...va('Agencia', 'No. de orden', 'Servicio', 'Placa', 'Año'), 'Tipo', ...CAMPOS_PIEZA.map(([k]) => nombreCampo(k)), 'Trabajo', 'Técnico/a', 'Cliente', 'Teléfono', 'Recibida', 'Entrega prometida',
     'Estatus', 'Entregada', 'Archivada', 'Precio', 'Anticipo', 'Saldo', 'Liquidado'];
   const filasP = piezas.map((u) => {
     const c = D.cobros.get(u.id) || {};
-    return [u.folio, u.tipo, u.marca, u.modelo, u.color, u.material, u.vin, u.trabajo, nombrePersona(u.asignado_a), c.cliente, c.telefono,
+    return [u.folio, ...va(agenciaDe(u)?.nombre || '', u.num_orden, u.servicio, u.placa, u.anio), u.tipo, u.marca, u.modelo, u.color, u.material, u.vin, u.trabajo, nombrePersona(u.asignado_a), c.cliente, c.telefono,
       fecX(u.fecha_ingreso), fecX(u.fecha_promesa), estatusDe(u)?.nombre || '', fecX(u.fecha_entrega), u.archivada ? 'Sí' : '',
       dinX(c.precio), dinX(c.anticipo), c.precio ? dinX(saldoDe(c)) : '', c.liquidado ? 'Sí' : ''];
   });
   const conSaldo = piezasConSaldo();
   const tC = ['Folio', 'Cliente', 'Teléfono', 'Pieza', 'Estatus', 'Entrega prometida', 'Precio', 'Anticipo', 'Saldo'];
-  const filasC = conSaldo.map(({ u, cb }) => [u.folio, cb.cliente, cb.telefono, [u.tipo, u.marca, u.modelo, u.color].filter(Boolean).join(' '), estatusDe(u)?.nombre || '',
+  const filasC = conSaldo.map(({ u, cb }) => [u.folio, cb.cliente, cb.telefono, [vehiculoTxt(u), u.placa].filter(Boolean).join(' '), estatusDe(u)?.nombre || '',
     fecX(u.fecha_promesa), dinX(cb.precio), dinX(cb.anticipo), dinX(saldoDe(cb))]);
   const totalC = conSaldo.reduce((s, x) => s + saldoDe(x.cb), 0);
   const tickets = vivos('tickets').sort((a, b) => String(b.fecha || '').localeCompare(String(a.fecha || '')));
@@ -1544,7 +1569,7 @@ function hojasDelTaller() {
   // Una tienda solo lleva compras, sin la columna de la pieza.
   if (sinPiezas()) { const sin = (f) => f.filter((_, i) => i !== 5); return [{ nombre: 'Compras', anchos: sin([12, 22, 10, 16, 36, 16, 14, 10, 13, 30]), filas: [encX(sin(tT)), ...filasT.map(sin)], congelar: 1, filtro: filtroX(tT.length - 1, filasT.length + 1) }]; }
   return [
-    { nombre: 'Piezas', anchos: [8, 10, 14, 14, 10, 12, 14, 36, 16, 22, 13, 11, 11, 18, 11, 9, 12, 12, 12, 9],
+    { nombre: 'Piezas', anchos: [8, ...va(20, 12, 11, 11, 7), 10, 14, 14, 10, 12, 14, 36, 16, 22, 13, 11, 11, 18, 11, 9, 12, 12, 12, 9],
       filas: [encX(tP), ...filasP], congelar: 1, filtro: filtroX(tP.length, filasP.length + 1) },
     { nombre: 'Por cobrar', anchos: [8, 22, 13, 30, 18, 12, 12, 12, 12],
       filas: [encX(tC), ...filasC, [], ['', '', '', '', '', '', '', { v: 'Total', s: 'negrita' }, { v: totalC, s: 'dineroNegrita' }]], congelar: 1, filtro: filtroX(tC.length, filasC.length + 1) },
@@ -1590,7 +1615,7 @@ function dibujarNota(g, n, img) {
   y = Math.max(y + 26, yd + 3);
 
   // Cliente
-  y = titulo('CLIENTE', y);
+  y = titulo(n.agencia ? 'AGENCIA' : 'CLIENTE', y);
   const w3 = (ANCHO - 8) / 3;
   y = Math.max(par('Nombre', n.cliente, X + 2, y, w3), par('Teléfono', n.tel, X + 2 + w3 + 4, y, w3), par('Correo', n.correo, X + 2 + 2 * (w3 + 4), y, w3)) + 3;
 
@@ -1615,9 +1640,9 @@ function dibujarNota(g, n, img) {
   }
 
   // Entrega y cobro
-  y = titulo('ENTREGA Y PAGO', y);
+  y = titulo(n.agencia ? 'ENTREGA' : 'ENTREGA Y PAGO', y);
   const w4 = (ANCHO - 12) / 4;
-  const cajas = [['Entrega estimada', n.entrega], ['Precio', n.precio], ['Anticipo', n.anticipo], ['Saldo al entregar', n.saldo]];
+  const cajas = n.agencia ? [['Entrega estimada', n.entrega], ['Placa', n.placa], ['No. de orden', n.orden], ['Servicio', n.servicio]] : [['Entrega estimada', n.entrega], ['Precio', n.precio], ['Anticipo', n.anticipo], ['Saldo al entregar', n.saldo]];
   cajas.forEach(([et, v], i) => {
     const x = X + i * (w4 + 4);
     g.strokeStyle = '#333'; g.lineWidth = 0.3; g.strokeRect(x, y, w4, 14);
@@ -1657,9 +1682,10 @@ async function crearPdfNota(u) {
   const precio = Number(cb.precio) > 0;
   const n = {
     negocio: cfg('nombre_taller') || '', direccion: cfg('direccion_taller'), telefono: cfg('telefono_taller'),
-    folio: u.folio, fecha: fFecha(u.fecha_ingreso), cliente: cb.cliente, tel: cb.telefono, correo: cb.correo,
+    folio: u.folio, fecha: fFecha(u.fecha_ingreso), agencia: sinCobroAqui(u, cb), placa: u.placa, orden: u.num_orden, servicio: u.servicio,
+    ...(deAgencia(u) ? { cliente: [agenciaDe(u)?.nombre, cb.cliente && `Cliente: ${cb.cliente}`].filter(Boolean).join('\n'), tel: agenciaDe(u)?.whatsapp, correo: agenciaDe(u)?.correo } : { cliente: cb.cliente, tel: cb.telefono, correo: cb.correo }),
     titulo: tituloPieza(), nMaterial: datoVisible('material', u) ? nombreCampo('material') : '', nSerie: datoVisible('vin', u) ? nombreCampo('vin') : '',
-    pieza: [u.tipo, u.marca, u.modelo, u.color].filter(Boolean).join(' '), material: u.material, serie: u.vin, trabajo: u.trabajo, estado: u.notas,
+    pieza: [vehiculoTxt(u), !sinCobroAqui(u, cb) && u.placa ? `Placa ${u.placa}` : ''].filter(Boolean).join('\n'), material: u.material, serie: u.vin, trabajo: u.trabajo, estado: u.notas,
     entrega: fFecha(u.fecha_promesa), precio: precio ? fDinero(cb.precio) : '', anticipo: Number(cb.anticipo) > 0 ? fDinero(cb.anticipo) : '',
     saldo: precio ? fDinero(saldoDe(cb)) : '', condiciones: cfg('condiciones_recepcion'),
   };
@@ -1691,7 +1717,7 @@ async function notaRecepcion(id) {
   const u = await conFolio(id);
   if (!u) return;
   if (!u.folio) return aviso('Guardada en el teléfono. La nota sale cuando haya internet y el servidor le dé folio.', 'roja');
-  const cliente = D.cobros.get(id)?.cliente || '';
+  const cliente = quienDejaTxt(u);
   const nombre = `Nota ${u.folio} ${cliente}`.replace(/[\\/:*?"<>|]+/g, '').trim() + '.pdf';
   aviso('Preparando la nota…');
   let blob;
@@ -1718,8 +1744,9 @@ async function notaRecepcion(id) {
 // Excel del reporte "Entregadas y cobrado": el mes elegido (piezas y pagos) más el resumen de todos los meses.
 function hojasEntregadas(m) {
   const r = resumenMes(m);
-  const tE = ['Entregada', 'Folio', 'Tipo', nombreCampo('marca'), nombreCampo('modelo'), 'Trabajo', 'Cliente', 'Teléfono', 'Técnico/a', 'Precio', 'Anticipo', 'Saldo', 'Liquidado'];
-  const filasE = r.ent.map(({ u, cb }) => [fecX(u.fecha_entrega), u.folio, u.tipo, u.marca, u.modelo, u.trabajo, cb.cliente, cb.telefono, nombrePersona(u.asignado_a),
+  const autos = conAgencias() || r.ent.some(({ u }) => u.agencia_id || u.placa), va = (...x) => (autos ? x : []);
+  const tE = ['Entregada', 'Folio', ...va('Agencia', 'Placa'), 'Tipo', nombreCampo('marca'), nombreCampo('modelo'), 'Trabajo', 'Cliente', 'Teléfono', 'Técnico/a', 'Precio', 'Anticipo', 'Saldo', 'Liquidado'];
+  const filasE = r.ent.map(({ u, cb }) => [fecX(u.fecha_entrega), u.folio, ...va(agenciaDe(u)?.nombre || '', u.placa), u.tipo, u.marca, u.modelo, u.trabajo, cb.cliente, cb.telefono, nombrePersona(u.asignado_a),
     dinX(cb.precio), dinX(cb.anticipo), dinX(saldoDe(cb)), cb.liquidado ? 'Sí' : '']);
   const tP = ['Fecha', 'Folio', 'Cliente', 'Pieza', 'Concepto', 'Forma de pago', 'Monto'];
   const filasP = r.pagos.map((x) => [fecX(x.fecha), x.u.folio, x.c.cliente, [x.u.tipo, x.u.marca, x.u.modelo].filter(Boolean).join(' '), x.concepto,
@@ -1729,8 +1756,8 @@ function hojasEntregadas(m) {
   const neg = (v) => ({ v, s: 'negrita' });
   const dneg = (v) => ({ v, s: 'dineroNegrita' });
   return [
-    { nombre: `Entregadas ${m}`, anchos: [11, 8, 10, 14, 14, 36, 22, 13, 16, 12, 12, 12, 9],
-      filas: [encX(tE), ...filasE, [], [neg(`Total (${r.piezas})`), '', '', '', '', '', '', '', '', dneg(r.valor), '', dneg(r.debe)]],
+    { nombre: `Entregadas ${m}`, anchos: [11, 8, ...va(20, 11), 10, 14, 14, 36, 22, 13, 16, 12, 12, 12, 9],
+      filas: [encX(tE), ...filasE, [], [neg(`Total (${r.piezas})`), ...va('', ''), '', '', '', '', '', '', '', '', dneg(r.valor), '', dneg(r.debe)]],
       congelar: 1, filtro: filtroX(tE.length, filasE.length + 1) },
     { nombre: `Pagos ${m}`, anchos: [11, 8, 22, 30, 12, 14, 13],
       filas: [encX(tP), ...filasP, [], ['', '', '', '', '', neg('Total cobrado'), dneg(r.cobrado)]],

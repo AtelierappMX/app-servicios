@@ -8,7 +8,7 @@ const COMPRAS_DE = {
   autos: { titulo: 'Compras de materiales', cats: ['Pintura', 'Materiales de hojalatería', 'Lijas y abrasivos', 'Refacciones', 'Herramienta', 'Consumibles', 'Limpieza', 'Servicios (luz, agua, renta)', 'Otros'], prov: 'Ej. Pinturas Rivera', cat: 'Pintura, lijas…', que: 'Ej. 1 galón de transparente, 2 lijas 400, masilla' },
   taller: { titulo: 'Compras de materiales', cats: ['Materiales', 'Refacciones', 'Herramienta', 'Consumibles', 'Limpieza', 'Servicios (luz, agua, renta)', 'Otros'], prov: 'Ej. Materiales del Centro', cat: 'Materiales, refacciones…', que: 'Ej. 2 metros de piel, hilo y pegamento' },
 };
-const comprasDe = () => COMPRAS_DE[sinPiezas() ? 'tienda' : /veh[ií]culo|auto|moto/i.test(tituloPieza()) ? 'autos' : 'taller'];
+const comprasDe = () => COMPRAS_DE[sinPiezas() ? 'tienda' : conAgencias() || /veh[ií]culo|auto|moto/i.test(tituloPieza()) ? 'autos' : 'taller'];
 const FORMAS_PAGO = ['Efectivo', 'Tarjeta', 'Transferencia', 'Crédito'];
 const nombreMes = (ym) => { const [y, m] = ym.split('-').map(Number); return new Date(y, m - 1, 1).toLocaleDateString('es-MX', { month: 'long', year: 'numeric' }); };
 const moverMes = (ym, n) => { const [y, m] = ym.split('-').map(Number); const d = new Date(y, m - 1 + n, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; };
@@ -163,7 +163,7 @@ async function editarTicket(t, { unidad = null, alGuardar } = {}) {
   buscador.addEventListener('input', () => {
     const q = buscador.value.trim().toLowerCase();
     if (q.length < 2) { res.hidden = true; return; }
-    const l = vivos('unidades').filter((u) => [u.folio, u.tipo, u.marca, u.modelo, u.vin].some((v) => String(v || '').toLowerCase().includes(q)))
+    const l = vivos('unidades').filter((u) => [u.folio, u.tipo, u.marca, u.modelo, u.vin, u.placa].some((v) => String(v || '').toLowerCase().includes(q)))
       .sort((a, b) => Number(enTaller(b)) - Number(enTaller(a)) || String(b.fecha_ingreso).localeCompare(String(a.fecha_ingreso))).slice(0, 8);
     res.hidden = false;
     res.innerHTML = l.map((u) => `<button type="button" data-u="${u.id}">${esc(textoUnidad(u))} <span class="tenue">${esc(estatusDe(u)?.nombre || '')}</span></button>`).join('') || '<div class="tenue">Sin resultados</div>';

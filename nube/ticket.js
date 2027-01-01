@@ -104,13 +104,13 @@ function ticketCliente(u, cb, enlace) {
     <h1>${esc(cfg('nombre_taller') || '')}</h1>
     ${[...String(cfg('direccion_taller') || '').split(/\r?\n/), cfg('telefono_taller') ? 'Tel. ' + cfg('telefono_taller') : ''].filter((l) => l.trim()).map((l) => `<p class="tk-centro">${esc(l)}</p>`).join('')}
     <hr><p class="tk-centro">Folio</p><p class="tk-folio">${esc(u.folio || '')}</p><hr>
-    ${tkFila('Cliente', esc(cb.cliente || ''))}
-    ${tkFila('Pieza', vehiculo(u))}
+    ${deAgencia(u) ? tkFila('Agencia', esc(agenciaDe(u)?.nombre)) + tkFila('Cliente', esc(cb.cliente || '')) + tkFila('Orden', esc(u.num_orden)) + tkFila('Servicio', esc(u.servicio)) : tkFila('Cliente', esc(cb.cliente || ''))}
+    ${tkFila(u.placa || deAgencia(u) ? 'Vehículo' : 'Pieza', esc(vehiculoTxt(u)))}${tkFila('Placa', esc(u.placa))}
     ${tkBloque('Trabajo a realizar', u.trabajo)}
     ${tkBloque('Cómo se recibe', u.notas)}
     <hr>${tkFila('Recibida', fFecha(u.fecha_ingreso))}${tkFila('Entrega estimada', fFecha(u.fecha_promesa))}
     ${cb.cortesia_en ? `<hr>${tkFila('Precio', 'Cortesía')}` : precio ? `<hr>${tkFila('Precio', fDinero(cb.precio))}${Number(cb.anticipo) > 0 ? tkFila('Anticipo', fDinero(cb.anticipo)) : ''}${tkFila(cb.liquidado ? 'Pagado' : 'Saldo', cb.liquidado ? '✓' : fDinero(saldo), 'tk-total')}` : Number(cb.anticipo) > 0 ? `<hr>${tkFila('Anticipo', fDinero(cb.anticipo))}${tkFila('Precio', 'Por definir')}` : ''}
-    ${enlace ? `<hr>${enlace.url ? qrSvg(enlace.url) : '<div class="tk-qr tk-hueco">El código se crea al imprimir</div>'}<p class="tk-centro"><b>Escanee para ver cómo va su pieza</b></p>${enlace.hasta ? `<p class="tk-centro tk-chico">Sirve hasta el ${esc(enlace.hasta)}</p>` : ''}` : ''}
+    ${enlace ? `<hr>${enlace.url ? qrSvg(enlace.url) : '<div class="tk-qr tk-hueco">El código se crea al imprimir</div>'}<p class="tk-centro"><b>Escanee para ver cómo va ${deAgencia(u) ? 'la unidad' : 'su pieza'}</b></p>${enlace.hasta ? `<p class="tk-centro tk-chico">Sirve hasta el ${esc(enlace.hasta)}</p>` : ''}` : ''}
     ${cfg('condiciones_recepcion') ? `<hr><p class="tk-chico">${esc(cfg('condiciones_recepcion'))}</p>` : ''}
   </section>`;
 }
@@ -119,8 +119,9 @@ function ticketPieza(u, cb) {
   return `<section class="ticket tk-pieza">
     <p class="tk-folio">${esc(u.folio || '')}</p>
     ${u.urgente ? '<p class="tk-urgente">URGENTE</p>' : ''}
-    <p class="tk-centro tk-grande"><b>${vehiculo(u) || 'Pieza'}</b></p>
-    ${cfg('ticket_nombre') === 'si' && cb?.cliente ? `<p class="tk-centro">${esc(cb.cliente)}</p>` : ''}
+    <p class="tk-centro tk-grande"><b>${esc(vehiculoTxt(u)) || 'Pieza'}</b></p>
+    ${u.placa ? `<p class="tk-centro tk-grande"><b>${esc(u.placa)}</b></p>` : ''}
+    ${cfg('ticket_nombre') === 'si' && quienDejaTxt(u) ? `<p class="tk-centro">${esc(quienDejaTxt(u))}</p>` : ''}
     <hr>${tkFila('Recibida', fFecha(u.fecha_ingreso))}${tkFila('Entrega', fFecha(u.fecha_promesa), 'tk-total')}
     ${tkBloque('Trabajo', u.trabajo)}
     <hr>${qrSvg(new URL('index.html#/pieza/' + u.id, location.href).href)}<p class="tk-centro tk-chico">Solo para el equipo: abre la pieza en la app</p>
@@ -160,7 +161,7 @@ async function imprimirPieza(id) {
   let enlace = {};
   const m = abrirModal(`<h2>Imprimir tickets</h2><p><b class="mono">${esc(u.folio)}</b> · ${vehiculo(u) || 'Pieza'}</p>
     <div class="pila separa">
-      ${dinero ? `<label class="check"><input type="checkbox" id="tk-c" checked> Ticket para el cliente</label>
+      ${dinero ? `<label class="check"><input type="checkbox" id="tk-c" checked> Ticket para ${deAgencia(u) ? 'la agencia' : 'el cliente'}</label>
         ${red ? '<label class="check tk-sub"><input type="checkbox" id="tk-qr" checked> Con código QR para que vea cómo va su pieza</label>' : '<p class="tenue chica tk-sub">Sin internet: sale sin el código QR.</p>'}` : ''}
       <label class="check"><input type="checkbox" id="tk-p" checked> Ticket para la pieza</label></div>
     <div class="tk-vista tk-${anchoTicket()} separa" id="tk-vista" aria-label="Vista previa"></div>

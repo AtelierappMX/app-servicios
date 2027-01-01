@@ -1148,6 +1148,7 @@ async function iniciar(enlace = leerEnlaceCorreo()) {
     const modulos = await rest('/taller_modulos?select=modulo,incluido,prendido').catch(() => []);
     perfil.apagados = modulos.filter((m) => !m.prendido).map((m) => m.modulo);
     perfil.tienda = modulos.some((m) => m.modulo === 'marchante' && m.incluido && m.prendido);
+    perfil.agencias = modulos.some((m) => m.modulo === 'agencias' && m.incluido && m.prendido);
     perfil.plataforma = perfil.rol === 'admin' && (await rest('/rpc/soy_plataforma', { method: 'POST', body: '{}' }).catch(() => false)) === true;
     const anterior = JSON.parse(localStorage.getItem(CLAVE_PERFIL) || 'null');
     // Lo que otra persona dejó sin subir en este aparato no se borra sin preguntar.

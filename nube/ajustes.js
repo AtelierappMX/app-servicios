@@ -87,7 +87,6 @@ async function reducirLogo(archivo) {
 function vistaConfig() {
   if (!puede('editar')) { app.innerHTML = '<div class="panel vacio">Solo el administrador puede cambiar la configuración.</div>'; return; }
   const logo = logoTaller();
-  const agencias = vivos('agencias').sort((a, b) => a.nombre.localeCompare(b.nombre));
   const estatus = estatusOrdenados();
   const TIPOS_EST = { inicio: 'Ingreso', proceso: 'En proceso', bunker: 'Terminada por el técnico/a', lista: 'Lista para entregar', entregada: 'Entregada', garantia: 'Garantía' };
   app.innerHTML = `<h1>Configuración</h1>
@@ -120,12 +119,7 @@ function vistaConfig() {
     ${bloqueCampos()}
     ${bloqueTickets()}
     <section class="panel" id="p-espacio"></section>
-    <section class="panel" hidden><div class="entre"><h2>Agencias</h2><button class="boton chico" id="b-agencia">+ Agregar agencia</button></div>
-      <div class="tabla-caja"><table><thead><tr><th>Agencia</th><th>RFC</th><th>Folio</th><th>Crédito</th><th></th></tr></thead><tbody id="t-agencias">
-      ${agencias.map((a) => `<tr class="clic" data-ag="${a.id}"><td><strong>${esc(a.nombre)}</strong>${a.activa === false ? ' <span class="pastilla no">inactiva</span>' : ''}${pendiente(a)}</td>
-        <td class="mono">${esc(a.rfc || '')}</td><td class="mono">${a.prefijo_folio ? esc(a.prefijo_folio) + '1'.padStart(Math.max(1, a.digitos_folio || 0), '0') : '—'}</td>
-        <td>${a.dias_credito ?? 30} días</td><td class="derecha"><span class="tenue">Editar ›</span></td></tr>`).join('')}
-      </tbody></table></div></section>
+    ${bloqueAgencias()}
     <section class="panel" id="p-estatus"><div class="entre"><h2>Estatus de las piezas</h2><button class="boton chico" id="b-estatus">+ Agregar estatus</button></div>
       <p class="tenue chica">El orden es el de las columnas del tablero. "Entregada" la quita del tablero.</p>
       <ul class="lista-est">${estatus.map((e, i) => `<li>
@@ -178,8 +172,7 @@ function vistaConfig() {
     }
     await guardarConfig('logo', ''); aplicarLogo(); aviso('Se quitó tu logo: se muestra el de Atelier.', 'ok'); vistaConfig();
   });
-  $('#b-agencia').addEventListener('click', () => editarAgencia(null));
-  $('#t-agencias').addEventListener('click', (e) => { const tr = e.target.closest('[data-ag]'); if (tr) editarAgencia(D.agencias.get(tr.dataset.ag)); });
+  activarAgencias();
   $('#b-estatus').addEventListener('click', () => editarEstatus(null));
   $('.lista-est').addEventListener('click', async (e) => {
     const b = e.target.closest('button');
@@ -252,21 +245,28 @@ function editarAgencia(a) {
     <label class="ancho">Nombre<input name="nombre" value="${v('nombre')}" required></label>
     <label>Razón social<input name="razon_social" value="${v('razon_social')}"></label>
     <label>RFC<input name="rfc" class="mayus" value="${v('rfc')}"></label>
-    <label>Prefijo de folio<input name="prefijo_folio" class="mayus" value="${v('prefijo_folio')}" placeholder="F, HP…"></label>
-    <label>Dígitos del folio<input name="digitos_folio" inputmode="numeric" value="${v('digitos_folio', 0)}"></label>
+    <label>Letras con que empieza su folio<input name="prefijo_folio" class="mayus" maxlength="8" value="${v('prefijo_folio')}" placeholder="F, HP…"></label>
+    <label>Cuántos números lleva<input name="digitos_folio" inputmode="numeric" value="${v('digitos_folio', 0)}"></label>
+    <p class="tenue chica ancho" id="ag-ejemplo"></p>
     <label>Días de crédito<input name="dias_credito" inputmode="numeric" value="${v('dias_credito', 30)}"></label>
     <label>Correo<input name="correo" type="email" value="${v('correo')}"></label>
     <label>WhatsApp<input name="whatsapp" inputmode="tel" value="${v('whatsapp')}"></label>
     <label class="check ancho"><input type="checkbox" name="activa" ${a?.activa === false ? '' : 'checked'}> Activa (aparece al registrar ingresos)</label>
     <div class="fila fin ancho"><button type="button" class="boton" data-cancelar>Cancelar</button><button class="boton primario">Guardar</button></div></form>`);
   $('[data-cancelar]', m).onclick = cerrarModal;
+  const fa = $('#f-ag', m), ejemplo = () => {
+    const x = ejemploFolio({ prefijo_folio: fa.prefijo_folio.value.trim().toUpperCase(), digitos_folio: Math.min(12, parseInt(fa.digitos_folio.value, 10) || 0) });
+    $('#ag-ejemplo', m).textContent = x ? `Si escriben 123, se guarda como ${x}.` : 'Sin letras, el folio se guarda tal como lo escriban.';
+  };
+  fa.addEventListener('input', ejemplo); ejemplo();
   $('#f-ag', m).addEventListener('submit', async (ev) => {
     ev.preventDefault();
     const d = datosForm(ev.target);
     d.rfc = d.rfc.toUpperCase(); d.prefijo_folio = d.prefijo_folio.toUpperCase();
-    d.digitos_folio = parseInt(d.digitos_folio, 10) || 0;
+    d.digitos_folio = Math.min(12, Math.max(0, parseInt(d.digitos_folio, 10) || 0));
     d.dias_credito = Number.isFinite(parseInt(d.dias_credito, 10)) ? parseInt(d.dias_credito, 10) : 30;
     if (!d.nombre) return aviso('Escribe el nombre.', 'roja');
+    if (vivos('agencias').some((x) => x.id !== a?.id && x.nombre.trim().toLowerCase() === d.nombre.toLowerCase())) return aviso(`Ya hay una agencia que se llama ${d.nombre}.`, 'roja');
     if (a) { const c = cambiosDe(a, d); if (Object.keys(c).length) await guardar('agencias', { id: a.id, ...c }); }
     else await guardar('agencias', { id: crypto.randomUUID(), ...d, borrado: false }, 'nuevo');
     cerrarModal(); aviso('Agencia guardada.', 'ok'); vistaConfig();

@@ -289,3 +289,14 @@ body.con-camara { overflow: hidden; }
   .ti-portada .portada-cifras > :last-child:nth-child(odd) { grid-column: 1 / -1; }
 }
 .ti-cobro label + .fila { margin-top: .55rem; gap: .4rem; }
+
+/* Vehículos y agencias (agencias.js) */
+#f-nueva [hidden], #f-ed [hidden] { display: none !important; }
+.placa { display: inline-block; padding: .05rem .4rem; border: 1px solid currentColor; border-radius: 5px; font-family: ui-monospace, Consolas, monospace; font-size: .82em; font-weight: 600; letter-spacing: .04em; white-space: nowrap; }
+.origenes { border: 0; margin: 0; padding: 0; min-width: 0; display: grid; gap: .5rem; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+.origenes legend { padding: 0; margin-bottom: .6rem; font-size: 1.1rem; font-weight: 600; color: var(--texto); }
+.origenes label { position: relative; display: flex; align-items: center; justify-content: center; min-height: 56px; margin: 0; padding: .5rem .75rem; border: 1px solid var(--borde); border-radius: 10px; background: #fff; color: var(--texto); font-size: 1rem; font-weight: 600; text-align: center; overflow-wrap: anywhere; cursor: pointer; }
+.origenes input { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; margin: 0; opacity: 0; cursor: pointer; }
+.origenes label:has(:checked) { border-color: var(--marca); box-shadow: inset 0 0 0 1px var(--marca); color: var(--marca); }
+.origenes label:has(:focus-visible) { outline: 2px solid var(--marca); outline-offset: 2px; }
+#folio-previo:empty, #placa-previa:empty, #vin-previo:empty { display: none; }

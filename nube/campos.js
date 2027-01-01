@@ -15,37 +15,40 @@ const GIROS = {
 };
 
 // Lo guardado puede venir incompleto o dañado: siempre se regresa algo con lo que se pueda trabajar.
-function formatoPieza() {
+function formatoPieza(guardado = false) {
   let g = null;
   try { g = JSON.parse(cfg('pieza_formato') || 'null'); } catch { /* dañado: se usa lo de siempre */ }
-  if (!g || typeof g !== 'object') g = {};
+  const autos = !guardado && conAgencias(); // con agencias, la placa tiene su propio lugar y sin configurar se empieza con vehículos
+  if (!g || typeof g !== 'object') g = autos ? formatoDeGiro('autos') : {};
   const campos = g.campos && typeof g.campos === 'object' ? g.campos : {};
-  return {
+  const f = {
     titulo: String(g.titulo || '').trim() || 'Pieza',
     tipos: Array.isArray(g.tipos) ? g.tipos.map((t) => String(t).trim()).filter(Boolean) : [],
     campos: Object.fromEntries(CAMPOS_PIEZA.map(([k, n]) => [k, typeof campos[k] === 'string' ? campos[k].trim() : n])),
   };
+  if (autos && /^placas?$/i.test(f.campos.material)) f.campos.material = '';
+  return f;
 }
 // El ejemplo de un giro como se guarda en config.pieza_formato.
 const formatoDeGiro = (k) => (GIROS[k] ? { titulo: GIROS[k].titulo, tipos: GIROS[k].tipos, campos: Object.fromEntries(CAMPOS_PIEZA.map(([c, n]) => [c, GIROS[k].campos[c] ?? n])) } : null);
 const tituloPieza = () => formatoPieza().titulo;
 // Aunque el dato esté oculto, si una pieza vieja lo trae se muestra con su nombre de siempre.
-const nombreCampo = (k) => formatoPieza().campos[k] || CAMPOS_PIEZA.find(([c]) => c === k)[1];
+const nombreCampo = (k) => formatoPieza().campos[k] || formatoPieza(true).campos[k] || CAMPOS_PIEZA.find(([c]) => c === k)[1];
 
 const datoVisible = (k, u) => !!formatoPieza().campos[k] || !!u?.[k];
 
 // Los datos de la pieza en un formulario. u = la pieza que se corrige (nada si es nueva).
 const OTRO_TIPO = '__otro';
 function camposDePieza(u) {
-  const f = formatoPieza(), v = (k) => esc(u?.[k] ?? '');
+  const f = formatoPieza(), v = (k) => esc(u?.[k] ?? ''), auto = conAgencias() || u?.placa || u?.anio;
   let tipo;
   if (f.tipos.length) {
     const lista = u?.tipo && !f.tipos.includes(u.tipo) ? [u.tipo, ...f.tipos] : f.tipos;
     tipo = `<label>Tipo<select name="tipo">${!u ? '<option value="">Elige…</option>' : !u.tipo ? '<option value=""></option>' : ''}${lista.map((t) => `<option${t === u?.tipo ? ' selected' : ''}>${esc(t)}</option>`).join('')}<option value="${OTRO_TIPO}">Otro (escribirlo)…</option></select></label>
       <label data-otro-tipo hidden>¿Qué es?<input name="tipo_otro" maxlength="40" autocomplete="off"></label>`;
   } else tipo = `<label>Tipo (qué es)<input name="tipo" value="${v('tipo')}" maxlength="40" autocomplete="off"></label>`;
-  return tipo + CAMPOS_PIEZA.filter(([k]) => f.campos[k] || u?.[k])
-    .map(([k]) => `<label>${esc(nombreCampo(k))}<input name="${k}" value="${v(k)}"${k === 'vin' ? ' class="mayus"' : ''} autocomplete="off"></label>`).join('');
+  return (u && auto ? campoPlaca(u) : '') + tipo + CAMPOS_PIEZA.filter(([k]) => f.campos[k] || u?.[k])
+    .map(([k]) => `<label>${esc(nombreCampo(k))}<input name="${k}" value="${v(k)}"${k === 'vin' ? ` class="mayus"${auto ? ' maxlength="17"' : ''}` : ''} autocomplete="off"></label>${auto && k === 'modelo' ? campoAnio(u) : ''}`).join('') + (auto && !f.campos.modelo && !u?.modelo ? campoAnio(u) : '');
 }
 function activarOtroTipo(form) {
   const s = form.querySelector('select[name="tipo"]'), caja = form.querySelector('[data-otro-tipo]');
@@ -61,7 +64,7 @@ function leerPieza(d) {
 
 // ---------- Configuración ----------
 function bloqueCampos() {
-  const f = formatoPieza();
+  const f = formatoPieza(!conAgencias());
   return `<section class="panel" id="p-campos"><h2>Lo que recibes</h2>
     <p class="tenue chica">Ajusta la pantalla de registro a tu taller. Lo que ya está registrado no cambia.</p>
     <form id="f-campos" class="rejilla">
@@ -71,7 +74,7 @@ function bloqueCampos() {
       <p class="tenue chica ancho">Al registrar siempre podrás escribir otro. Si lo dejas vacío, el tipo se escribe a mano cada vez.</p>
       <h3 class="ancho">Nombre de cada dato</h3>
       ${CAMPOS_PIEZA.map(([k, n]) => `<label>${n}<input name="${k}" value="${esc(f.campos[k])}" maxlength="30" placeholder="Oculto"></label>`).join('')}
-      <p class="tenue chica ancho">Si dejas uno vacío, no aparece al registrar.</p>
+      <p class="tenue chica ancho">Si dejas uno vacío, no aparece al registrar.${conAgencias() ? ' La placa y el año siempre aparecen: no hace falta ponerlos aquí.' : ''}</p>
       <div class="fila fin ancho"><button class="boton primario">Guardar</button></div></form></section>`;
 }
 function activarCampos() {
