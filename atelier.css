@@ -99,3 +99,5 @@ body:has(#tabs:not([hidden])) .barra .marca img.logo-empresa { width: auto; heig
   .carga-giro { animation: none; border-color: var(--marca); }
   .carga-fondo::before { animation: none; border-color: #f3ece4; }
 }
+/* Empresa sin «Piezas» (una tienda): no ve lo que es solo de taller. La clase la ponen nube.js y conectado.js. */
+body.sin-piezas [data-piezas] { display: none !important; }

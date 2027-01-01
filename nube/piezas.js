@@ -326,7 +326,7 @@ function listaAgrupada(lista) {
 function vistaNuevaPieza() {
   const inicial = estatusOrdenados().find((e) => e.tipo === 'inicio' && e.activo !== false) || estatusOrdenados().find((e) => e.tipo !== 'por_recibir');
   const promesa = sumarDias(hoyISO(), Number(cfg('dias_entrega')) || 15);
-  app.innerHTML = `<a href="#/" class="tenue">← Tablero</a><h1 class="separa">Recibir ${esc(tituloPieza().toLowerCase())}</h1>
+  app.innerHTML = `<a href="#/" class="tenue volver">← Tablero</a><h1 class="separa">Recibir ${esc(tituloPieza().toLowerCase())}</h1>
     <form id="f-nueva" novalidate>
       <section class="panel rejilla"><h2 class="ancho">Cliente</h2>
         <label>Nombre *<input name="cliente" autocomplete="off"></label>
@@ -754,7 +754,7 @@ function vistaPieza(id) {
   const retirada = esRetiradaParaMi(u), urg = urgenciaDe(u);
   const mia = esMiaArtesana(u); // la artesana solo trabaja en las suyas
   app.innerHTML = `
-    <a href="#/" class="tenue">← ${yo.rol === 'editor' ? 'Mis trabajos' : 'Tablero'}</a>
+    <a href="#/" class="tenue volver">← ${yo.rol === 'editor' ? 'Mis trabajos' : 'Tablero'}</a>
     ${retirada ? `<div class="aviso-retirada separa"><div><b>${esc(textoRetiro(u))}.</b> Ya no es tuya: no puedes cambiarle el estatus, ni agregar notas o fotos. Toca «Enterado/a» para quitarla de tu lista.</div><button type="button" class="boton" id="b-retiro">Enterado/a</button></div>` : ''}
     ${esNuevaParaMi(u) ? `<div class="aviso-nuevas separa${urg ? ' urg-' + urg : ''}"><span class="punto-rojo"></span><div><b>${u.asignado_antes && u.asignado_antes !== yo.id ? 'Te reasignaron esta pieza.' : 'Te asignaron esta pieza.'}</b>${urg ? ` <b>${u.urgente ? 'Es URGENTE.' : 'Entrega muy cercana.'}</b> Entrega: ${esc(cuandoEntrega(u))}.` : ''} Revisa el trabajo y las fotos, y confirma que ya la viste.</div><button type="button" class="boton primario" id="b-enterada">Estoy enterado/a</button></div>` : ''}
     ${yo.rol === 'editor' && !retirada && u.asignado_antes && u.asignado_antes !== yo.id ? `<p class="alerta separa">Esta pieza se te reasignó${nombrePersona(u.asignado_antes) ? `: antes la tenía <b>${esc(nombrePersona(u.asignado_antes))}</b>` : ''}. Revisa el historial para ver lo que ya se hizo.</p>` : ''}
@@ -1541,6 +1541,8 @@ function hojasDelTaller() {
   const tT = ['Fecha', 'Proveedor', 'Folio', 'Categoría', 'Descripción', 'Pieza', 'Forma de pago', 'Con factura', 'Total', 'Notas'];
   const filasT = tickets.map((t) => { const u = D.unidades.get(t.unidad_id); return [fecX(t.fecha), t.proveedor, t.folio, t.categoria, t.descripcion,
     u ? [u.folio, u.marca, u.modelo].filter(Boolean).join(' · ') : '', t.forma_pago, t.con_factura ? 'Sí' : '', dinX(t.total), t.notas]; });
+  // Una tienda solo lleva compras, sin la columna de la pieza.
+  if (sinPiezas()) { const sin = (f) => f.filter((_, i) => i !== 5); return [{ nombre: 'Compras', anchos: sin([12, 22, 10, 16, 36, 16, 14, 10, 13, 30]), filas: [encX(sin(tT)), ...filasT.map(sin)], congelar: 1, filtro: filtroX(tT.length - 1, filasT.length + 1) }]; }
   return [
     { nombre: 'Piezas', anchos: [8, 10, 14, 14, 10, 12, 14, 36, 16, 22, 13, 11, 11, 18, 11, 9, 12, 12, 12, 9],
       filas: [encX(tP), ...filasP], congelar: 1, filtro: filtroX(tP.length, filasP.length + 1) },

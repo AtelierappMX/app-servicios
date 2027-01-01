@@ -21,7 +21,7 @@ const ROLES = { admin: 'Administrador', ventas: 'Ventas / especialista', lector:
 const FORMAS = ['Efectivo', 'Transferencia', 'Tarjeta'];
 const CERRADAS = ['entregado', 'postventa'];
 
-let sesion = null, yo = null, D = null, filtro = '', crmApagado = false;
+let sesion = null, yo = null, D = null, filtro = '', crmApagado = false, sinPiezas = false; // sinPiezas: una tienda; no ve lo que es solo de taller
 const vende = () => ['admin', 'ventas'].includes(yo?.rol);
 const cobra = () => ['admin', 'lector'].includes(yo?.rol);
 
@@ -88,7 +88,10 @@ async function cargar() {
   if (!yo?.activo || !ROLES[yo.rol]) { D = null; return; }
   // Con dos pasos activados en la cuenta, el servidor no entrega nada hasta escribir el código (se pide en el taller).
   if ((await rest('rpc/mi_rol', { metodo: 'POST', cuerpo: {} })) === null) { D = null; return; }
-  crmApagado = (await rest('taller_modulos?select=modulo&prendido=eq.false&modulo=eq.crm').catch(() => [])).length > 0;
+  const apagados = (await rest('taller_modulos?select=modulo&prendido=eq.false&modulo=in.(crm,piezas)').catch(() => [])).map((m) => m.modulo);
+  crmApagado = apagados.includes('crm'); sinPiezas = apagados.includes('piezas');
+  document.body.classList.toggle('sin-piezas', sinPiezas); // esconde lo marcado con data-piezas (atelier.css)
+  $('#volver').textContent = sinPiezas ? '← Tienda' : '← Taller';
   if (crmApagado) { D = null; return; }
   // El servidor manda como máximo 1000 filas por petición: se piden por páginas hasta tenerlas todas.
   const t = async (ruta) => {
@@ -149,7 +152,7 @@ function renglonAviso(a, conNombre = true) {
 function panelAvisos() {
   const l = porEnviar();
   const enviados = D.actividades.filter((a) => a.tipo === 'aviso' && a.hecha).sort((x, y) => String(y.hecha_en).localeCompare(String(x.hecha_en))).slice(0, 10);
-  return `<section class="panel separa" id="avisos"><h2>Avisos por enviar (${l.length})</h2><p class="tenue chica">La app no los manda sola: cópialo o ábrelo en WhatsApp, envíalo y toca «Ya lo envié».</p>
+  return `<section class="panel separa" id="avisos"${l.length || enviados.length ? '' : ' data-piezas'}><h2>Avisos por enviar (${l.length})</h2><p class="tenue chica">La app no los manda sola: cópialo o ábrelo en WhatsApp, envíalo y toca «Ya lo envié».</p>
     ${l.map((a) => renglonAviso(a)).join('') || '<p class="tenue">No hay avisos pendientes.</p>'}
     ${enviados.length ? `<details><summary>Enviados (últimos ${enviados.length})</summary>${enviados.map((a) => `<p class="tenue chica"><b>${esc(cliente(a.cliente_id)?.nombre)}</b> · ${esc(a.texto)}<br>Enviado por ${esc(a.hecha_por_nombre || '—')} el ${a.hecha_en ? new Date(a.hecha_en).toLocaleString('es-MX', { dateStyle: 'medium', timeStyle: 'short' }) : '—'}</p>`).join('')}</details>` : ''}</section>`;
 }
@@ -161,13 +164,13 @@ function hoyVista() {
   const total = deben.reduce((s, c) => s + saldoCliente(c.id), 0);
   const opo = (o, t) => (cliente(o.cliente_id) ? filaCliente(cliente(o.cliente_id), t) : '');
   return `<section class="portada"><div class="portada-cab"><div><div class="portada-saludo">Hola, ${esc(yo.nombre || ROLES[yo.rol])}</div><h1>${esc(D.config.nombre_taller || 'Mi negocio')}</h1></div></div>
-      <div class="portada-cifras"><a href="#/clientes"><b>${D.clientes.length}</b><span>clientes</span></a><a href="#/embudo"><b>${D.oportunidades.filter(abierta).length}</b><span>tratos abiertos</span></a><a href="#/"><b>${pendientes.length + frias.length}</b><span>para hoy</span></a>${porEnviar().length ? `<a href="#/"><b>${porEnviar().length}</b><span>avisos por enviar</span></a>` : ''}<a href="#/clientes"><b>${dinero(total)}</b><span>por cobrar</span></a></div></section>
+      <div class="portada-cifras"><a href="#/clientes"><b>${D.clientes.length}</b><span>clientes</span></a><a href="#/embudo" data-piezas><b>${D.oportunidades.filter(abierta).length}</b><span>tratos abiertos</span></a><a href="#/"><b>${pendientes.length + frias.length}</b><span>para hoy</span></a>${porEnviar().length ? `<a href="#/"><b>${porEnviar().length}</b><span>avisos por enviar</span></a>` : ''}<a href="#/clientes" data-piezas><b>${dinero(total)}</b><span>por cobrar</span></a></div></section>
     ${alertasHoy()}${panelAvisos()}
     <div class="rejilla-kpi">
       <section class="panel"><h2>Tareas</h2>${pendientes.map((a) => `<div class="opcion"><a href="#/cliente/${a.cliente_id}"><b>${esc(cliente(a.cliente_id)?.nombre)}</b><br><span class="tenue chica">${esc(a.texto)} · ${fecha(a.vence)}</span></a><button type="button" class="boton chico" data-hecha="${a.id}">Hecha</button></div>`).join('') || '<p class="tenue">Nada pendiente.</p>'}</section>
-      <section class="panel"><h2>Siguiente paso</h2>${frias.map((o) => opo(o, `${atrasada(o) ? 'Atrasado: ' : ''}${o.siguiente_accion || 'Dar seguimiento'} · ${fecha(o.siguiente_fecha)}`)).join('') || '<p class="tenue">Ningún trato pide atención hoy.</p>'}</section>
-      <section class="panel"><h2>Cotizaciones vencidas</h2>${vencidas.map((q) => { const o = D.oportunidades.find((x) => x.id === q.oportunidad_id); return o ? opo(o, `${dinero(q.total)} · venció ${fecha(q.vigente_hasta)}`) : ''; }).join('') || '<p class="tenue">Ninguna.</p>'}</section>
-      <section class="panel"><h2>Por cobrar</h2>${deben.slice(0, 6).map((c) => filaCliente(c)).join('') || '<p class="tenue">Sin saldos.</p>'}</section>
+      <section class="panel" data-piezas><h2>Siguiente paso</h2>${frias.map((o) => opo(o, `${atrasada(o) ? 'Atrasado: ' : ''}${o.siguiente_accion || 'Dar seguimiento'} · ${fecha(o.siguiente_fecha)}`)).join('') || '<p class="tenue">Ningún trato pide atención hoy.</p>'}</section>
+      <section class="panel" data-piezas><h2>Cotizaciones vencidas</h2>${vencidas.map((q) => { const o = D.oportunidades.find((x) => x.id === q.oportunidad_id); return o ? opo(o, `${dinero(q.total)} · venció ${fecha(q.vigente_hasta)}`) : ''; }).join('') || '<p class="tenue">Ninguna.</p>'}</section>
+      <section class="panel" data-piezas><h2>Por cobrar</h2>${deben.slice(0, 6).map((c) => filaCliente(c)).join('') || '<p class="tenue">Sin saldos.</p>'}</section>
     </div>`;
 }
 function listaClientes() {
@@ -233,7 +236,7 @@ function bloquePostventa(o) {
 }
 function ajustesCamino() {
   if (yo.rol !== 'admin') return '';
-  return `<section class="panel separa"><h2>Paso del CRM al taller</h2><form data-f="camino">
+  return `<section class="panel separa" data-piezas><h2>Paso del CRM al taller</h2><form data-f="camino">
     <label class="check"><input type="checkbox" name="camino" ${camino() ? 'checked' : ''}> Encendido: al agendar se crea la pieza y los cambios del taller se reflejan aquí</label>
     <label>Entrega con saldo pendiente<select name="saldo"><option value="avisar" ${D.config.crm_entrega_con_saldo !== 'bloquear' ? 'selected' : ''}>Avisar y dejar entregar</option><option value="bloquear" ${D.config.crm_entrega_con_saldo === 'bloquear' ? 'selected' : ''}>No dejar entregar</option></select></label>
     <button class="boton">Guardar</button></form></section>`;
@@ -253,11 +256,11 @@ function ficha(id) {
         <label>Etiquetas (con comas)<input name="etiquetas" value="${esc((c.etiquetas || []).join(', '))}"></label>
         <label>Campaña<input name="campana" value="${esc(c.campana || '')}" maxlength="60"></label><label>Quién atiende<select name="responsable">${opciones([['', 'Sin asignar'], ...D.equipo.map((p) => [p.id, p.nombre])], c.responsable)}</select></label>
         <p class="tenue chica">Origen: ${esc(c.origen || 'sin dato')}${c.permiso_en ? ` · permiso registrado el ${fecha(c.permiso_en)}` : ''}${c.baja_en ? ` · BAJA el ${fecha(c.baja_en)}` : ''}</p>
-        <label class="check"><input type="checkbox" name="avisos" ${c.permiso_avisos ? 'checked' : ''}> Aceptó recibir avisos de su pieza</label>
+        <label class="check"><input type="checkbox" name="avisos" ${c.permiso_avisos ? 'checked' : ''}> Aceptó recibir avisos${sinPiezas ? '' : ' de su pieza'}</label>
         <label class="check"><input type="checkbox" name="promos" ${c.permiso_promos ? 'checked' : ''}> Aceptó recibir promociones</label>
         <label class="check"><input type="checkbox" name="baja" ${c.baja ? 'checked' : ''}> Pidió la BAJA (no escribirle)</label><button class="boton primario">Guardar datos</button></form></section>
       ${ops.map(oportunidad).join('')}
-      <section class="panel"><h2>Nuevo trato</h2><form data-f="trato" data-c="${id}">${camposPieza()}<label>Siguiente paso<input name="accion" value="Pedir fotos" required></label><label>Para cuándo<input type="date" name="fecha" value="${hoy(1)}" required></label><button class="boton">Crear trato</button></form></section>
+      <section class="panel" data-piezas><h2>Nuevo trato</h2><form data-f="trato" data-c="${id}">${camposPieza()}<label>Siguiente paso<input name="accion" value="Pedir fotos" required></label><label>Para cuándo<input type="date" name="fecha" value="${hoy(1)}" required></label><button class="boton">Crear trato</button></form></section>
       ${piezasDe(id).map(tarjetaPieza).join('')}</div>
     <div><section class="panel"><h2>Tareas</h2>${tareas.map((a) => `<div class="opcion"><span>${esc(a.texto)}<br><span class="tenue chica">${fecha(a.vence)}</span></span><button type="button" class="boton chico" data-hecha="${a.id}">Hecha</button></div>`).join('') || '<p class="tenue">Sin tareas.</p>'}
         <form data-f="tarea" data-c="${id}"><label>Tarea<input name="texto" required></label><label>Para cuándo<input type="date" name="fecha" value="${hoy()}"></label><button class="boton">Agregar tarea</button></form></section>
@@ -287,15 +290,18 @@ function logoBarra() {
 // (antes se reemplazaba todo cada vez y se veía como parpadeo). Si cambió algo, se conserva el desplazamiento y el chat.
 let modoSuave = false, htmlPintado = '', menuPintado = '', hashPintado = '';
 function pintarSuave() { modoSuave = true; try { pintar(); } finally { modoSuave = false; } }
+// Cotizar, mandar piezas, el catálogo de servicios y el diagrama de restauración no aplican en una tienda.
+const SOLO_TALLER = ['embudo', 'envios', 'catalogo', 'reportes', 'auto'];
 function pintar() {
   const [, ruta = '', id] = location.hash.slice(1).split('/');
+  if (sinPiezas && SOLO_TALLER.includes(ruta)) { location.hash = '#/'; return; }
   if (!D) {
     app.innerHTML = crmApagado ? '<div class="panel vacio">El CRM no está activado para este taller. <a href="../nube/index.html">Ir al taller</a></div>' : '<div class="panel vacio">Abre primero el taller: si tu cuenta te pide el código de verificación, escríbelo. Si no, tu usuario no tiene acceso al CRM. <a href="../nube/index.html">Ir al taller</a></div>';
     $('#menu').innerHTML = ''; menuPintado = ''; htmlPintado = '';
     return;
   }
   logoBarra();
-  const menu = [['#/', '', 'Hoy'], ['#/resumen', 'resumen', 'Resumen'], ['#/buscar', 'buscar', 'Buscar'], ['#/bandeja', 'bandeja', 'Bandeja'], ['#/clientes', 'clientes', 'Clientes'], ['#/embudo', 'embudo', 'Embudo'], ['#/vistas', 'vistas', 'Vistas'], ['#/agenda', 'agenda', 'Agenda'], ['#/plantillas', 'plantillas', 'Plantillas'], ...(yo.rol === 'admin' ? [['#/envios', 'envios', 'Envíos']] : []), ...(vende() ? [['#/importar', 'importar', 'Importar']] : []), ['#/catalogo', 'catalogo', 'Catálogo'], ['#/reportes', 'reportes', 'Reportes'], ['#/conocimiento', 'conocimiento', 'Conocimiento'], ['#/bitacora', 'bitacora', 'Bitácora'], ...(yo.rol === 'admin' ? [['#/auto', 'auto', 'Diagrama'], ['#/ajustes', 'ajustes', 'Configuración']] : [])].map(([h, r, t]) => `<a href="${h}" class="${r === ruta || (ruta === 'cliente' && r === 'clientes') ? 'activo' : ''}">${t}</a>`).join('');
+  const menu = [['#/', '', 'Hoy'], ['#/resumen', 'resumen', 'Resumen'], ['#/buscar', 'buscar', 'Buscar'], ['#/bandeja', 'bandeja', 'Bandeja'], ['#/clientes', 'clientes', 'Clientes'], ['#/embudo', 'embudo', 'Embudo'], ['#/vistas', 'vistas', 'Vistas'], ['#/agenda', 'agenda', 'Agenda'], ['#/plantillas', 'plantillas', 'Plantillas'], ...(yo.rol === 'admin' ? [['#/envios', 'envios', 'Envíos']] : []), ...(vende() ? [['#/importar', 'importar', 'Importar']] : []), ['#/catalogo', 'catalogo', 'Catálogo'], ['#/reportes', 'reportes', 'Reportes'], ['#/conocimiento', 'conocimiento', 'Conocimiento'], ['#/bitacora', 'bitacora', 'Bitácora'], ...(yo.rol === 'admin' ? [['#/auto', 'auto', 'Diagrama'], ['#/ajustes', 'ajustes', 'Configuración']] : [])].filter(([, r]) => !(sinPiezas && SOLO_TALLER.includes(r))).map(([h, r, t]) => `<a href="${h}" class="${r === ruta || (ruta === 'cliente' && r === 'clientes') ? 'activo' : ''}">${t}</a>`).join('');
   if (menu !== menuPintado) { menuPintado = menu; $('#menu').innerHTML = menu; }
   const html = ruta === 'clientes' ? clientesVista() : ruta === 'cliente' ? ficha(id) : ruta === 'embudo' ? embudo() : ruta === 'bandeja' ? bandeja() : ruta === 'catalogo' ? catalogoVista() : ruta === 'reportes' ? reportesPeriodo() : ruta === 'vistas' ? vistasVista(id) : ruta === 'agenda' ? agendaVista() : ruta === 'plantillas' ? plantillasVista() : ruta === 'envios' ? enviosVista() : ruta === 'importar' ? importarVista() : ruta === 'ajustes' ? ajustesVista() : ruta === 'auto' && yo.rol === 'admin' ? CRM.editor.vista() : ruta === 'resumen' ? resumenVista() : ruta === 'buscar' ? buscarVista() : ruta === 'bitacora' ? bitacoraVista() : ruta === 'conocimiento' ? conocimientoVista() : hoyVista();
   const mismoLugar = location.hash === hashPintado;

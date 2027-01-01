@@ -88,7 +88,7 @@ function alertasHoy() {
   const limite = Number(D.config.crm_alerta_horas) || 4;
   const tarde = sinResponder().filter((x) => horasDesde(x.u.creado_en) > limite), frias = D.oportunidades.filter(fria);
   const mias = D.actividades.filter((a) => a.tipo === 'mencion' && a.para === yo.id && !a.hecha);
-  const chip = (k, t, n) => `<a class="boton chico" href="#/vistas/${k}">${t} (${n})</a>`;
+  const chip = (k, t, n) => `<a class="boton chico"${k === 'sinresponder' ? '' : ' data-piezas'} href="#/vistas/${k}">${t} (${n})</a>`;
   return `<section class="panel separa"><div class="fila">${chip('sinresponder', 'Sin responder', sinResponder().length)}${chip('porvencer', 'Cotización por vencer', porVencer().length)}${chip('saldo', 'Saldo pendiente', D.clientes.filter((c) => saldoCliente(c.id) > 0).length)}${chip('entrega', 'Entrega próxima', entregasProximas().length)}${chip('frias', 'Tratos fríos', frias.length)}</div>
     ${tarde.length ? `<p class="alerta">Sin respuesta hace más de ${limite} h: ${tarde.slice(0, 8).map((x) => `<a href="#/cliente/${x.c.id}">${esc(x.c.nombre)}</a>`).join(', ')}</p>` : ''}
     ${mias.map((a) => `<div class="opcion"><a href="#/cliente/${a.cliente_id}"><b>Le mencionaron</b><br><span class="chica">${esc(a.texto)}</span></a><button type="button" class="boton chico" data-hecha="${a.id}">Vista</button></div>`).join('')}</section>`;
@@ -107,7 +107,7 @@ function vistasVista(clase = '') {
   const f = filtroVista;
   const hallados = D.clientes.filter((c) => (!f.origen || c.origen === f.origen) && (!f.etiqueta || (c.etiquetas || []).some((e) => e.toLowerCase() === f.etiqueta.toLowerCase())) && (!f.responsable || c.responsable === f.responsable));
   const [titulo, filas] = listas[clase] || [null, []];
-  return `<h1>Vistas</h1><div class="fila">${Object.entries(listas).map(([k, [t, l]]) => `<a class="boton chico" href="#/vistas/${k}">${t} (${l.length})</a>`).join('')}</div>
+  return `<h1>Vistas</h1><div class="fila">${Object.entries(listas).map(([k, [t, l]]) => `<a class="boton chico"${k === 'sinresponder' ? '' : ' data-piezas'} href="#/vistas/${k}">${t} (${l.length})</a>`).join('')}</div>
     ${titulo ? `<section class="panel separa"><h2>${titulo}</h2>${filas.join('') || '<p class="tenue">Nada aquí.</p>'}</section>` : ''}
     <section class="panel separa"><h2>Filtrar clientes</h2><form data-f="filtrar"><div class="fila"><label>Origen<select name="origen">${opciones([['', 'Todos'], ...[...new Set(D.clientes.map((c) => c.origen).filter(Boolean))].map((o) => [o, o])], f.origen)}</select></label>
       <label>Etiqueta<input name="etiqueta" value="${esc(f.etiqueta)}"></label><label>Atiende<select name="responsable">${opciones([['', 'Cualquiera'], ...D.equipo.map((p) => [p.id, p.nombre])], f.responsable)}</select></label></div>
@@ -126,7 +126,7 @@ function agendaVista() {
   for (const u of D.unidades) if (u.fecha_promesa && !['entregada', 'por_recibir'].includes(estatusDe(u)?.tipo)) items.push({ dia: u.fecha_promesa.slice(0, 10), c: u.cliente_id, u, t: `Entrega prometida · folio ${u.folio}`, clase: 'entrega' });
   for (const a of D.actividades) if (a.tipo !== 'aviso' && a.tipo !== 'cita' && !a.hecha && a.vence) items.push({ dia: a.vence, c: a.cliente_id, t: a.texto, clase: 'tarea' });
   const dias = [...new Set(items.filter((i) => i.dia <= fin).map((i) => i.dia))].sort();
-  return `<h1>Agenda</h1><p class="tenue">Lo atrasado y los próximos 14 días (hora de ${esc(D.config.crm_zona || 'America/Monterrey')}). El recordatorio al cliente queda en «Avisos por enviar»: usted decide si lo manda.</p>
+  return `<h1>Agenda</h1><p class="tenue">Lo atrasado y los próximos 14 días (hora de ${esc(D.config.crm_zona || 'America/Monterrey')}).<span data-piezas> El recordatorio al cliente queda en «Avisos por enviar»: usted decide si lo manda.</span></p>
     ${dias.map((dia) => `<section class="panel separa"><h2>${dia < hoy() ? 'Atrasado · ' : dia === hoy() ? 'Hoy · ' : ''}${fechaLarga(dia)}</h2>${items.filter((i) => i.dia === dia).map((i) => `<div class="opcion"><a href="#/cliente/${i.c}"><b>${esc(cliente(i.c)?.nombre)}</b><br><span class="tenue chica">${esc(i.t)}</span></a><span>${i.clase !== 'tarea' ? `<button type="button" class="boton chico" data-recuerda="${i.u.id}" data-clase="${i.clase}" data-dia="${i.dia}">Preparar recordatorio</button>` : ''}${enlaceCalendario(`${cliente(i.c)?.nombre || ''}: ${i.t}`, i.dia)}</span></div>`).join('')}</section>`).join('') || '<p class="tenue">Nada agendado.</p>'}`;
 }
 
@@ -188,7 +188,7 @@ function plantillasVista() {
     <label>Nombre<input name="nombre" value="${esc(p?.nombre || '')}" required></label><label>Texto (puede usar {nombre}; trate de usted)<textarea name="texto" rows="3" required>${esc(p?.texto || '')}</textarea></label>
     <div class="fila"><label>Nombre en Meta<input name="nombre_meta" value="${esc(p?.nombre_meta || '')}"></label><label>Estado en Meta<select name="estado">${opciones([['pendiente', 'Pendiente'], ['aprobada', 'Aprobada']], p?.estado)}</select></label></div>
     <div class="fila"><button class="boton primario">${p ? 'Guardar' : 'Agregar'}</button>${p ? `<button type="button" class="boton peligro" data-plantilla-borra="${p.id}">Eliminar</button>` : ''}</div></form>`;
-  return `<h1>Plantillas</h1><p class="tenue">Las respuestas rápidas aparecen en la conversación. Las de WhatsApp se marcan «Aprobada» solo cuando Meta las apruebe. Los avisos automáticos de recibida, lista y enviada se editan en Diagrama, en «Cuando cambia el estado o se envía».</p>
+  return `<h1>Plantillas</h1><p class="tenue">Las respuestas rápidas aparecen en la conversación. Las de WhatsApp se marcan «Aprobada» solo cuando Meta las apruebe.<span data-piezas> Los avisos automáticos de recibida, lista y enviada se editan en Diagrama, en «Cuando cambia el estado o se envía».</span></p>
     ${D.plantillas.map((p) => (puede ? forma(p) : `<section class="panel separa"><b>${esc(p.nombre)}</b><p>${esc(p.texto)}</p></section>`)).join('') || '<p class="tenue">Todavía no hay plantillas.</p>'}${puede ? forma() : ''}`;
 }
 let segmento = { etiqueta: '', origen: '', plantilla: '' };
@@ -238,19 +238,19 @@ function ajustesPlantilla() {
   const sel = (k, l) => `<select name="${k}">${opciones(l, D.config[k])}</select>`;
   setTimeout(estadoPagos);
   return `<form data-f="plantilla-ajustes" class="panel separa"><h2>Operación</h2>
-    <label>Días de trabajo habituales (vacío = se escribe en cada cotización)<input type="number" min="1" name="crm_dias_trabajo" value="${c('crm_dias_trabajo')}"></label>
+    <label data-piezas>Días de trabajo habituales (vacío = se escribe en cada cotización)<input type="number" min="1" name="crm_dias_trabajo" value="${c('crm_dias_trabajo')}"></label>
     <label>Avisar si no se ha respondido en (horas)<input type="number" min="1" name="crm_alerta_horas" value="${c('crm_alerta_horas')}"></label>
-    <label>Trato frío a los (días sin movimiento)<input type="number" min="1" name="crm_fria_dias" value="${c('crm_fria_dias')}"></label>
+    <label data-piezas>Trato frío a los (días sin movimiento)<input type="number" min="1" name="crm_fria_dias" value="${c('crm_fria_dias')}"></label>
     ${si('crm_asignar_auto', 'Repartir clientes nuevos entre ventas automáticamente')}${si('crm_avisos_auto', 'En el canal de prueba, enviar los avisos al momento')}${si('crm_agenda_google', 'Mostrar «Agregar a Google Calendar»')}
     <label>Enlace para pedir reseña<input name="crm_resena_url" value="${c('crm_resena_url')}" placeholder="https://"></label>
     <label>Respaldos semanales que se conservan<input type="number" min="4" max="104" name="crm_respaldos_guardar" value="${c('crm_respaldos_guardar') || 12}"></label>
     <h2>WhatsApp (todavía sin conectar)</h2>
     <label>Modo${sel('crm_wa_modo', [['borrador', 'Borrador: una persona aprueba cada respuesta'], ['prueba', 'Prueba: solo al número de prueba'], ['real', 'Real']])}</label>
     <label>Número de prueba (10 dígitos)<input name="crm_wa_numero_prueba" inputmode="tel" value="${c('crm_wa_numero_prueba')}"></label>
-    <label>Plantilla aprobada para avisos de estado<input name="crm_wa_plantilla_estado" value="${c('crm_wa_plantilla_estado')}"></label>
-    <h2>Pagos en línea</h2><fieldset><legend>Métodos de pago aceptados</legend>${METODOS.map((m, i) => `<label class="check"><input type="checkbox" name="metodo${i}" ${metodos().includes(m) ? 'checked' : ''}> ${m}${m === 'Liga de pago' ? ' (simulada)' : ''}</label>`).join('')}</fieldset>
+    <label data-piezas>Plantilla aprobada para avisos de estado<input name="crm_wa_plantilla_estado" value="${c('crm_wa_plantilla_estado')}"></label>
+    <div data-piezas><h2>Pagos en línea</h2><fieldset><legend>Métodos de pago aceptados</legend>${METODOS.map((m, i) => `<label class="check"><input type="checkbox" name="metodo${i}" ${metodos().includes(m) ? 'checked' : ''}> ${m}${m === 'Liga de pago' ? ' (simulada)' : ''}</label>`).join('')}</fieldset>
     <p class="tenue chica">La liga se genera en la ficha del cliente, en la tarjeta de la pieza (después de agendar). Hoy es simulada y no cobra.</p><label>Proveedor${sel('crm_pago_proveedor', [['simulado', 'Simulado (no cobra)'], ['mercadopago', 'Mercado Pago']])}</label>
-    <p id="mp-estado" class="tenue chica">Revisando…</p><p class="tenue chica">Las llaves se guardan en Supabase (Secrets), nunca aquí. Sin mensualidad: Mercado Pago cobra comisión por cada pago.</p>
+    <p id="mp-estado" class="tenue chica">Revisando…</p><p class="tenue chica">Las llaves se guardan en Supabase (Secrets), nunca aquí. Sin mensualidad: Mercado Pago cobra comisión por cada pago.</p></div>
     <button class="boton primario">Guardar operación</button></form>`;
 }
 

@@ -27,7 +27,7 @@ function datosResumen(dia) {
     ['Entregas vencidas', entregas.filter((u) => u.fecha_promesa.slice(0, 10) < dia).length],
     ['Tareas pendientes', D.actividades.filter((a) => a.tipo !== 'aviso' && !a.hecha && (!a.vence || a.vence <= dia)).length],
     ['Gasto de IA del mes', `${usd(gastoIA())} de ${usd(conf('crm_ia_tope_usd', '5'))}`],
-  ];
+  ].filter(([t]) => !sinPiezas || !/^(Cotizaciones|Cobrado|Entregas)/.test(t));
 }
 function resumenVista() {
   return `<h1>Resumen del día</h1><label>Día<input type="date" id="dia-resumen" value="${diaResumen}" max="${hoy()}"></label>
@@ -50,7 +50,7 @@ async function buscarTodo(q) {
   ].filter(([, l]) => l.length);
 }
 function buscarVista() {
-  return `<h1>Buscar</h1><form data-f="buscar" class="escribir"><input name="q" type="search" value="${esc(buscado)}" placeholder="Nombre, teléfono, folio, pieza o palabra" minlength="2" required><button class="boton primario">Buscar</button></form>
+  return `<h1>Buscar</h1><form data-f="buscar" class="escribir"><input name="q" type="search" value="${esc(buscado)}" placeholder="Nombre, teléfono${sinPiezas ? '' : ', folio, pieza'} o palabra" minlength="2" required><button class="boton primario">Buscar</button></form>
     ${hallados === null ? '' : hallados.length ? hallados.map(([t, l]) => `<section class="panel separa"><h2>${t} (${l.length})</h2>${l.slice(0, 20).map(([id, a, b]) => {
     const dentro = `<span><b>${esc(a)}</b><br><span class="tenue chica">${esc(b)}</span></span>`;
     return id ? `<a class="opcion" href="#/cliente/${id}">${dentro}</a>` : `<a class="opcion" href="#/conocimiento">${dentro}</a>`;

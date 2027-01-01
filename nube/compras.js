@@ -1,8 +1,14 @@
-// Compras de materiales (tickets): control interno de gastos, por mes, categoría y unidad.
+// Compras (tickets): control interno de gastos, por mes, categoría y unidad.
 // Funciona sin internet: el ticket y su foto se guardan en el teléfono y se suben solos.
 'use strict';
 
-const CATEGORIAS_BASE = ['Pintura', 'Materiales de hojalatería', 'Lijas y abrasivos', 'Refacciones', 'Herramienta', 'Consumibles', 'Limpieza', 'Servicios (luz, agua, renta)', 'Otros'];
+// Categorías y ejemplos según lo que hace la empresa. Las que ya se usaron siempre se siguen ofreciendo.
+const COMPRAS_DE = {
+  tienda: { titulo: 'Compras', cats: ['Mercancía', 'Bebidas', 'Abarrotes', 'Limpieza', 'Bolsas y empaque', 'Equipo', 'Servicios (luz, agua, renta)', 'Otros'], prov: 'Ej. Mayoreo del Centro', cat: 'Mercancía, bebidas…', que: 'Ej. 2 cajas de refresco, 1 bulto de azúcar' },
+  autos: { titulo: 'Compras de materiales', cats: ['Pintura', 'Materiales de hojalatería', 'Lijas y abrasivos', 'Refacciones', 'Herramienta', 'Consumibles', 'Limpieza', 'Servicios (luz, agua, renta)', 'Otros'], prov: 'Ej. Pinturas Rivera', cat: 'Pintura, lijas…', que: 'Ej. 1 galón de transparente, 2 lijas 400, masilla' },
+  taller: { titulo: 'Compras de materiales', cats: ['Materiales', 'Refacciones', 'Herramienta', 'Consumibles', 'Limpieza', 'Servicios (luz, agua, renta)', 'Otros'], prov: 'Ej. Materiales del Centro', cat: 'Materiales, refacciones…', que: 'Ej. 2 metros de piel, hilo y pegamento' },
+};
+const comprasDe = () => COMPRAS_DE[sinPiezas() ? 'tienda' : /veh[ií]culo|auto|moto/i.test(tituloPieza()) ? 'autos' : 'taller'];
 const FORMAS_PAGO = ['Efectivo', 'Tarjeta', 'Transferencia', 'Crédito'];
 const nombreMes = (ym) => { const [y, m] = ym.split('-').map(Number); return new Date(y, m - 1, 1).toLocaleDateString('es-MX', { month: 'long', year: 'numeric' }); };
 const moverMes = (ym, n) => { const [y, m] = ym.split('-').map(Number); const d = new Date(y, m - 1 + n, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; };
@@ -32,16 +38,16 @@ function vistaCompras() {
     .map(([nombre, v]) => ({ nombre, ...v })).sort((a, b) => b.total - a.total);
   const porCat = agrupar('categoria'), porProv = agrupar('proveedor');
   const maxCat = Math.max(1, ...porCat.map((c) => c.total));
-  const cats = unicos([...CATEGORIAS_BASE, ...vivos('tickets').map((t) => t.categoria)]);
+  const cats = unicos([...comprasDe().cats, ...vivos('tickets').map((t) => t.categoria)]);
 
   app.innerHTML = `
-    <div class="entre"><div><h1>Compras de materiales</h1><p class="tenue" style="margin:0">Tickets de compra para control interno.</p></div>
+    <div class="entre"><div><h1>${comprasDe().titulo}</h1><p class="tenue" style="margin:0">Tickets de compra para control interno.</p></div>
       <div class="fila"><button class="boton chico" data-excel>Descargar Excel</button>${puede('editar') ? '<button class="boton primario grande" id="nuevo-ticket">+ Registrar ticket</button>' : ''}</div></div>
     <div class="barra-filtros separa">
       <span class="fila"><button class="boton chico" id="mes-ant" aria-label="Mes anterior">‹</button>
         <input type="month" id="mes" value="${mes}" style="width:auto"><button class="boton chico" id="mes-sig" aria-label="Mes siguiente">›</button></span>
       <select id="f-cat"><option value="">Todas las categorías</option>${cats.map((c) => `<option ${c === categoria ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
-      <input type="search" id="f-q" placeholder="Buscar proveedor, ticket, descripción, folio…" value="${esc(p.get('q') || '')}">
+      <input type="search" id="f-q" placeholder="Buscar proveedor, ticket, descripción${sinPiezas() ? '' : ', folio'}…" value="${esc(p.get('q') || '')}">
     </div>
     <div class="columnas separa">
       <div class="tarjetas" style="align-content:start">
@@ -105,18 +111,18 @@ async function editarTicket(t, { unidad = null, alGuardar } = {}) {
   const tieneFoto = t && (t.foto_drive_id || fotoLocal);
   const dis = editable ? '' : 'disabled';
   const provs = unicos(vivos('tickets').map((x) => x.proveedor));
-  const cats = unicos([...CATEGORIAS_BASE, ...vivos('tickets').map((x) => x.categoria)]);
+  const cats = unicos([...comprasDe().cats, ...vivos('tickets').map((x) => x.categoria)]);
   const m = abrirModal(`<h2>${t ? (editable ? 'Editar ticket' : 'Ticket de compra') : 'Registrar ticket de compra'}</h2>
     <form id="f-ticket" class="rejilla" autocomplete="off" novalidate>
       <label>Fecha<input type="date" name="fecha" value="${esc(t?.fecha || hoyISO())}" ${dis}></label>
       <label>Total pagado *<input name="total" inputmode="decimal" class="grande" placeholder="$0.00" value="${t?.total ?? ''}" ${dis}></label>
-      <label>Proveedor<input name="proveedor" list="dl-prov" value="${esc(t?.proveedor || '')}" placeholder="Ej. Pinturas Rivera" ${dis}></label>
-      <label>Categoría<input name="categoria" list="dl-cat" value="${esc(t?.categoria || '')}" placeholder="Pintura, lijas…" ${dis}></label>
+      <label>Proveedor<input name="proveedor" list="dl-prov" value="${esc(t?.proveedor || '')}" placeholder="${comprasDe().prov}" ${dis}></label>
+      <label>Categoría<input name="categoria" list="dl-cat" value="${esc(t?.categoria || '')}" placeholder="${comprasDe().cat}" ${dis}></label>
       <label>N. de ticket<input name="folio" value="${esc(t?.folio || '')}" ${dis}></label>
       <label>Forma de pago<select name="forma_pago" ${dis}><option value=""></option>${FORMAS_PAGO.map((f) => `<option ${t?.forma_pago === f ? 'selected' : ''}>${f}</option>`).join('')}</select></label>
       <label class="check"><input type="checkbox" name="con_factura" ${t?.con_factura ? 'checked' : ''} ${dis}> Se pidió factura</label>
-      <label class="ancho">¿Qué se compró?<textarea name="descripcion" placeholder="Ej. 1 galón de transparente, 2 lijas 400, masilla" ${dis}>${esc(t?.descripcion || '')}</textarea></label>
-      <div class="ancho">
+      <label class="ancho">¿Qué se compró?<textarea name="descripcion" placeholder="${comprasDe().que}" ${dis}>${esc(t?.descripcion || '')}</textarea></label>
+      <div class="ancho" data-piezas>
         <label>Para qué pieza (opcional)<input id="buscar-unidad-t" placeholder="Buscar por folio, marca o modelo…" ${unidadSel || !editable ? 'hidden' : ''}></label>
         <div id="unidad-elegida" class="fila" ${unidadSel ? '' : 'hidden'}><span class="pastilla pend" id="unidad-texto">${esc(textoUnidad(unidadSel))}</span>
           ${editable ? '<button type="button" class="boton chico" id="quitar-unidad">Quitar</button>' : ''}</div>

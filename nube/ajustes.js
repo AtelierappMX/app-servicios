@@ -95,16 +95,16 @@ function vistaConfig() {
       <form id="f-taller" class="rejilla">
         <label>Nombre del negocio<input name="nombre_taller" value="${esc(cfg('nombre_taller') || '')}"></label>
         <label>Teléfono<input name="telefono_taller" inputmode="tel" value="${esc(cfg('telefono_taller') || '')}"></label>
-        <label>Folio inicial de piezas<input name="folio_inicio" inputmode="numeric" value="${esc(cfg('folio_inicio') || '')}" placeholder="sigue el consecutivo"></label>
-        <label>Días de entrega (por omisión)<input name="dias_entrega" inputmode="numeric" value="${esc(cfg('dias_entrega') || '15')}"></label>
-        <label class="ancho">Dirección (sale en la nota; una línea por renglón)<textarea name="direccion_taller" rows="3">${esc(cfg('direccion_taller') || '')}</textarea></label>
-        <label class="ancho">Condiciones de la nota de recepción<textarea name="condiciones_recepcion" rows="4" placeholder="Ej. Después de 30 días de avisada la entrega no nos hacemos responsables…">${esc(cfg('condiciones_recepcion') || '')}</textarea></label>
+        <label data-piezas>Folio inicial de piezas<input name="folio_inicio" inputmode="numeric" value="${esc(cfg('folio_inicio') || '')}" placeholder="sigue el consecutivo"></label>
+        <label data-piezas>Días de entrega (por omisión)<input name="dias_entrega" inputmode="numeric" value="${esc(cfg('dias_entrega') || '15')}"></label>
+        <label class="ancho" data-piezas>Dirección (sale en la nota; una línea por renglón)<textarea name="direccion_taller" rows="3">${esc(cfg('direccion_taller') || '')}</textarea></label>
+        <label class="ancho" data-piezas>Condiciones de la nota de recepción<textarea name="condiciones_recepcion" rows="4" placeholder="Ej. Después de 30 días de avisada la entrega no nos hacemos responsables…">${esc(cfg('condiciones_recepcion') || '')}</textarea></label>
         <div class="fila fin ancho"><button class="boton primario">Guardar datos</button></div>
       </form></section>
     <section class="panel"><h2>Logo de tu negocio</h2>
       <div class="fila">
         <div class="logo-prev">${logo ? `<img src="${esc(logo)}" alt="Logo de tu negocio">` : '<img src="../logo-atelier-crema.svg" alt="Atelier">'}</div>
-        <div><p class="tenue chica">${logo ? 'Es el que se ve en la barra, en la entrada y en la nota de recepción.' : 'Mientras no subas el tuyo se muestra el de Atelier.'} PNG, JPG o SVG.</p>
+        <div><p class="tenue chica">${logo ? `Es el que se ve en la barra${sinPiezas() ? ' y en la entrada.' : ', en la entrada y en la nota de recepción.'}` : 'Mientras no subas el tuyo se muestra el de Atelier.'} PNG, JPG o SVG.</p>
           <div class="fila"><label class="boton primario">${logo ? 'Cambiar logo' : 'Subir logo'}<input type="file" id="i-logo" accept="image/png,image/jpeg,image/webp,image/svg+xml,.svg" hidden></label>
           ${logo ? '<button class="boton peligro" id="b-sin-logo">Quitar logo</button>' : ''}</div></div>
       </div></section>

@@ -84,6 +84,7 @@ dialog { border-radius: 24px; }
 
 /* ---------- Barra de pestañas (solo celular) ---------- */
 .tabs { display: none; }
+@media (min-width: 861px) { .solo-cel { display: none; } }
 #hoja-mas:not([open]) { display: none; }
 @media (max-width: 860px) {
   body:has(#tabs:not([hidden])) { padding-bottom: calc(var(--tabs-alto) + 26px + env(safe-area-inset-bottom)); }
@@ -96,8 +97,8 @@ dialog { border-radius: 24px; }
 
   .tabs:not([hidden]) {
     display: flex; align-items: center; justify-content: space-around;
-    position: fixed; z-index: 40; left: 12px; right: 12px; bottom: max(12px, env(safe-area-inset-bottom));
-    height: var(--tabs-alto); padding: 0 6px; background: #fff; border-radius: 24px;
+    position: fixed; z-index: 40; left: 0; right: 0; bottom: 0; /* pegada abajo: no deja ver renglones por debajo */
+    height: calc(var(--tabs-alto) + env(safe-area-inset-bottom)); padding: 0 6px env(safe-area-inset-bottom); background: #fff; border-radius: 22px 22px 0 0;
     box-shadow: 0 1px 0 rgba(60, 40, 20, .04), 0 14px 34px -10px rgba(60, 30, 20, .32);
   }
   .tabs a, .tabs button {
@@ -114,8 +115,8 @@ dialog { border-radius: 24px; }
   .tabs a:active .ico, .tabs button:active .ico { transform: scale(.88); }
   .tabs a.con-punto::before { content: ""; position: absolute; top: 4px; left: calc(50% + 7px); width: 8px; height: 8px; border-radius: 50%; background: #e53935; box-shadow: 0 0 0 2px #fff; }
   /* Botón central «Recibir pieza», con su costura */
-  .tabs .tab-nueva { flex: 0 0 auto; width: 58px; height: 58px; margin: -30px 4px 0; padding: 0; justify-content: center; border-radius: 50%; color: #fff;
-    background: var(--marca); box-shadow: 0 0 0 5px var(--fondo), 0 10px 22px -6px color-mix(in srgb, var(--marca) 70%, transparent); }
+  .tabs .tab-nueva { flex: 0 0 auto; width: 52px; height: 52px; margin: 0 4px; padding: 0; justify-content: center; border-radius: 50%; color: #fff;
+    background: var(--marca); }
   .tabs .tab-nueva .ico { width: 26px; height: 26px; stroke-width: 2; }
   .tabs .tab-nueva.activo { color: #fff; }
   .tabs .tab-nueva.activo::after { display: none; }
@@ -139,7 +140,13 @@ dialog { border-radius: 24px; }
 
   /* Lo que va pegado abajo sube para no quedar detrás de la barra */
   body:has(#tabs:not([hidden])) .alerta.flotante, body:has(#tabs:not([hidden])) #aviso { bottom: calc(var(--tabs-alto) + 24px + env(safe-area-inset-bottom)); }
-  body:has(#tabs:not([hidden])) .barra-guardar { bottom: calc(var(--tabs-alto) + 14px + env(safe-area-inset-bottom)); }
+  body:has(#tabs:not([hidden])) .barra-guardar { bottom: calc(var(--tabs-alto) + env(safe-area-inset-bottom)); }
+  /* Vender y Recibir pieza: sin menú abajo (clase puesta en nube.js); se regresa con la flecha de arriba */
+  body.sin-tabs .tabs:not([hidden]) { display: none; }
+  body.sin-tabs:has(#tabs:not([hidden])) { padding-bottom: calc(26px + env(safe-area-inset-bottom)); }
+  body.sin-tabs:has(#tabs:not([hidden])) .barra-guardar { bottom: 0; padding-bottom: calc(.5rem + env(safe-area-inset-bottom)); }
+  .volver { display: inline-flex; align-items: center; min-height: 44px; }
+  .volver + h1, .volver + .separa { margin-top: 0; }
 
   /* Portada a todo lo ancho, pegada a la barra de arriba */
   .portada { margin: -.75rem -.75rem 1rem; border-radius: 0 0 30px 30px; padding: 1rem 1.15rem 1.25rem; }

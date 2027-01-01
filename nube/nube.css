@@ -245,7 +245,7 @@ body.con-camara { overflow: hidden; }
 .ti-total { margin: .6rem 0; padding-top: .7rem; border-top: 1px solid var(--borde); }
 .ti-total b { font-size: 1.6rem; font-weight: 400; font-variant-numeric: tabular-nums; }
 .ti-cobrar { width: 100%; margin-top: .5rem; }
-.ti-barra { position: fixed; z-index: 15; left: 12px; right: 12px; bottom: calc(var(--tabs-alto) + 34px + env(safe-area-inset-bottom)); display: flex; align-items: center; gap: .75rem; padding: .5rem .5rem .5rem 1.1rem; color: #fff; background: var(--marca-tinta); border-radius: 999px; box-shadow: 0 10px 26px -10px rgba(0, 0, 0, .5); }
+.ti-barra { position: fixed; z-index: 15; left: 0; right: 0; bottom: 0; display: flex; align-items: center; gap: .75rem; padding: .6rem .8rem calc(.6rem + env(safe-area-inset-bottom)) 1.2rem; color: #fff; background: var(--marca-tinta); border-radius: 22px 22px 0 0; }
 .ti-barra[hidden] { display: none; }
 .ti-carrito [data-cobrar] { display: none; } /* en el teléfono se cobra desde la barra de abajo */
 .ti-ver { flex: 1; min-width: 0; border: 0; padding: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
@@ -285,7 +285,7 @@ body.con-camara { overflow: hidden; }
 .ti-dos { margin-top: 1rem; }
 .ti-dos .panel { margin: 0 0 1rem; }
 @media (max-width: 899px) {
-  body:has(.ti-barra:not([hidden])) .alerta.flotante { bottom: calc(var(--tabs-alto) + 112px + env(safe-area-inset-bottom)); }
+  body:has(.ti-barra:not([hidden])) .alerta.flotante { bottom: calc(92px + env(safe-area-inset-bottom)); }
   .ti-portada .portada-cifras > :last-child:nth-child(odd) { grid-column: 1 / -1; }
 }
 .ti-cobro label + .fila { margin-top: .55rem; gap: .4rem; }

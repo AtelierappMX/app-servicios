@@ -145,7 +145,7 @@ function pintarFichaTaller(t) {
         <thead><tr><th>Persona</th><th>Permiso</th><th>Último acceso</th><th>Estado</th><th></th></tr></thead>
         <tbody>${t.usuarios.map((u) => `<tr>
           <td><b>${esc(u.nombre || '')}</b> <span class="${u.nombre ? 'tenue' : ''}">${esc(cuentaDe(u))}</span></td>
-          <td>${esc(ROL_TXT[u.rol] || u.rol)}${u.es_dueno ? ' <span class="pastilla no">Dueño/a</span>' : ''}</td>
+          <td>${esc(nombreRol(u.rol, t.plantilla === 'comercio'))}${u.es_dueno ? ' <span class="pastilla no">Dueño/a</span>' : ''}</td>
           <td>${u.ultimo_acceso ? fechaHora(u.ultimo_acceso) : 'No ha entrado'}</td>
           <td>${!u.activo ? '<span class="pastilla venc">Desactivado</span>' : u.pendiente ? '<span class="pastilla pend">Invitación pendiente</span>' : '<span class="pastilla si">Activo</span>'}</td>
           <td class="derecha">${u.activo && u.pendiente && u.rol === 'admin' ? `<button class="boton chico" data-reenviar="${esc(u.id)}">Reenviar invitación</button>` : ''}</td></tr>`).join('')}</tbody></table></div>`

@@ -78,21 +78,21 @@ function ajustesVista() {
     <form data-f="ajustes" class="panel"><label>Cómo se le llama a quien atiende<input name="especialista" value="${esc(especialista())}" required></label>
     <fieldset><legend>Días que se atiende</legend>${['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'].map((d, i) => `<label class="check"><input type="checkbox" name="dia${i}" ${dias.includes(String(i)) ? 'checked' : ''}> ${d}</label>`).join('')}</fieldset>
     <label>Abre a las ${hora('desde', conf('crm_horario_desde'))}</label><label>Cierra a las ${hora('hasta', conf('crm_horario_hasta'))}</label>
-    <label>¿Reciben por paquetería?<select name="envios"><option value="" ${!env ? 'selected' : ''}>Sin decidir</option><option value="si" ${env === 'si' ? 'selected' : ''}>Sí</option><option value="no" ${env === 'no' ? 'selected' : ''}>No, solo en el local</option></select></label>
-    <label>Anticipo habitual<select name="anticipo"><option value="">Sin decidir</option><option value="0" ${ant === '0' ? 'selected' : ''}>Sin anticipo</option>${[30, 50, 100].map((n) => `<option value="${n}" ${ant === String(n) ? 'selected' : ''}>${n}%</option>`).join('')}</select></label>
-    <label>Vigencia de las cotizaciones (días)<input type="number" min="1" max="90" name="vigencia" value="${vigenciaDias()}" required></label>
-    <label>Trabajos que NO hacen (con comas)<input name="fuera" value="${esc(conf('crm_fuera'))}"></label>
-    <label>Marcas o piezas que siempre ve una persona (con comas)<input name="alto" value="${esc(conf('crm_alto_valor'))}"></label>
-    <h2>Recordatorios y reactivación</h2>
+    <label data-piezas>¿Reciben por paquetería?<select name="envios"><option value="" ${!env ? 'selected' : ''}>Sin decidir</option><option value="si" ${env === 'si' ? 'selected' : ''}>Sí</option><option value="no" ${env === 'no' ? 'selected' : ''}>No, solo en el local</option></select></label>
+    <label data-piezas>Anticipo habitual<select name="anticipo"><option value="">Sin decidir</option><option value="0" ${ant === '0' ? 'selected' : ''}>Sin anticipo</option>${[30, 50, 100].map((n) => `<option value="${n}" ${ant === String(n) ? 'selected' : ''}>${n}%</option>`).join('')}</select></label>
+    <label data-piezas>Vigencia de las cotizaciones (días)<input type="number" min="1" max="90" name="vigencia" value="${vigenciaDias()}" required></label>
+    <label data-piezas>Trabajos que NO hacen (con comas)<input name="fuera" value="${esc(conf('crm_fuera'))}"></label>
+    <label data-piezas>Marcas o piezas que siempre ve una persona (con comas)<input name="alto" value="${esc(conf('crm_alto_valor'))}"></label>
+    <h2>Recordatorios${sinPiezas ? '' : ' y reactivación'}</h2>
     <label class="check"><input type="checkbox" name="seguimientos" ${conf('crm_seguimientos') !== 'no' ? 'checked' : ''}> Mandar seguimientos automáticos</label>
     <label>Horas sin contestar para el primer recordatorio<input type="number" min="1" max="23" name="recordatorio" value="${esc(conf('crm_recordatorio_horas'))}" placeholder="16"></label>
     <label>Días para el segundo aviso<input type="number" min="1" max="7" name="plantilladias" value="${esc(conf('crm_plantilla_dias'))}" placeholder="3"></label>
-    <label>Reactivar a los … días de entregada la pieza (con comas; vacío = no reactivar)<input name="reactivar" value="${esc(conf('crm_reactivar_dias'))}" placeholder="30, 90"></label>
-    <label>Mensaje de reactivación (puedes usar {nombre}, {dias}, {pieza})<textarea name="textoreactiva" rows="3">${esc(conf('crm_txt_reactivacion') || D.ajustes.plantillas.reactivacion)}</textarea></label>
-    <p class="tenue chica">La reactivación solo se manda a quien aceptó recibir promociones.</p>
+    <label data-piezas>Reactivar a los … días de entregada la pieza (con comas; vacío = no reactivar)<input name="reactivar" value="${esc(conf('crm_reactivar_dias'))}" placeholder="30, 90"></label>
+    <label data-piezas>Mensaje de reactivación (puedes usar {nombre}, {dias}, {pieza})<textarea name="textoreactiva" rows="3">${esc(conf('crm_txt_reactivacion') || D.ajustes.plantillas.reactivacion)}</textarea></label>
+    <p class="tenue chica" data-piezas>La reactivación solo se manda a quien aceptó recibir promociones.</p>
     <h2>WhatsApp</h2>
     <label>Nombre de la plantilla aprobada para recordatorios<input name="waplantilla" value="${esc(conf('crm_wa_plantilla'))}"></label>
-    <label>Nombre de la plantilla aprobada para reactivación<input name="wapromo" value="${esc(conf('crm_wa_plantilla_promo'))}"></label>
+    <label data-piezas>Nombre de la plantilla aprobada para reactivación<input name="wapromo" value="${esc(conf('crm_wa_plantilla_promo'))}"></label>
     <label>Idioma de las plantillas<input name="waidioma" value="${esc(conf('crm_wa_idioma'))}" placeholder="es_MX"></label>
     <button class="boton primario">Guardar configuración</button></form>
     <section class="panel separa"><h2>Conexión con WhatsApp</h2><div id="wa-estado" class="tenue">Revisando…</div>

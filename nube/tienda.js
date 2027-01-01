@@ -240,9 +240,10 @@ function porCodigo(codigo) {
   for (const p of T.productos.values()) { if (otros.includes((p.c || '').toLowerCase()) && p.c) return { p, u: p.t === 1 ? 2 : 0 }; if (p.cp && otros.includes(p.cp.toLowerCase())) return { p, u: 1 }; }
   return null;
 }
+const volverVender = () => `<a href="#/${sinPiezas() ? '' : 'tienda'}" class="tenue volver solo-cel">← ${sinPiezas() ? 'Inicio' : 'Tienda'}</a>`; // en el celular, Vender no lleva el menú de abajo
 function vistaVender() {
   T.filtro = '';
-  const r = abrirTienda('vender', `<div class="entre"><h1>Vender</h1><span id="ti-caja"></span></div><div id="ti-cola"></div><div class="ti-vender"><section><div class="ti-buscar"><input type="search" id="ti-q" placeholder="Nombre o código" autocomplete="off" enterkeyhint="search" aria-label="Buscar producto"><button type="button" class="boton" id="ti-camara" aria-label="Leer código con la cámara">${ICO_CODIGO}<span>Código</span></button></div><div id="ti-res"><p class="tenue">Cargando productos…</p></div></section><section class="panel ti-carrito" id="ti-car"></section></div><div class="ti-barra" id="ti-barra" hidden></div>`);
+  const r = abrirTienda('vender', `${volverVender()}<div class="entre"><h1>Vender</h1><span id="ti-caja"></span></div><div id="ti-cola"></div><div class="ti-vender"><section><div class="ti-buscar"><input type="search" id="ti-q" placeholder="Nombre o código" autocomplete="off" enterkeyhint="search" aria-label="Buscar producto"><button type="button" class="boton" id="ti-camara" aria-label="Leer código con la cámara">${ICO_CODIGO}<span>Código</span></button></div><div id="ti-res"><p class="tenue">Cargando productos…</p></div></section><section class="panel ti-carrito" id="ti-car"></section></div><div class="ti-barra" id="ti-barra" hidden></div>`);
   metaLeer('tienda_carrito').then((g) => { if (g?.de === yo.id && !T.carrito.length) { T.carrito = g.lineas; pintarVender(); } }).catch(() => {});
   subirVentas();
   if (matchMedia('(pointer: fine)').matches) $('#ti-q')?.focus();
@@ -251,7 +252,7 @@ function vistaVender() {
 const ICO_CODIGO = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M8 8.5v7M11 8.5v7M13.5 8.5v7M16 8.5v7"/></svg>';
 function pintarVender() {
   if (!$('#ti-res')) return;
-  if (T.estado?.ligada === false) { app.innerHTML = `<h1>Vender</h1>${sinCaja()}`; return; }
+  if (T.estado?.ligada === false) { app.innerHTML = `${volverVender()}<h1>Vender</h1>${sinCaja()}`; return; }
   $('#ti-caja').innerHTML = estadoCaja();
   const g = $('#ti-cola'), h = franjaGuardadas(); if (g.dataset.html !== h) { g.dataset.html = h; g.innerHTML = h; }
   pintarResultados(); pintarCarrito();

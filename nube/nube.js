@@ -21,6 +21,17 @@ const ROL_AYUDA = {
   lector: 'Recibe piezas (cliente, precio, anticipo y nota), sube fotos, registra la entrega y cobra saldos. No asigna ni corrige precios.',
   ventas: 'Trabaja en el CRM: clientes, cotizaciones, agenda y seguimiento. No asigna piezas, no registra pagos ni entra a la configuración.',
 };
+// En una empresa sin «Piezas» (una tienda) los mismos permisos se leen con otros nombres. Por dentro no cambian.
+const ROL_TIENDA = {
+  admin: ['Administrador', 'Todo: ventas, productos, compras, usuarios y configuración.'],
+  lector: ['Cajero/a', 'Vende y cobra desde el celular, hace su corte y consulta productos y compras. No cambia precios ni existencias.'],
+  supervisora: ['Inventario', 'Consulta productos y mueve existencias: lo que llega, lo que sale y los conteos. No ve ventas ni costos.'],
+  ventas: ['Ventas / CRM', 'Trabaja en el CRM: clientes, agenda y seguimiento. No entra a la tienda ni a la configuración.'],
+};
+const nombreRol = (rol, enTienda = sinPiezas()) => (enTienda && ROL_TIENDA[rol]?.[0]) || ROL_TXT[rol] || rol;
+const ayudaRol = (rol) => (sinPiezas() && ROL_TIENDA[rol]?.[1]) || ROL_AYUDA[rol];
+// Permisos que se ofrecen: una tienda no usa «Técnico/a», y «Ventas» solo sirve con el CRM prendido. El que alguien ya tiene siempre se muestra.
+const rolesPosibles = (actual) => Object.keys(ROL_TXT).filter((r) => r === actual || ((r !== 'editor' || !sinPiezas()) && (r !== 'ventas' || !yo?.apagados?.includes('crm'))));
 function aviso(texto, tipo = '') {
   document.querySelectorAll('.alerta.flotante').forEach((x) => x.remove()); // uno a la vez (antes se encimaban)
   const d = document.createElement('div');
@@ -402,9 +413,10 @@ const sinPiezas = (p = yo) => !!p?.apagados?.includes('piezas');
 // Con punto de venta, el inicio de una empresa sin «Piezas» es su tienda (tienda.js).
 const RUTAS_PIEZAS = ['piezas', 'terminadas', 'notificaciones', 'cobros', 'entregadas'];
 function pintarBarra(perfil) {
-  document.getElementById('quien').textContent = perfil ? `${perfil.nombre || cuentaDe(perfil)} · ${ROL_TXT[perfil.rol]}` : '';
+  document.getElementById('quien').textContent = perfil ? `${perfil.nombre || cuentaDe(perfil)} · ${nombreRol(perfil.rol, sinPiezas(perfil))}` : '';
   const menu = document.getElementById('menu');
   menu.hidden = !perfil;
+  document.body.classList.toggle('sin-piezas', sinPiezas(perfil)); // esconde lo marcado con data-piezas
   menu.innerHTML = perfil ? (perfil.rol === 'ventas' ? [['../crm/conectado.html', 'crm', 'CRM'], ['#/perfil', 'perfil', 'Mi perfil']] : [
     ['#/', 'tablero', sinPiezas(perfil) ? 'Inicio' : perfil.rol === 'editor' ? 'Mis trabajos' : 'Tablero'], ['#/piezas', 'piezas', 'Piezas'],
     ['#/terminadas', 'terminadas', perfil.rol === 'editor' ? 'Mis terminadas' : 'Terminadas'],
@@ -413,9 +425,9 @@ function pintarBarra(perfil) {
     ...(['admin', 'lector'].includes(perfil.rol) ? [['#/cobros', 'cobros', 'Por cobrar'], ['#/entregadas', 'entregadas', 'Entregadas'], ['#/compras', 'compras', 'Compras']] : []),
     ...(perfil.rol === 'admin' ? [['#/config', 'config', 'Configuración'], ['#/admin', 'admin', 'Administración']] : []),
     ...(perfil.plataforma ? [['#/talleres', 'talleres', 'Talleres']] : []), // solo quien administra Atelier
-    // CRM conectado a la base del taller (../crm/conectado.html): administrador y recepción. La demostración, con datos inventados, solo el administrador.
+    // CRM conectado a la base del taller (../crm/conectado.html): administrador y recepción. La demostración, con datos inventados, solo quien administra Atelier.
     ...(['admin', 'lector'].includes(perfil.rol) ? [['../crm/conectado.html', 'crm', 'CRM']] : []),
-    ...(perfil.rol === 'admin' ? [['../crm/index.html', 'crm', 'Demostración']] : []),
+    ...(perfil.plataforma ? [['../crm/index.html', 'crm', 'Demostración']] : []),
     ['#/perfil', 'perfil', 'Mi perfil'],
   ]).filter(([, r, t]) => !(r === 'crm' && t === 'CRM' && perfil.apagados?.includes('crm')) && !(sinPiezas(perfil) && RUTAS_PIEZAS.includes(r))).map(([h, r, t]) => `<a href="${h}" data-ruta="${r}">${t}</a>`).join('') : '';
   pintarTabs(perfil, [...menu.querySelectorAll('a')].map((a) => [a.getAttribute('href'), a.dataset.ruta, a.textContent]));
@@ -485,7 +497,7 @@ function pintarTabs(perfil, items) {
   tabs.innerHTML = principales.slice(0, 2).map(tab).join('') + centro + principales.slice(2).map(tab).join('')
     + `<button type="button" data-ruta="mas" data-abrir-mas>${icono('mas')}<span>Más</span></button>`;
   hoja.innerHTML = `<div class="hoja-asa"></div>
-    <a href="#/perfil" class="hoja-perfil" data-ruta="perfil-foto">${fotoPerfil(perfil, 'avatar')}<div><b>${esc(perfil.nombre || cuentaDe(perfil))}</b><div class="tenue chica">${esc(ROL_TXT[perfil.rol])} · Mi perfil ›</div></div></a>
+    <a href="#/perfil" class="hoja-perfil" data-ruta="perfil-foto">${fotoPerfil(perfil, 'avatar')}<div><b>${esc(perfil.nombre || cuentaDe(perfil))}</b><div class="tenue chica">${esc(nombreRol(perfil.rol, sinPiezas(perfil)))} · Mi perfil ›</div></div></a>
     ${resto.length ? `<nav class="hoja-lista">${resto.map(([h, r, t]) => `<a href="${h}" data-ruta="${r}">${icono(r)}<span>${esc(t)}</span><i>›</i></a>`).join('')}</nav>` : ''}
     <button type="button" class="hoja-salir" data-salir-hoja>${icono('salir')}<span>Cerrar sesión</span></button>`;
 }
@@ -630,7 +642,7 @@ async function pintarGoogle() {
   }
   const espacio = e.limite ? espacioHtml(e.usado, e.limite) : '';
   if (e.administrado) {
-    p.innerHTML = `<h2>Fotos</h2>${espacio}<p class="tenue">Tus fotos se guardan privadas en el espacio de Atelier. No tienes que conectar nada. Si se llena, las fotos nuevas esperan en el teléfono hasta que haya lugar. Para hacer lugar entra a <a href="#/config">Configuración</a>.</p>`;
+    p.innerHTML = `<h2>Fotos</h2>${espacio}<p class="tenue">Tus fotos se guardan privadas en el espacio de Atelier. No tienes que conectar nada. Si se llena, las fotos nuevas esperan en el teléfono hasta que haya lugar. ${sinPiezas() ? 'Si pasa, avísale a Atelier.' : 'Para hacer lugar entra a <a href="#/config">Configuración</a>.'}</p>`;
     return;
   }
   p.innerHTML = `
@@ -665,7 +677,7 @@ async function pintarUsuarios() {
   } catch { /* sin la función se muestra lo que diga el servidor */ }
   // Quien entra sin correo no puede tocar a otros administradores (el servidor también lo impide).
   const limitado = sinCorreo(yo);
-  const opcionesRol = (actual) => Object.keys(ROL_TXT).filter((r) => !limitado || r !== 'admin' || actual === 'admin').map((r) => `<option value="${r}" ${r === actual ? 'selected' : ''}>${ROL_TXT[r]}</option>`).join('');
+  const opcionesRol = (actual) => rolesPosibles(actual).filter((r) => !limitado || r !== 'admin' || actual === 'admin').map((r) => `<option value="${r}" ${r === actual ? 'selected' : ''}>${nombreRol(r)}</option>`).join('');
   p.innerHTML = `
     <h2>Usuarios</h2>
     <form id="f-nuevo" class="form-usuario">
@@ -677,7 +689,7 @@ async function pintarUsuarios() {
       <label>Permiso <select name="rol">${opcionesRol('lector')}</select></label>
       <button class="boton primario">Dar de alta</button>
     </form>
-    <p class="tenue chica">Con correo, le llega una invitación y crea su contraseña. Sin correo, tú le pones usuario y contraseña (difícil de adivinar y distinta para cada persona). ${Object.entries(ROL_AYUDA).map(([r, t]) => `<strong>${ROL_TXT[r]}:</strong> ${t}`).join(' ')}</p>
+    <p class="tenue chica">Con correo, le llega una invitación y crea su contraseña. Sin correo, tú le pones usuario y contraseña (difícil de adivinar y distinta para cada persona). ${rolesPosibles().map((r) => `<strong>${nombreRol(r)}:</strong> ${ayudaRol(r)}`).join(' ')}</p>
     <div class="tabla-caja separa"><table>
       <thead><tr><th>Usuario</th><th>Permiso</th><th>Último acceso</th><th>Dos pasos</th><th>Estado</th><th></th></tr></thead>
       <tbody>${lista.map((u) => `
@@ -719,7 +731,7 @@ async function pintarUsuarios() {
     tr.querySelector('.rol')?.addEventListener('change', async (ev) => {
       try {
         await funcion('admin-usuarios', { accion: 'rol', id, rol: ev.target.value });
-        aviso(`${cuentaDe(u)} ahora es ${ROL_TXT[ev.target.value]}.`, 'ok');
+        aviso(`${cuentaDe(u)} ahora es ${nombreRol(ev.target.value)}.`, 'ok');
         pintarBitacora();
       } catch (err) { aviso(err.message, 'roja'); ev.target.value = u.rol; }
     });
@@ -778,7 +790,7 @@ function eliminarUsuario(u, lista) {
   const enProceso = vivos('unidades').filter((x) => x.asignado_a === u.id && !x.archivada
     && !['bunker', 'lista', 'entregada'].includes(D.estatus.get(x.estatus_id)?.tipo)).length;
   const destinos = lista.filter((x) => x.id !== u.id && x.activo && !['lector', 'ventas'].includes(x.rol))
-    .map((x) => `<option value="${esc(x.id)}">${esc(x.nombre || cuentaDe(x))} (${esc(ROL_TXT[x.rol] || x.rol)})</option>`).join('');
+    .map((x) => `<option value="${esc(x.id)}">${esc(x.nombre || cuentaDe(x))} (${esc(nombreRol(x.rol))})</option>`).join('');
   const m = abrirModal(`<h2>Eliminar a ${esc(nombre)}</h2>
     <p>Ya no podrá entrar a la app. <b>No se borra nada de lo que hizo</b>: su historial y las piezas que ya terminó o se entregaron se quedan con su nombre.</p>
     ${enProceso ? `<label class="separa"><span>Tiene <b>${enProceso} pieza${enProceso === 1 ? '' : 's'} en proceso</b>. Pásalas a:</span>
@@ -901,7 +913,7 @@ function vistaPerfil() {
     </div>
     <form id="pf-form" class="separa">
       <label>Tu nombre<input id="pf-nombre" required minlength="2" maxlength="60" autocomplete="name" value="${esc(yo.nombre || '')}" placeholder="Cómo quieres que te saluden"></label>
-      <p class="tenue chica separa">${sinCorreo(yo) ? 'Usuario' : 'Correo'}: ${esc(cuentaDe(yo))} · Permiso: ${esc(ROL_TXT[yo.rol] || yo.rol)}</p>
+      <p class="tenue chica separa">${sinCorreo(yo) ? 'Usuario' : 'Correo'}: ${esc(cuentaDe(yo))} · Permiso: ${esc(nombreRol(yo.rol))}</p>
       <div class="fila fin separa"><button class="boton primario" id="pf-guardar">Guardar</button></div>
     </form><div id="pf-dos" class="separa"></div></div>`;
   pinta();
@@ -938,6 +950,7 @@ let repintar = null; // vista actual: se vuelve a pintar al llegar datos nuevos
 function navegar() {
   if (!yo) return;
   const camino = (location.hash.slice(1) || '/').split('?')[0];
+  document.body.classList.toggle('sin-tabs', /^\/(vender|nueva)$/.test(camino)); // ahí manda la barra de «Cobrar» o «Guardar»: el menú de abajo solo estorba
   if (yo.rol === 'ventas' && camino !== '/perfil') { // ventas no trabaja en el taller: todo lo suyo está en el CRM
     cerrarModal(); repintar = null;
     app.innerHTML = '<div class="panel vacio"><p>Tu trabajo está en el CRM.</p><p class="separa"><a class="boton primario" href="../crm/conectado.html">Abrir el CRM</a></p></div>';
