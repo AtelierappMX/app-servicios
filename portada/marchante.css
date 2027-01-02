@@ -1,0 +1,8 @@
+/* Apartado de Marchante en la portada. Usa las letras y colores de la portada. */
+.marchante-caja { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: clamp(28px, 5vw, 64px); align-items: center; }
+.marchante-caja p { margin: 0 0 26px; max-width: 32em; color: var(--suave); font-size: 18px; }
+.marchante-caja img { display: block; width: 100%; height: auto; border: 1px solid var(--linea); border-radius: 18px; }
+.acc4.tres { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 900px) { .acc4.tres { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 820px) { .marchante-caja { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 1199px) { header a.marchante-l { display: none; } }
