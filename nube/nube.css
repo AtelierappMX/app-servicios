@@ -83,13 +83,23 @@ input.falta { border-color: #9b2c2c !important; box-shadow: 0 0 0 3px rgba(220, 
 .lista-piezas li.clic { cursor: pointer; }
 
 /* Subir XML de facturas */
-.lista-xml { list-style: none; padding: 0; margin: .5rem 0; max-height: 55vh; overflow: auto; }
+.lista-xml { list-style: none; padding: 0; margin: .5rem 0; }
 .lista-xml li { padding: .6rem 0; border-bottom: 1px solid var(--borde, #e7dfd1); }
 .lista-xml select { max-width: 100%; font-size: .85rem; padding: .25rem; }
 .lista-xml label.check { display: flex; align-items: flex-start; gap: .5rem; font-weight: 400; }
 .lista-xml label.check > span { flex: 1; }
-.xml-unidad { flex-wrap: nowrap; align-items: center; margin: .35rem 0 0 1.8rem; }
-.xml-unidad select { width: auto; flex: 1; min-width: 0; }
+.lista-xml .bloque { display: block; overflow-wrap: anywhere; }
+.lista-xml .xml-monto { float: right; margin-left: .6rem; }
+.lista-xml .check input { flex: none; margin-top: .15rem; }
+.xml-destino { display: grid; gap: .25rem; margin: .3rem 0 0 1.8rem; min-width: 0; }
+.xml-destino select { width: 100%; min-width: 0; min-height: 44px; font-size: 1rem; }
+.xml-ojo { color: #7f2626; font-weight: 600; }
+.xml-no { margin: .4rem 0 0; padding-left: 1.1rem; font-size: .88rem; overflow-wrap: anywhere; }
+.xml-no li { margin: .25rem 0; }
+.xml-elegir { position: relative; display: inline-flex; flex-direction: row; cursor: pointer; }
+.xml-elegir input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.xml-elegir:has(:focus-visible) { outline: 2px solid var(--marca); outline-offset: 2px; }
+.folio-fiscal { overflow-wrap: anywhere; }
 
 /* Verificación en dos pasos */
 .codigo-6 { font-size: 1.6rem; letter-spacing: .35em; text-align: center; font-variant-numeric: tabular-nums; max-width: 14rem; }

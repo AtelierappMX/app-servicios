@@ -272,7 +272,8 @@ function sincronizar() {
   if (enCurso && Date.now() - inicioSync < 60_000) return enCurso;
   if (enCurso) { try { ctlSync?.abort(); } catch { /* ya terminó */ } enCurso = null; } // la anterior se colgó: se cancela y se empieza de nuevo
   // Sin internet no se "ocupa" la sincronización: si no, al volver la señal se quedaba trabada hasta 2 minutos.
-  if (!navigator.onLine || !sesion) { estadoSync.enLinea = navigator.onLine; avisarSync(); return Promise.resolve(); }
+  if (!navigator.onLine || typeof sesion === 'undefined' || !sesion) { // «undefined»: la app todavía está cargando
+    estadoSync.enLinea = navigator.onLine; avisarSync(); return Promise.resolve(); }
   inicioSync = Date.now();
   ctlSync = new AbortController();
   const actual = (async () => {

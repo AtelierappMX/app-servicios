@@ -39,7 +39,7 @@ const pagosFacturas = () => facturadas().flatMap(({ u, f }) => abonosFactura(f).
 const filtroFac = { ver: 'cobrar', ag: '', q: '' };
 function vistaFacturas() {
   const mes = hoyISO().slice(0, 7), suma = (l, fn) => centavos(l.reduce((s, x) => s + fn(x), 0));
-  app.innerHTML = `<div id="fac"><div class="entre"><h1>Facturas</h1><button class="boton chico" data-excel>Descargar Excel</button></div>
+  app.innerHTML = `<div id="fac"><div class="entre"><h1>Facturas</h1><div class="fila">${yo.rol === 'admin' ? '<button type="button" class="boton chico primario" id="fac-xml">Subir XML</button>' : ''}<button class="boton chico" data-excel>Descargar Excel</button></div></div>
     <div class="tarjetas separa" id="fac-cifras"></div><div id="fac-agencias"></div>
     <div class="barra-filtros separa"><input type="search" id="fac-q" aria-label="Buscar factura" placeholder="Buscar factura, folio, placa…" value="${esc(filtroFac.q)}">
       <select id="fac-ag" aria-label="Agencia"><option value="">Todas las agencias</option>${opcionesAgencias(filtroFac.ag)}</select></div>
@@ -70,6 +70,7 @@ function vistaFacturas() {
         : `<td class="derecha" data-t="Cobrado">${fDinero(pagadoFactura(f))}</td><td data-t="Pagada">${fFecha(f.fecha_pago)}</td><td data-t="Complemento">${f.complemento_folio ? esc(f.complemento_folio) : '<span class="tenue">—</span>'}</td>`}`}</tr>`;
     $('#fac-filas').innerHTML = l.slice(0, 300).map(fila).join('') || `<tr><td colspan="7" class="tenue">${q || filtroFac.ag ? 'Nada con esos filtros.' : { cobrar: 'Ninguna agencia te debe.', facturar: 'No hay unidades terminadas sin facturar.', pagadas: 'Todavía no hay facturas pagadas.' }[ver]}</td></tr>`;
   };
+  $('#fac-xml')?.addEventListener('click', () => subirXmlFacturas(pintar));
   $('#fac-q').addEventListener('input', (e) => { filtroFac.q = e.target.value; pintar(); });
   $('#fac-ag').addEventListener('change', (e) => { filtroFac.ag = e.target.value; pintar(); });
   caja.addEventListener('click', (e) => {
@@ -91,17 +92,18 @@ function panelFactura(u, cb) {
   if (!deAgencia(u) || !puede('dinero') || (!activa && !f)) return '';
   if (!f && !sinCobroAqui(u, cb)) return `<section class="panel"><h2>Factura</h2><p class="tenue">Esta unidad lleva un precio de cobro directo.${edita ? ' Si se va a facturar a la agencia, primero bórrale el precio en «Editar cliente».' : ''}</p></section>`;
   const dato = (t, v) => (v ? `<div><dt>${t}</dt><dd>${v}</dd></div>` : ''), falta = saldoFactura(f), l = abonosFactura(f);
-  return `<section class="panel" id="p-factura"><div class="entre"><h2>Factura</h2>${edita ? `<button type="button" class="boton chico" id="b-factura">${f?.facturada ? 'Editar' : 'Anotar factura'}</button>` : ''}</div>
+  return `<section class="panel" id="p-factura"><div class="entre"><h2>Factura</h2>${edita ? `<div class="fila">${f?.facturada && f.uuid ? '' : '<button type="button" class="boton chico" id="b-factura-xml">Subir XML</button>'}<button type="button" class="boton chico" id="b-factura">${f?.facturada ? 'Editar' : 'Anotar factura'}</button></div>` : ''}</div>
     <p>${estadoFactura(u)}${pendiente(f)}</p>
     ${f ? `<dl class="datos">${dato('Orden de compra', f.oc_recibida ? 'Recibida' : f.facturada ? '<span class="tenue">No anotada</span>' : '')}
       ${f.facturada ? `${dato('Factura', `<span class="mono">${esc(f.folio_factura || '')}</span> <span class="tenue">${fFecha(f.fecha_factura)}</span>`)}${dato('Subtotal', fDinero(f.subtotal))}${dato('IVA', fDinero(f.iva))}${dato('Total', `<b>${fDinero(f.total)}</b>`)}
-        ${dato('Subida al portal', fFecha(f.fecha_portal))}${dato('Crédito', `${diasCredito(u, f)} días`)}${dato('Falta por pagar', falta ? `<b>${fDinero(falta)}</b>` : '')}
+        ${dato('Folio fiscal', f.uuid && `<span class="mono chica folio-fiscal">${esc(f.uuid)}</span>`)}${dato('Subida al portal', fFecha(f.fecha_portal))}${dato('Crédito', `${diasCredito(u, f)} días`)}${dato('Falta por pagar', falta ? `<b>${fDinero(falta)}</b>` : '')}
         ${dato('Complemento de pago', f.complemento_folio && `<span class="mono">${esc(f.complemento_folio)}</span> <span class="tenue">${fFecha(f.fecha_complemento)}</span>`)}` : ''}${dato('Notas', esc(f.notas))}</dl>` : ''}
     ${l.length ? `<h3 class="separa">Pagos</h3><ul class="pagos-fac">${l.map((a) => `<li><div><b>${fDinero(a.monto)}</b> ${a.ajuste ? 'diferencia dada por pagada' : esc(a.forma || '')}<div class="tenue chica">${fFecha(a.fecha)}${nombrePersona(a.por) ? ` · lo anotó ${esc(nombrePersona(a.por))}` : ''}${a.motivo ? ` · ${esc(a.motivo)}` : ''}</div></div>${edita ? `<button type="button" class="boton chico" data-quitar-pago="${esc(a.id)}">Quitar</button>` : ''}</li>`).join('')}</ul>` : ''}
     ${activa && falta ? '<button type="button" class="boton verde separa" id="b-pago-fac">Registrar pago</button>' : ''}</section>`;
 }
 function activarFactura(u, repintar) {
   $('#b-factura')?.addEventListener('click', () => editarFactura(u, repintar));
+  $('#b-factura-xml')?.addEventListener('click', () => subirXmlFacturas(repintar, u));
   $('#b-pago-fac')?.addEventListener('click', () => pagarFactura(u, repintar));
   $('#p-factura')?.addEventListener('click', (e) => { const b = e.target.closest('[data-quitar-pago]'); if (b) quitarPagoFactura(u, b.dataset.quitarPago, repintar); });
 }
@@ -164,6 +166,8 @@ function editarFactura(u, alTerminar) {
       d.facturada = true; d.dias_credito = Number(d.dias_credito);
     } else delete d.dias_credito; // todavía sin factura: el crédito se fija al facturar
     const c = cambiosDe(f, d);
+    if (f.uuid && c.folio_factura) c.uuid = null; // otro folio es otra factura: el folio fiscal ya no corresponde
+    if (f.complemento_uuid && 'complemento_folio' in c) c.complemento_uuid = null;
     if (!Object.keys(c).length) return cerrarModal();
     try { await guardar('facturas', { unidad_id: u.id, ...c }, D.facturas.has(u.id) ? 'cambio' : 'nuevo'); } catch (e) { return aviso(e.message, 'roja'); }
     cerrarModal(); aviso(d.facturada ? 'Factura guardada.' : 'Guardado.', 'ok'); alTerminar?.();
@@ -248,14 +252,14 @@ function hojasFacturas() {
   const todas = facturadas().sort((a, b) => String(b.f.fecha_factura || '').localeCompare(String(a.f.fecha_factura || ''))), cobrar = facturasPorCobrar();
   if (!conFacturas() && !todas.length) return [];
   const ag = (u) => agenciaDe(u)?.nombre || '', neg = (v) => ({ v, s: 'negrita' }), dn = (v) => ({ v: centavos(v), s: 'dineroNegrita' });
-  const tF = ['Factura', 'Fecha', 'Agencia', 'Folio', 'Vehículo', 'Placa', 'No. de orden', 'Orden de compra', 'Subtotal', 'IVA', 'Total', 'Subida al portal', 'Días de crédito', 'Vence', 'Cobrado', 'Diferencia dada por pagada', 'Falta', 'Pagada el', 'Complemento', 'Fecha del complemento', 'Notas'];
+  const tF = ['Factura', 'Fecha', 'Agencia', 'Folio', 'Vehículo', 'Placa', 'No. de orden', 'Orden de compra', 'Subtotal', 'IVA', 'Total', 'Subida al portal', 'Días de crédito', 'Vence', 'Cobrado', 'Diferencia dada por pagada', 'Falta', 'Pagada el', 'Complemento', 'Fecha del complemento', 'Folio fiscal', 'Notas'];
   const filasF = todas.map(({ u, f }) => [f.folio_factura, fecX(f.fecha_factura), ag(u), u.folio, vehiculoTxt(u), u.placa, u.num_orden, f.oc_recibida ? 'Sí' : '', dinX(f.subtotal), dinX(f.iva), dinX(f.total), fecX(f.fecha_portal), { v: diasCredito(u, f), s: 'entero' }, fecX(venceFactura(u, f)),
-    dinX(pagadoFactura(f)), dinX(centavos(Number(f.total) - pagadoFactura(f) - saldoFactura(f)) || null), dinX(saldoFactura(f)), fecX(f.fecha_pago), f.complemento_folio, fecX(f.fecha_complemento), f.notas]);
+    dinX(pagadoFactura(f)), dinX(centavos(Number(f.total) - pagadoFactura(f) - saldoFactura(f)) || null), dinX(saldoFactura(f)), fecX(f.fecha_pago), f.complemento_folio, fecX(f.fecha_complemento), f.uuid, f.notas]);
   const tC = ['Agencia', 'Folio', 'Vehículo', 'Placa', 'Factura', 'Fecha', 'Total', 'Falta', 'Vence', 'Días vencida'];
   const filasC = cobrar.map(({ u, f }) => [ag(u), u.folio, vehiculoTxt(u), u.placa, f.folio_factura, fecX(f.fecha_factura), dinX(f.total), dinX(saldoFactura(f)), fecX(venceFactura(u, f)), facturaVencida(u, f) ? { v: dias(venceFactura(u, f)), s: 'entero' } : '']);
   const tS = ['Agencia', 'Folio', 'Vehículo', 'Placa', 'Terminada', 'Entregada', 'Orden de compra'], sin = porFacturar();
   return [
-    { nombre: 'Facturas', anchos: [12, 11, 20, 12, 30, 11, 12, 10, 13, 12, 13, 11, 9, 11, 13, 13, 13, 11, 13, 12, 30], filas: [encX(tF), ...filasF], congelar: 1, filtro: filtroX(tF.length, filasF.length + 1) },
+    { nombre: 'Facturas', anchos: [12, 11, 20, 12, 30, 11, 12, 10, 13, 12, 13, 11, 9, 11, 13, 13, 13, 11, 13, 12, 38, 30], filas: [encX(tF), ...filasF], congelar: 1, filtro: filtroX(tF.length, filasF.length + 1) },
     { nombre: 'Por cobrar agencias', anchos: [20, 12, 30, 11, 12, 11, 13, 13, 11, 9], filas: [encX(tC), ...filasC, [], ['', '', '', '', '', '', neg('Total'), dn(cobrar.reduce((s, x) => s + saldoFactura(x.f), 0))]], congelar: 1, filtro: filtroX(tC.length, filasC.length + 1) },
     { nombre: 'Por facturar', anchos: [20, 12, 30, 11, 11, 11, 12], filas: [encX(tS), ...sin.map(({ u, f }) => [ag(u), u.folio, vehiculoTxt(u), u.placa, fecX(u.fecha_terminacion), fecX(u.fecha_entrega), f?.oc_recibida ? 'Sí' : ''])], congelar: 1, filtro: filtroX(tS.length, sin.length + 1) },
   ];
