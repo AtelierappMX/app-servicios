@@ -123,7 +123,7 @@ function panelAgencia(u, cb) {
   const a = agenciaDe(u), dato = (t, v) => (v ? `<div><dt>${t}</dt><dd>${v}</dd></div>` : '');
   return `<section class="panel"><div class="entre"><h2>Agencia</h2>${puede('editar') ? '<button class="boton chico" id="b-cobro">Editar cliente</button>' : ''}</div>
     <dl class="datos">${dato('Agencia', `<b>${esc(a?.nombre || 'Agencia')}</b>`)}${dato('WhatsApp', esc(a?.whatsapp))}${dato('Correo', esc(a?.correo))}
-      ${dato('Cliente del vehículo', esc(cb?.cliente))}${dato('Teléfono', esc(cb?.telefono))}${dato('Correo del cliente', esc(cb?.correo))}</dl>${pendiente(cb)}</section>`;
+      ${puede('dinero') && a?.rfc ? dato('RFC', `<span class="mono">${esc(a.rfc)}</span>`) : ''}${dato('Cliente del vehículo', esc(cb?.cliente))}${dato('Teléfono', esc(cb?.telefono))}${dato('Correo del cliente', esc(cb?.correo))}</dl>${pendiente(cb)}</section>`;
 }
 
 // ---------- mensaje para la agencia ----------

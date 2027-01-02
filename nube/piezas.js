@@ -27,7 +27,7 @@ const opcionesArtesanas = (sel) => '<option value="">— Sin asignar —</option
 // ---------- cobro ----------
 const saldoDe = (cb) => (!cb || cb.liquidado ? 0 : Math.max(0, Number(cb.precio || 0) - Number(cb.anticipo || 0)));
 function estadoCobro(cb, u) {
-  if (sinCobroAqui(u, cb)) return '<span class="tenue">Agencia</span>'; // se cobra por factura
+  if (sinCobroAqui(u, cb)) return conFacturas() ? estadoFactura(u) : '<span class="tenue">Agencia</span>'; // se cobra por factura
   if (cb?.cortesia_en) return '<span class="pastilla si">Cortesía</span>';
   if (!cb || !(Number(cb.precio) > 0)) return '<span class="pastilla no">Sin precio</span>';
   if (cb.liquidado) return `<span class="pastilla si">Liquidado${cb.fecha_liquidado ? ' ' + fFecha(cb.fecha_liquidado) : ''}</span>`;
@@ -147,7 +147,7 @@ const estadoConfirmacion = (u) => (!u.asignado_a ? '' : u.enterada_en
   ? `<span class="pastilla si" title="El técnico/a confirmó que la recibió">✓ Enterado/a ${esc(horaRegistro(u.enterada_en))}</span>`
   : '<span class="pastilla pend" title="El técnico/a todavía no toca «Estoy enterado/a»">Sin confirmar</span>');
 
-const buscable = (u) => [u.folio, u.vin, u.placa, u.num_orden, u.anio, agenciaDe(u)?.nombre, u.tipo, u.marca, u.modelo, u.color, u.material, u.trabajo, D.cobros.get(u.id)?.cliente, D.cobros.get(u.id)?.telefono, nombrePersona(u.asignado_a)];
+const buscable = (u) => [u.folio, u.vin, u.placa, u.num_orden, u.anio, agenciaDe(u)?.nombre, facturaDe(u)?.folio_factura, u.tipo, u.marca, u.modelo, u.color, u.material, u.trabajo, D.cobros.get(u.id)?.cliente, D.cobros.get(u.id)?.telefono, nombrePersona(u.asignado_a)];
 const coincide = (u, q) => !q || pareceSuPlaca(u, q) || buscable(u).some((v) => String(v || '').toLowerCase().includes(q));
 
 function tarjetaPieza(u, conEstatus) {
@@ -297,7 +297,7 @@ function pintarAvisosTablero(artesana) {
     return;
   }
   const n = puede('asignar') ? enProceso.filter(sinConfirmar).length : 0;
-  caja.innerHTML = n ? `<p class="alerta separa">${n === 1 ? '1 pieza asignada todavía no la confirma su técnico/a' : `${n} piezas asignadas todavía no las confirma su técnico/a`} (dicen «Sin confirmar»).</p>` : '';
+  caja.innerHTML = avisoVencidas() + (n ? `<p class="alerta separa">${n === 1 ? '1 pieza asignada todavía no la confirma su técnico/a' : `${n} piezas asignadas todavía no las confirma su técnico/a`} (dicen «Sin confirmar»).</p>` : '');
 }
 
 // Vista "Lista" (oficina): renglones agrupados por estatus, cada grupo se puede plegar.
@@ -819,7 +819,7 @@ function vistaPieza(id) {
           <p class="tenue chica">Cada estatus, nota, asignación y corrección queda aquí con quién la hizo y cuándo. Nadie más que el administrador puede cambiarlo.</p>
           ${avances.length ? `<ol class="linea-tiempo">${avances.map(renglonHistorial).join('')}</ol>` : '<p class="tenue">Sin movimientos.</p>'}
         </section>
-        ${deAgencia(u) && puede('cliente') ? panelAgencia(u, cb) : ''}
+        ${deAgencia(u) && puede('cliente') ? panelAgencia(u, cb) : ''}${panelFactura(u, cb)}
         ${!deAgencia(u) && !puede('dinero') && puede('cliente') ? `<section class="panel"><h2>Cliente</h2><dl class="datos">
           ${dato('Cliente', esc(cb?.cliente))}${dato('Teléfono', esc(cb?.telefono))}${dato('Correo', esc(cb?.correo))}</dl></section>` : ''}
         ${puede('dinero') && !sinCobroAqui(u, cb) ? `<section class="panel"><div class="entre"><h2>${deAgencia(u) ? 'Cobro' : 'Cliente y cobro'}</h2>${admin && !deAgencia(u) ? '<button class="boton chico" id="b-cobro">Editar</button>' : ''}</div>
@@ -856,6 +856,7 @@ function vistaPieza(id) {
   $('#g-no-cubre')?.addEventListener('click', () => decidirGarantia(u, false, repintar));
   $('#g-asignar')?.addEventListener('click', () => asignarGarantia(u, $('#g-artesana').value || null, repintar));
   if (puede('dinero')) activarComprasUnidad(u, repintar);
+  activarFactura(u, repintar);
   // Si algo falla, el botón se vuelve a activar y se avisa (antes se quedaba desactivado y la pantalla parecía pegada).
   $('#b-enterada')?.addEventListener('click', async (e) => {
     e.target.disabled = true;
@@ -1413,7 +1414,7 @@ function vistaCobros() {
       <div class="tarjeta"><div class="cifra">${fDinero(total)}</div><div class="etiqueta">Saldo por cobrar (${filas.length})</div></div>
       <div class="tarjeta"><div class="cifra">${fDinero(totalListas)}</div><div class="etiqueta">De piezas ya listas (${listas.length})</div></div>
       <div class="tarjeta"><div class="cifra">${fDinero(anticiposMes)}</div><div class="etiqueta">Anticipos y abonos de este mes</div></div>
-    </div>
+    </div>${notaPorFactura()}
     <div class="tabla-caja separa"><table><thead><tr><th>Folio</th><th>Cliente</th><th>Pieza</th><th>Estatus</th><th class="derecha">Precio</th><th class="derecha">Anticipo</th><th class="derecha">Saldo</th><th></th></tr></thead><tbody>
     ${filas.map(({ u, cb }) => `<tr class="clic" data-id="${u.id}"><td class="mono">${esc(u.folio || '')}</td><td>${esc(cb.cliente || '')}<div class="tenue chica">${esc(cb.telefono || '')}</div></td>
       <td>${vehiculo(u)}</td><td>${etiquetaEstatus(estatusDe(u))} ${pildoraEntrega(u)}</td><td class="derecha">${fDinero(cb.precio)}</td><td class="derecha">${fDinero(cb.anticipo)}</td>
@@ -1453,21 +1454,23 @@ function pagosDelMes(m) {
     if (!u || u.borrado) continue;
     for (const p of pagosDe(c)) if (mesDe(p.fecha) === m) l.push({ ...p, u, c });
   }
+  l.push(...pagosFacturas().filter((p) => mesDe(p.fecha) === m)); // lo que pagaron las agencias
   return l.sort((a, b) => String(a.fecha).localeCompare(String(b.fecha)));
 }
 function resumenMes(m) {
   const ent = entregadasDelMes(m);
   const pagos = pagosDelMes(m);
   const suma = (l, f) => l.reduce((s, x) => s + f(x), 0);
-  const pendiente = ent.filter((x) => saldoDe(x.cb) > 0);
+  const pendiente = ent.filter((x) => debeDe(x.u, x.cb) > 0);
   return {
     mes: m, ent, pagos, pendiente,
     piezas: ent.length,
-    valor: suma(ent, (x) => Number(x.cb.precio || 0)),
-    anticipos: suma(pagos.filter((p) => p.concepto !== 'Liquidación'), (p) => p.monto),
+    valor: suma(ent, (x) => valorDe(x.u, x.cb)),
+    facturas: suma(pagos.filter((p) => p.factura), (p) => p.monto),
+    anticipos: suma(pagos.filter((p) => !p.factura && p.concepto !== 'Liquidación'), (p) => p.monto),
     liquidaciones: suma(pagos.filter((p) => p.concepto === 'Liquidación'), (p) => p.monto),
     cobrado: suma(pagos, (p) => p.monto),
-    debe: suma(pendiente, (x) => saldoDe(x.cb)),
+    debe: suma(pendiente, (x) => debeDe(x.u, x.cb)),
   };
 }
 // Meses con movimiento (entregas o pagos), del más reciente al más viejo; siempre incluye el mes actual.
@@ -1475,6 +1478,7 @@ function mesesConDatos() {
   const s = new Set([hoyISO().slice(0, 7)]);
   for (const u of vivos('unidades')) if (fechaEntregada(u)) s.add(mesDe(fechaEntregada(u)));
   for (const c of vivos('cobros')) for (const p of pagosDe(c)) s.add(mesDe(p.fecha));
+  for (const p of pagosFacturas()) s.add(mesDe(p.fecha));
   return [...s].filter((m) => /^\d{4}-\d{2}$/.test(m)).sort().reverse();
 }
 
@@ -1487,7 +1491,7 @@ function vistaEntregadas() {
   const r = resumenMes(m);
   const meses = mesesConDatos().map(resumenMes);
   const ir = (mes) => { mesEntregadas = mes; location.hash = `#/entregadas?mes=${mes}`; };
-  const mesTxt = esc(tituloMes(m).toLowerCase());
+  const mesTxt = esc(tituloMes(m).toLowerCase()), conFac = conFacturas() || meses.some((x) => x.facturas);
   app.innerHTML = `<div id="entregadas"><div class="entre"><h1>Entregadas y cobrado</h1>
       <button class="boton chico" data-excel="entregadas" data-mes="${m}">Descargar Excel</button></div>
     <div class="fila separa selector-mes">
@@ -1500,7 +1504,7 @@ function vistaEntregadas() {
       <div class="tarjeta"><div class="cifra">${r.piezas}</div><div class="etiqueta">Piezas entregadas</div></div>
       <div class="tarjeta"><div class="cifra dinero">${fDinero(r.valor)}</div><div class="etiqueta">Valor de lo entregado</div></div>
       <div class="tarjeta"><div class="cifra dinero">${fDinero(r.cobrado)}</div><div class="etiqueta">Cobrado en el mes</div>
-        <div class="tenue chica">Anticipos y abonos ${fDinero(r.anticipos)} · Liquidaciones ${fDinero(r.liquidaciones)}</div></div>
+        <div class="tenue chica">Anticipos y abonos ${fDinero(r.anticipos)} · Liquidaciones ${fDinero(r.liquidaciones)}${conFac ? ` · Facturas ${fDinero(r.facturas)}` : ''}</div></div>
       <div class="tarjeta"><div class="cifra dinero">${fDinero(r.debe)}</div><div class="etiqueta">Entregadas que aún deben (${r.pendiente.length})</div></div>
     </div>
     <h2 class="separa">Piezas entregadas en ${mesTxt}</h2>
@@ -1508,8 +1512,8 @@ function vistaEntregadas() {
       <th class="derecha">Precio</th><th class="derecha">Anticipo</th><th class="derecha">Saldo</th></tr></thead><tbody>
       ${r.ent.map(({ u, cb }) => `<tr class="clic" data-id="${u.id}"><td>${fFecha(u.fecha_entrega)}</td><td class="mono">${esc(u.folio || '—')}</td><td>${vehiculo(u)}</td>
         <td>${quienDeja(u)}${deAgencia(u) ? '' : `<div class="tenue chica">${esc(cb.telefono || '')}</div>`}</td><td>${esc(nombrePersona(u.asignado_a))}</td>
-        <td class="derecha">${fDinero(cb.precio)}</td><td class="derecha">${fDinero(cb.anticipo)}</td>
-        <td class="derecha">${saldoDe(cb) > 0 ? `<b class="texto-rojo">${fDinero(saldoDe(cb))}</b>` : `<span class="tenue">${sinCobroAqui(u, cb) ? 'Agencia' : 'Pagado'}</span>`}</td></tr>`).join('')
+        <td class="derecha">${fDinero(sinCobroAqui(u, cb) ? valorDe(u, cb) || null : cb.precio)}</td><td class="derecha">${fDinero(cb.anticipo)}</td>
+        <td class="derecha">${debeDe(u, cb) > 0 ? `<b class="texto-rojo">${fDinero(debeDe(u, cb))}</b>` : sinCobroAqui(u, cb) && !facturaDe(u)?.facturada ? estadoCobro(cb, u) : '<span class="tenue">Pagado</span>'}</td></tr>`).join('')
         || '<tr><td colspan="8" class="tenue">No se entregó ninguna pieza este mes.</td></tr>'}
       ${r.ent.length ? `<tr class="total"><td colspan="5"><b>Total (${r.piezas})</b></td><td class="derecha"><b>${fDinero(r.valor)}</b></td><td></td>
         <td class="derecha"><b>${fDinero(r.debe)}</b></td></tr>` : ''}
@@ -1523,12 +1527,12 @@ function vistaEntregadas() {
     </tbody></table></div>
     <h2 class="separa">Resumen por mes</h2>
     <div class="tabla-caja"><table><thead><tr><th>Mes</th><th class="derecha">Entregadas</th><th class="derecha">Valor entregado</th>
-      <th class="derecha">Anticipos y abonos</th><th class="derecha">Liquidaciones</th><th class="derecha">Total cobrado</th></tr></thead><tbody>
+      <th class="derecha">Anticipos y abonos</th><th class="derecha">Liquidaciones</th>${conFac ? '<th class="derecha">Facturas</th>' : ''}<th class="derecha">Total cobrado</th></tr></thead><tbody>
       ${meses.map((x) => `<tr class="clic${x.mes === m ? ' elegido' : ''}" data-mes-ir="${x.mes}"><td>${esc(tituloMes(x.mes))}</td><td class="derecha">${x.piezas}</td>
-        <td class="derecha">${fDinero(x.valor)}</td><td class="derecha">${fDinero(x.anticipos)}</td><td class="derecha">${fDinero(x.liquidaciones)}</td>
+        <td class="derecha">${fDinero(x.valor)}</td><td class="derecha">${fDinero(x.anticipos)}</td><td class="derecha">${fDinero(x.liquidaciones)}</td>${conFac ? `<td class="derecha">${fDinero(x.facturas)}</td>` : ''}
         <td class="derecha"><b>${fDinero(x.cobrado)}</b></td></tr>`).join('')}
     </tbody></table></div>
-    <p class="tenue chica separa">"Cobrado" suma cada pago por la fecha en que se recibió, también los abonos registrados en el CRM.</p></div>`;
+    <p class="tenue chica separa">"Cobrado" suma cada pago por la fecha en que se recibió, también los abonos registrados en el CRM.${conFac ? ' Lo de las agencias incluye IVA.' : ''}</p></div>`;
   const caja = $('#entregadas');
   $('#e-mes', caja).addEventListener('change', (e) => { if (/^\d{4}-\d{2}$/.test(e.target.value)) ir(e.target.value); });
   caja.addEventListener('click', (e) => {
@@ -1574,6 +1578,7 @@ function hojasDelTaller() {
     { nombre: 'Por cobrar', anchos: [8, 22, 13, 30, 18, 12, 12, 12, 12],
       filas: [encX(tC), ...filasC, [], ['', '', '', '', '', '', '', { v: 'Total', s: 'negrita' }, { v: totalC, s: 'dineroNegrita' }]], congelar: 1, filtro: filtroX(tC.length, filasC.length + 1) },
     { nombre: 'Compras', anchos: [12, 22, 10, 16, 36, 16, 14, 10, 13, 30], filas: [encX(tT), ...filasT], congelar: 1, filtro: filtroX(tT.length, filasT.length + 1) },
+    ...hojasFacturas(),
   ];
 }
 
@@ -1745,14 +1750,15 @@ async function notaRecepcion(id) {
 function hojasEntregadas(m) {
   const r = resumenMes(m);
   const autos = conAgencias() || r.ent.some(({ u }) => u.agencia_id || u.placa), va = (...x) => (autos ? x : []);
+  const meses = mesesConDatos().map(resumenMes), conFac = conFacturas() || meses.some((x) => x.facturas);
   const tE = ['Entregada', 'Folio', ...va('Agencia', 'Placa'), 'Tipo', nombreCampo('marca'), nombreCampo('modelo'), 'Trabajo', 'Cliente', 'Teléfono', 'Técnico/a', 'Precio', 'Anticipo', 'Saldo', 'Liquidado'];
   const filasE = r.ent.map(({ u, cb }) => [fecX(u.fecha_entrega), u.folio, ...va(agenciaDe(u)?.nombre || '', u.placa), u.tipo, u.marca, u.modelo, u.trabajo, cb.cliente, cb.telefono, nombrePersona(u.asignado_a),
-    dinX(cb.precio), dinX(cb.anticipo), dinX(saldoDe(cb)), cb.liquidado ? 'Sí' : '']);
+    dinX(valorDe(u, cb) || cb.precio), dinX(cb.anticipo), sinCobroAqui(u, cb) && !facturaDe(u)?.facturada ? facturaDe(u)?.no_se_factura ? 'No se factura' : 'Sin facturar' : dinX(debeDe(u, cb)), cb.liquidado || facturaDe(u)?.pagada ? 'Sí' : '']);
   const tP = ['Fecha', 'Folio', 'Cliente', 'Pieza', 'Concepto', 'Forma de pago', 'Monto'];
   const filasP = r.pagos.map((x) => [fecX(x.fecha), x.u.folio, x.c.cliente, [x.u.tipo, x.u.marca, x.u.modelo].filter(Boolean).join(' '), x.concepto,
     x.forma, dinX(x.monto)]);
-  const tR = ['Mes', 'Piezas entregadas', 'Valor entregado', 'Anticipos y abonos', 'Liquidaciones', 'Total cobrado'];
-  const filasR = mesesConDatos().map(resumenMes).map((x) => [tituloMes(x.mes), { v: x.piezas, s: 'entero' }, dinX(x.valor), dinX(x.anticipos), dinX(x.liquidaciones), dinX(x.cobrado)]);
+  const tR = ['Mes', 'Piezas entregadas', 'Valor entregado', 'Anticipos y abonos', 'Liquidaciones', ...(conFac ? ['Facturas'] : []), 'Total cobrado'];
+  const filasR = meses.map((x) => [tituloMes(x.mes), { v: x.piezas, s: 'entero' }, dinX(x.valor), dinX(x.anticipos), dinX(x.liquidaciones), ...(conFac ? [dinX(x.facturas)] : []), dinX(x.cobrado)]);
   const neg = (v) => ({ v, s: 'negrita' });
   const dneg = (v) => ({ v, s: 'dineroNegrita' });
   return [
@@ -1762,6 +1768,6 @@ function hojasEntregadas(m) {
     { nombre: `Pagos ${m}`, anchos: [11, 8, 22, 30, 12, 14, 13],
       filas: [encX(tP), ...filasP, [], ['', '', '', '', '', neg('Total cobrado'), dneg(r.cobrado)]],
       congelar: 1, filtro: filtroX(tP.length, filasP.length + 1) },
-    { nombre: 'Resumen por mes', anchos: [18, 16, 16, 14, 14, 15], filas: [encX(tR), ...filasR], congelar: 1 },
+    { nombre: 'Resumen por mes', anchos: [18, 16, 16, 14, 14, 15, 15], filas: [encX(tR), ...filasR], congelar: 1 },
   ];
 }

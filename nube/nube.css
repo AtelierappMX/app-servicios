@@ -300,3 +300,10 @@ body.con-camara { overflow: hidden; }
 .origenes label:has(:checked) { border-color: var(--marca); box-shadow: inset 0 0 0 1px var(--marca); color: var(--marca); }
 .origenes label:has(:focus-visible) { outline: 2px solid var(--marca); outline-offset: 2px; }
 #folio-previo:empty, #placa-previa:empty, #vin-previo:empty { display: none; }
+/* Facturas de agencias */
+.pagos-fac { list-style: none; margin: 0; padding: 0; }
+.pagos-fac li { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .5rem 0; border-top: 1px solid var(--borde); }
+.pagos-fac li > div { min-width: 0; overflow-wrap: anywhere; }
+.pagos-fac .boton { flex: none; }
+#fac-nota:empty { display: none; }
+#fac-ver .chip { font-family: inherit; font-size: .95rem; }

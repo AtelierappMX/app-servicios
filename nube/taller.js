@@ -282,6 +282,7 @@ function eliminarUnidad(u, nFotos, nAvances) {
       <ul style="margin:.4rem 0 0">
         <li>${nFotos} foto${nFotos === 1 ? '' : 's'} (se quitan de Google Drive)</li>
         <li>${nAvances} avance${nAvances === 1 ? '' : 's'} del historial</li>
+        ${facturaDe(u)?.facturada ? `<li>Su factura <b class="mono">${esc(facturaDe(u).folio_factura)}</b> y los pagos anotados</li>` : ''}
         ${cb ? `<li>Los datos del cliente y el cobro${cb.cliente ? ` (${esc(cb.cliente)})` : ''}</li>` : ''}
       </ul></div>
     ${tickets ? `<p class="tenue chica">Sus ${tickets} ticket(s) de compra se conservan en Compras (sin pieza).</p>` : ''}

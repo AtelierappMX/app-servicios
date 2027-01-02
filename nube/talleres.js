@@ -4,7 +4,7 @@
 'use strict';
 const MODULO_TXT = {
   piezas: ['Piezas', 'Recibir, trabajar, cobrar y entregar lo que dejan los clientes'],
-  agencias: ['Agencias y vehículos', 'Recibir vehículos con placa y VIN, por agencia y con el folio de cada una'],
+  agencias: ['Agencias y vehículos', 'Recibir vehículos con placa y VIN por agencia, con el folio de cada una, sus facturas y lo que deben'],
   crm: ['CRM', 'Clientes, cotizaciones, agenda y conversaciones'],
   marchante: ['Punto de venta', 'Vender desde el celular con el inventario de la caja (Marchante)'],
   web: ['Chat de su página', 'El asistente que contesta en su página web'],

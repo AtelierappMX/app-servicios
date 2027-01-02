@@ -411,7 +411,7 @@ let yo = null;
 // Una empresa sin «Piezas» (una tienda, por ejemplo) no ve tablero, terminadas ni entregas.
 const sinPiezas = (p = yo) => !!p?.apagados?.includes('piezas');
 // Con punto de venta, el inicio de una empresa sin «Piezas» es su tienda (tienda.js).
-const RUTAS_PIEZAS = ['piezas', 'terminadas', 'notificaciones', 'cobros', 'entregadas'];
+const RUTAS_PIEZAS = ['piezas', 'terminadas', 'notificaciones', 'cobros', 'facturas', 'entregadas'];
 function pintarBarra(perfil) {
   document.getElementById('quien').textContent = perfil ? `${perfil.nombre || cuentaDe(perfil)} · ${nombreRol(perfil.rol, sinPiezas(perfil))}` : '';
   const menu = document.getElementById('menu');
@@ -422,7 +422,7 @@ function pintarBarra(perfil) {
     ['#/terminadas', 'terminadas', perfil.rol === 'editor' ? 'Mis terminadas' : 'Terminadas'],
     ...(conTienda(perfil) ? [...(sinPiezas(perfil) ? [] : [['#/tienda', 'tienda', 'Tienda']]), ...(vendeTienda(perfil) ? [['#/vender', 'vender', 'Vender']] : []), ['#/productos', 'productos', 'Productos']] : []),
     ...(['supervisora', 'lector'].includes(perfil.rol) ? [['#/notificaciones', 'notificaciones', 'Notificaciones']] : []),
-    ...(['admin', 'lector'].includes(perfil.rol) ? [['#/cobros', 'cobros', 'Por cobrar'], ['#/entregadas', 'entregadas', 'Entregadas'], ['#/compras', 'compras', 'Compras']] : []),
+    ...(['admin', 'lector'].includes(perfil.rol) ? [['#/cobros', 'cobros', 'Por cobrar'], ...(conFacturas(perfil) ? [['#/facturas', 'facturas', 'Facturas']] : []), ['#/entregadas', 'entregadas', 'Entregadas'], ['#/compras', 'compras', 'Compras']] : []),
     ...(perfil.rol === 'admin' ? [['#/config', 'config', 'Configuración'], ['#/admin', 'admin', 'Administración']] : []),
     ...(perfil.plataforma ? [['#/talleres', 'talleres', 'Talleres']] : []), // solo quien administra Atelier
     // CRM conectado a la base del taller (../crm/conectado.html): administrador y recepción. La demostración, con datos inventados, solo quien administra Atelier.
@@ -464,6 +464,7 @@ const ICONOS = {
   piezas: '<path d="M5 8.5h14l-1.1 11.6a1 1 0 0 1-1 .9H7.1a1 1 0 0 1-1-.9z"/><path d="M9 8.5V7a3 3 0 0 1 6 0v1.5"/>',
   terminadas: '<circle cx="12" cy="12" r="8.5"/><path d="m8.5 12.2 2.4 2.4 4.6-5"/>',
   cobros: '<rect x="3" y="6.5" width="18" height="11" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6.5 9.5v5M17.5 9.5v5"/>',
+  facturas: '<path d="M7 3.5h7l4 4v13H7z"/><path d="M14 3.5v4h4M10 12h5M10 15.5h5"/>',
   entregadas: '<path d="M4 8.5 12 4l8 4.5v7L12 20l-8-4.5z"/><path d="M4 8.5 12 13l8-4.5M12 13v7"/>',
   compras: '<path d="M6 3.5h12v17l-2-1.3-2 1.3-2-1.3-2 1.3-2-1.3-2 1.3z"/><path d="M9 8.5h6M9 12h6"/>',
   config: '<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>',
@@ -820,6 +821,7 @@ function eliminarUsuario(u, lista) {
 const NOMBRE_TABLA = { unidades: 'Unidad', historial: 'Avance', facturas: 'Facturación', fotos: 'Foto', perfiles: 'Usuario', piezas: 'Pieza', tickets: 'Compra', ordenes: 'Particular', agencias: 'Agencia', estatus: 'Estatus', config: 'Configuración', google: 'Google Drive' };
 const NOMBRE_ACCION = { INSERT: 'Alta', UPDATE: 'Cambio', DELETE: 'Eliminado', BORRADO: 'Borrado', AUTORIZAR: 'Autorización', DOS_PASOS: 'Quitó dos pasos', CONTRASENA: 'Cambió una contraseña', ELIMINAR_USUARIO: 'Usuario eliminado', RESPALDO: 'Respaldo manual' };
 const IGNORAR = new Set(['version', 'actualizado_en', 'actualizado_por', 'creado_en', 'creado_por']);
+const listaTxt = (v) => (Array.isArray(v) ? v.map((x) => (x?.monto != null ? `${fDinero(x.monto)} ${fFecha(x.fecha)}` : typeof x === 'object' ? JSON.stringify(x) : x)).join(', ') || '—' : v); // pagos
 function cambios(a) {
   if (a.accion === 'AUTORIZAR') return `Cuenta: ${esc(a.despues?.cuenta_google || '—')}`;
   if (a.accion === 'RESPALDO') return `Archivo: ${esc(a.despues?.archivo || '—')}`;
@@ -830,7 +832,7 @@ function cambios(a) {
     return esc(f.folio || f.placa || f.correo || f.comentario || f.nombre || f.descripcion || '');
   }
   return Object.keys(a.despues).filter((k) => !IGNORAR.has(k) && JSON.stringify(a.antes[k]) !== JSON.stringify(a.despues[k]))
-    .map((k) => `<span class="mono">${esc(k)}</span>: ${esc(a.antes[k] ?? '—')} → <strong>${esc(a.despues[k] ?? '—')}</strong>`).join('<br>') || '<span class="tenue">sin cambios visibles</span>';
+    .map((k) => `<span class="mono">${esc(k)}</span>: ${esc(listaTxt(a.antes[k]) ?? '—')} → <strong>${esc(listaTxt(a.despues[k]) ?? '—')}</strong>`).join('<br>') || '<span class="tenue">sin cambios visibles</span>';
 }
 let ultimoId = null;
 async function pintarBitacora(mas = false) {
@@ -963,6 +965,7 @@ function navegar() {
     [/^\/piezas$/, () => vistaPiezas(), 'piezas'],
     [/^\/(terminadas|bunker)$/, () => vistaTerminadas(), 'terminadas'],
     [/^\/cobros$/, () => (puede('dinero') ? vistaCobros() : (location.hash = '#/')), 'cobros'],
+    [/^\/facturas$/, () => (conFacturas() ? vistaFacturas() : (location.hash = '#/')), 'facturas'],
     [/^\/entregadas$/, () => (puede('dinero') ? vistaEntregadas() : (location.hash = '#/')), 'entregadas'],
     [/^\/compras$/, () => (puede('dinero') ? vistaCompras() : (location.hash = '#/')), 'compras'],
     [/^\/config$/, () => (yo.rol === 'admin' ? vistaConfig() : (location.hash = '#/')), 'config'],
@@ -975,7 +978,7 @@ function navegar() {
     [/^\/notificaciones$/, () => (['supervisora', 'lector'].includes(yo.rol) ? vistaNotificaciones() : (location.hash = '#/')), 'notificaciones'],
   ];
   cerrarModal();
-  if (sinPiezas() && /^\/(pieza\/|nueva$|piezas$|terminadas$|bunker$|cobros$|entregadas$|notificaciones$)/.test(camino)) { location.hash = '#/'; return; }
+  if (sinPiezas() && /^\/(pieza\/|nueva$|piezas$|terminadas$|bunker$|cobros$|facturas$|entregadas$|notificaciones$)/.test(camino)) { location.hash = '#/'; return; }
   for (const [re, fn, menu] of rutas) {
     const m = camino.match(re);
     if (!m) continue;
