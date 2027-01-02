@@ -317,3 +317,31 @@ body.con-camara { overflow: hidden; }
 .pagos-fac .boton { flex: none; }
 #fac-nota:empty { display: none; }
 #fac-ver .chip { font-family: inherit; font-size: .95rem; }
+/* Cotizaciones y órdenes de particulares (particulares.js) */
+.auto-danos { max-width: 560px; margin: .5rem auto 0; border: 1px solid var(--borde); border-radius: 10px; background: #fff; touch-action: manipulation; }
+.auto-danos svg { display: block; width: 100%; height: auto; cursor: crosshair; }
+.auto-danos.fijo { max-width: 380px; margin-inline: 0; }
+.auto-danos.fijo svg { cursor: default; }
+.auto-danos path { fill: none; stroke: #5b5348; stroke-width: .9; stroke-linejoin: round; stroke-linecap: round; }
+.auto-danos path.dano { stroke: #c1121f; stroke-width: 2.2; }
+.auto-danos text { font: 7.5px Jost, Arial, sans-serif; fill: #6b6256; text-anchor: middle; }
+[data-deshacer][hidden] { display: none; }
+.concepto { display: grid; grid-template-columns: minmax(0, 1fr) 90px 130px 44px; gap: .5rem; align-items: end; padding-bottom: .6rem; }
+.concepto label { min-width: 0; }
+.concepto input { width: 100%; }
+.totales-orden { text-align: right; font-size: 1.05rem; }
+.lista-conceptos { list-style: none; margin: 0; padding: 0; }
+.lista-conceptos li { display: flex; justify-content: space-between; gap: 1rem; padding: .45rem 0; border-bottom: 1px solid var(--borde); }
+.lista-conceptos li > :first-child { min-width: 0; overflow-wrap: anywhere; }
+.lista-conceptos li > :last-child { flex: none; }
+.lista-cot { list-style: none; margin: .75rem 0 0; padding: 0; display: grid; gap: .6rem; }
+.lista-cot a { display: flex; justify-content: space-between; gap: 1rem; padding: .85rem 1rem; border: 1px solid var(--borde); border-radius: 10px; background: #fff; color: inherit; text-decoration: none; }
+.lista-cot a:hover { border-color: var(--marca); }
+.lista-cot a:focus-visible { outline: 2px solid var(--marca); outline-offset: 2px; }
+.lista-cot a > span { min-width: 0; overflow-wrap: anywhere; }
+.lista-cot a > b { flex: none; }
+.lista-cot .bloque { display: block; margin-top: .15rem; }
+#f-cot summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; font-weight: 600; }
+#f-cot [data-otro-tipo][hidden] { display: none; }
+.ejemplo-pdf { display: block; width: 100%; border: 1px solid var(--borde); }
+@media (max-width: 640px) { .concepto { grid-template-columns: 80px minmax(0, 1fr) 44px; } .concepto label:first-child { grid-column: 1 / -1; } }

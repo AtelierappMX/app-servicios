@@ -103,8 +103,9 @@ function vistaConfig() {
     <section class="panel"><h2>Logo de tu negocio</h2>
       <div class="fila">
         <div class="logo-prev">${logo ? `<img src="${esc(logo)}" alt="Logo de tu negocio">` : '<img src="../logo-atelier-crema.svg" alt="Atelier">'}</div>
-        <div><p class="tenue chica">${logo ? `Es el que se ve en la barra${sinPiezas() ? ' y en la entrada.' : ', en la entrada y en la nota de recepción.'}` : 'Mientras no subas el tuyo se muestra el de Atelier.'} PNG, JPG o SVG.</p>
+        <div><p class="tenue chica">${logo ? `Es el que se ve en la barra${sinPiezas() ? ' y en la entrada.' : `, en la entrada y en los PDF para tus clientes (nota de recepción${conOrdenes() ? ', orden de servicio y cotización' : ''}).`}` : 'Mientras no subas el tuyo se muestra el de Atelier.'} PNG, JPG o SVG.</p>
           <div class="fila"><label class="boton primario">${logo ? 'Cambiar logo' : 'Subir logo'}<input type="file" id="i-logo" accept="image/png,image/jpeg,image/webp,image/svg+xml,.svg" hidden></label>
+          ${sinPiezas() ? '' : '<button type="button" class="boton" id="b-ver-pdf">Ver cómo sale en el PDF</button>'}
           ${logo ? '<button class="boton peligro" id="b-sin-logo">Quitar logo</button>' : ''}</div></div>
       </div></section>
     <section class="panel"><h2>Color de la app</h2>
@@ -143,6 +144,12 @@ function vistaConfig() {
     for (const [k, v] of Object.entries(d)) if (await guardarConfig(k, v)) n++;
     aplicarLogo();
     aviso(n ? 'Datos guardados.' : 'No había cambios.', 'ok');
+  });
+  $('#b-ver-pdf')?.addEventListener('click', async () => {
+    try {
+      const { c } = await lienzoDeNota({ folio: '0000', fecha: fFecha(hoyISO()), cliente: 'Cliente de ejemplo', tel: '55 0000 0000', titulo: tituloPieza(), pieza: 'Ejemplo', trabajo: 'Así sale tu hoja, con tu logotipo y tus datos.', estado: '', entrega: fFecha(sumarDias(hoyISO(), 7)), precio: fDinero(1000), anticipo: fDinero(400), saldo: fDinero(600), condiciones: cfg('condiciones_recepcion') });
+      abrirModal(`<h2>Ejemplo de tu PDF</h2><img class="ejemplo-pdf" src="${c.toDataURL('image/jpeg', 0.85)}" alt="Hoja de ejemplo con el logotipo del negocio">`);
+    } catch (e) { aviso('No se pudo hacer el ejemplo: ' + e.message, 'roja'); }
   });
   $('#i-logo').addEventListener('change', async (ev) => {
     const a = ev.target.files[0];

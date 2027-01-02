@@ -39,7 +39,7 @@ const datoVisible = (k, u) => !!formatoPieza().campos[k] || !!u?.[k];
 
 // Los datos de la pieza en un formulario. u = la pieza que se corrige (nada si es nueva).
 const OTRO_TIPO = '__otro';
-function camposDePieza(u) {
+function camposDePieza(u, sin = []) {
   const f = formatoPieza(), v = (k) => esc(u?.[k] ?? ''), auto = conAgencias() || u?.placa || u?.anio;
   let tipo;
   if (f.tipos.length) {
@@ -47,7 +47,7 @@ function camposDePieza(u) {
     tipo = `<label>Tipo<select name="tipo">${!u ? '<option value="">Elige…</option>' : !u.tipo ? '<option value=""></option>' : ''}${lista.map((t) => `<option${t === u?.tipo ? ' selected' : ''}>${esc(t)}</option>`).join('')}<option value="${OTRO_TIPO}">Otro (escribirlo)…</option></select></label>
       <label data-otro-tipo hidden>¿Qué es?<input name="tipo_otro" maxlength="40" autocomplete="off"></label>`;
   } else tipo = `<label>Tipo (qué es)<input name="tipo" value="${v('tipo')}" maxlength="40" autocomplete="off"></label>`;
-  return (u && auto ? campoPlaca(u) : '') + tipo + CAMPOS_PIEZA.filter(([k]) => f.campos[k] || u?.[k])
+  return (u && auto ? campoPlaca(u) : '') + tipo + CAMPOS_PIEZA.filter(([k]) => !sin.includes(k) && (f.campos[k] || u?.[k]))
     .map(([k]) => `<label>${esc(nombreCampo(k))}<input name="${k}" value="${v(k)}"${k === 'vin' ? ` class="mayus"${auto ? ' maxlength="17"' : ''}` : ''} autocomplete="off"></label>${auto && k === 'modelo' ? campoAnio(u) : ''}`).join('') + (auto && !f.campos.modelo && !u?.modelo ? campoAnio(u) : '');
 }
 function activarOtroTipo(form) {

@@ -59,7 +59,7 @@ function activarOrigen(f) {
   const pintar = () => {
     const elegido = !!f.querySelector('[name="viene"]:checked'), a = agenciaElegida(f);
     f.querySelectorAll('[data-despues]').forEach((x) => (x.hidden = !elegido));
-    f.querySelectorAll('[data-de]').forEach((x) => (x.hidden = x.dataset.de !== (a ? 'agencia' : 'particular')));
+    f.querySelectorAll('[data-de]').forEach((x) => (x.hidden = !elegido || x.dataset.de !== (a ? 'agencia' : 'particular')));
     f.folio.placeholder = ejemploFolio(a) ? `Ej. ${ejemploFolio(a)}` : '';
     revisarFolio();
   };

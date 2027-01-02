@@ -411,7 +411,7 @@ let yo = null;
 // Una empresa sin «Piezas» (una tienda, por ejemplo) no ve tablero, terminadas ni entregas.
 const sinPiezas = (p = yo) => !!p?.apagados?.includes('piezas');
 // Con punto de venta, el inicio de una empresa sin «Piezas» es su tienda (tienda.js).
-const RUTAS_PIEZAS = ['piezas', 'terminadas', 'notificaciones', 'cobros', 'facturas', 'entregadas'];
+const RUTAS_PIEZAS = ['piezas', 'terminadas', 'notificaciones', 'cobros', 'facturas', 'cotizaciones', 'entregadas'];
 function pintarBarra(perfil) {
   document.getElementById('quien').textContent = perfil ? `${perfil.nombre || cuentaDe(perfil)} · ${nombreRol(perfil.rol, sinPiezas(perfil))}` : '';
   const menu = document.getElementById('menu');
@@ -422,7 +422,7 @@ function pintarBarra(perfil) {
     ['#/terminadas', 'terminadas', perfil.rol === 'editor' ? 'Mis terminadas' : 'Terminadas'],
     ...(conTienda(perfil) ? [...(sinPiezas(perfil) ? [] : [['#/tienda', 'tienda', 'Tienda']]), ...(vendeTienda(perfil) ? [['#/vender', 'vender', 'Vender']] : []), ['#/productos', 'productos', 'Productos']] : []),
     ...(['supervisora', 'lector'].includes(perfil.rol) ? [['#/notificaciones', 'notificaciones', 'Notificaciones']] : []),
-    ...(['admin', 'lector'].includes(perfil.rol) ? [['#/cobros', 'cobros', 'Por cobrar'], ...(conFacturas(perfil) ? [['#/facturas', 'facturas', 'Facturas']] : []), ['#/entregadas', 'entregadas', 'Entregadas'], ['#/compras', 'compras', 'Compras']] : []),
+    ...(['admin', 'lector'].includes(perfil.rol) ? [...(conOrdenes(perfil) ? [['#/cotizaciones', 'cotizaciones', 'Cotizaciones']] : []), ['#/cobros', 'cobros', 'Por cobrar'], ...(conFacturas(perfil) ? [['#/facturas', 'facturas', 'Facturas']] : []), ['#/entregadas', 'entregadas', 'Entregadas'], ['#/compras', 'compras', 'Compras']] : []),
     ...(perfil.rol === 'admin' ? [['#/config', 'config', 'Configuración'], ['#/admin', 'admin', 'Administración']] : []),
     ...(perfil.plataforma ? [['#/talleres', 'talleres', 'Talleres']] : []), // solo quien administra Atelier
     // CRM conectado a la base del taller (../crm/conectado.html): administrador y recepción. La demostración, con datos inventados, solo quien administra Atelier.
@@ -464,6 +464,7 @@ const ICONOS = {
   piezas: '<path d="M5 8.5h14l-1.1 11.6a1 1 0 0 1-1 .9H7.1a1 1 0 0 1-1-.9z"/><path d="M9 8.5V7a3 3 0 0 1 6 0v1.5"/>',
   terminadas: '<circle cx="12" cy="12" r="8.5"/><path d="m8.5 12.2 2.4 2.4 4.6-5"/>',
   cobros: '<rect x="3" y="6.5" width="18" height="11" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6.5 9.5v5M17.5 9.5v5"/>',
+  cotizaciones: '<path d="M5 4h14v16H5z"/><path d="M8.500 8.500h7M8.500 12h7M8.500 15.500h3.500"/>',
   facturas: '<path d="M7 3.5h7l4 4v13H7z"/><path d="M14 3.5v4h4M10 12h5M10 15.5h5"/>',
   entregadas: '<path d="M4 8.5 12 4l8 4.5v7L12 20l-8-4.5z"/><path d="M4 8.5 12 13l8-4.5M12 13v7"/>',
   compras: '<path d="M6 3.5h12v17l-2-1.3-2 1.3-2-1.3-2 1.3-2-1.3-2 1.3z"/><path d="M9 8.5h6M9 12h6"/>',
@@ -952,7 +953,7 @@ let repintar = null; // vista actual: se vuelve a pintar al llegar datos nuevos
 function navegar() {
   if (!yo) return;
   const camino = (location.hash.slice(1) || '/').split('?')[0];
-  document.body.classList.toggle('sin-tabs', /^\/(vender|nueva)$/.test(camino)); // ahí manda la barra de «Cobrar» o «Guardar»: el menú de abajo solo estorba
+  document.body.classList.toggle('sin-tabs', /^\/(vender|nueva|recibir\/.+|cotizar.*)$/.test(camino)); // ahí manda la barra de «Cobrar» o «Guardar»: el menú de abajo solo estorba
   if (yo.rol === 'ventas' && camino !== '/perfil') { // ventas no trabaja en el taller: todo lo suyo está en el CRM
     cerrarModal(); repintar = null;
     app.innerHTML = '<div class="panel vacio"><p>Tu trabajo está en el CRM.</p><p class="separa"><a class="boton primario" href="../crm/conectado.html">Abrir el CRM</a></p></div>';
@@ -962,6 +963,9 @@ function navegar() {
     [/^\/$/, () => (!sinPiezas() ? vistaTablero() : conTienda() ? vistaTienda() : vistaInicio()), 'tablero'],
     [/^\/pieza\/([\w-]+)$/, (m) => vistaPieza(m[1]), 'piezas'],
     [/^\/nueva$/, () => (puede('recibir') ? vistaNuevaPieza() : (location.hash = '#/')), 'tablero'],
+    [/^\/recibir\/([\w-]+)$/, (m) => { const o = conOrdenes() && D.ordenes.get(m[1]); if (o && !o.borrado && !o.unidad_id) return vistaNuevaPieza(o); location.hash = o?.unidad_id ? `#/pieza/${o.unidad_id}` : '#/'; }, 'cotizaciones'],
+    [/^\/cotizaciones$/, () => (conOrdenes() ? vistaCotizaciones() : (location.hash = '#/')), 'cotizaciones'],
+    [/^\/cotizar(?:\/([\w-]+))?$/, (m) => (conOrdenes() ? vistaCotizar(m[1]) : (location.hash = '#/')), 'cotizaciones'],
     [/^\/piezas$/, () => vistaPiezas(), 'piezas'],
     [/^\/(terminadas|bunker)$/, () => vistaTerminadas(), 'terminadas'],
     [/^\/cobros$/, () => (puede('dinero') ? vistaCobros() : (location.hash = '#/')), 'cobros'],
@@ -978,7 +982,7 @@ function navegar() {
     [/^\/notificaciones$/, () => (['supervisora', 'lector'].includes(yo.rol) ? vistaNotificaciones() : (location.hash = '#/')), 'notificaciones'],
   ];
   cerrarModal();
-  if (sinPiezas() && /^\/(pieza\/|nueva$|piezas$|terminadas$|bunker$|cobros$|facturas$|entregadas$|notificaciones$)/.test(camino)) { location.hash = '#/'; return; }
+  if (sinPiezas() && /^\/(pieza\/|nueva$|piezas$|terminadas$|bunker$|cobros$|facturas$|cotizaciones$|cotizar|recibir|entregadas$|notificaciones$)/.test(camino)) { location.hash = '#/'; return; }
   for (const [re, fn, menu] of rutas) {
     const m = camino.match(re);
     if (!m) continue;

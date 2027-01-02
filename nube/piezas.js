@@ -326,7 +326,7 @@ function listaAgrupada(lista) {
 }
 
 // ================= RECIBIR PIEZA (admin y recepción; recepción no asigna ni escoge otro estatus) =================
-function vistaNuevaPieza() {
+function vistaNuevaPieza(cot) { // cot = cotización que el cliente aceptó (particulares.js)
   const inicial = estatusOrdenados().find((e) => e.tipo === 'inicio' && e.activo !== false) || estatusOrdenados().find((e) => e.tipo !== 'por_recibir');
   const promesa = sumarDias(hoyISO(), Number(cfg('dias_entrega')) || 15);
   // Con agencias primero se elige de dónde viene; lo demás aparece después, según lo que toque.
@@ -344,14 +344,14 @@ function vistaNuevaPieza() {
         ${agencias ? `${campoPlaca()}<label data-de="agencia">Folio de la agencia *<input name="folio" class="mayus mono" maxlength="30" autocapitalize="characters" autocomplete="off"></label>${campoOrden()}${campoServicio()}
           <div class="ancho" id="folio-previo"></div><div class="ancho" id="placa-previa"></div>` : ''}
         ${camposDePieza()}${agencias ? '<p class="tenue chica ancho" id="vin-previo" role="status"></p>' : ''}
-        <label class="ancho"><span>Trabajo a realizar<span${agencias ? ' data-de="particular"' : ''}> *</span></span><textarea name="trabajo" placeholder="Qué se le va a hacer"></textarea></label>
+        <label class="ancho"><span>Trabajo a realizar<span${agencias ? ' data-de="particular"' : ''}> *</span>${agencias ? ' <span class="tenue chica" data-de="particular">(si lo dejas vacío se llena con los conceptos)</span>' : ''}</span><textarea name="trabajo" placeholder="Qué se le va a hacer"></textarea></label>
         <label class="ancho">Cómo llega (detalles, rayones, faltantes)<textarea name="notas"></textarea></label>
         <div class="ancho campo-fotos"><span class="etiqueta-campo">Fotos de ingreso (cómo llega)</span>
           <span class="tenue chica">La cámara se queda abierta: toma todas las que necesites y toca «Listo».</span>
           <div class="fila"><button type="button" class="boton" id="np-camara">Tomar fotos</button>
             <label class="boton">Elegir de la galería<input type="file" id="np-galeria" accept="image/*" multiple hidden></label></div>
           <div class="miniaturas-nuevas" id="np-fotos"></div></div></section>
-      ${agencias ? cliente : ''}
+      ${agencias ? bloqueDanos() + cliente : ''}
       <section class="panel rejilla separa"${tras}><h2 class="ancho">Entrega</h2>
         <label>Fecha de recepción<input type="date" name="fecha_ingreso" value="${hoyISO()}" required></label>
         <label>Fecha de entrega<input type="date" name="fecha_promesa" value="${promesa}"></label>
@@ -360,7 +360,7 @@ function vistaNuevaPieza() {
         ${puede('editar') ? `<label>Estatus inicial<select name="estatus_id">${opcionesEstatus(inicial?.id, (e) => e.tipo !== 'por_recibir')}</select></label>`
           : `<input type="hidden" name="estatus_id" value="${esc(inicial?.id || '')}">`}</section>
       <section class="panel rejilla separa"${agencias ? ' data-de="particular"' : ''}><h2 class="ancho">Cobro</h2>
-        <label>Precio<input name="precio" inputmode="decimal" placeholder="0.00"></label>
+        ${agencias ? '<div class="ancho" id="np-conceptos"></div><input type="hidden" name="precio">' : '<label>Precio<input name="precio" inputmode="decimal" placeholder="0.00"></label>'}
         <label>Anticipo<input name="anticipo" inputmode="decimal" placeholder="0.00"></label>
         <label>Forma de pago del anticipo<select name="forma_pago"><option value=""></option>${FORMAS_COBRO.map((f) => `<option>${f}</option>`).join('')}</select></label>
         <p class="tenue ancho" id="saldo-previo"></p></section>
@@ -374,6 +374,10 @@ function vistaNuevaPieza() {
     $('#saldo-previo').textContent = pr ? `Saldo al entregar: ${fDinero(Math.max(0, pr - an))}` : '';
   };
   f.precio.addEventListener('input', saldo); f.anticipo.addEventListener('input', saldo);
+  // Particular con agencias: el precio es la suma de los conceptos, y se anota cómo llega el vehículo.
+  const danos = agencias && montarDanos($('#np-danos'), cot || {});
+  const conceptos = agencias && montarConceptos($('#np-conceptos'), cot || {}, (t) => { f.precio.value = t.conceptos.some((c) => c.importe != null) ? t.total : ''; saldo(); });
+  if (cot) llenarDeCotizacion(f, cot);
   // Fotos de cómo llega: varias con la cámara de la app y/o de la galería; se pueden quitar antes de guardar.
   const fotosNuevas = [];
   const pintarFotos = () => {
@@ -401,7 +405,11 @@ function vistaNuevaPieza() {
   f.addEventListener('submit', async (ev) => {
     ev.preventDefault();
     const d = leerPieza(datosForm(f));
+    if (agencias && !f.querySelector('[name="viene"]:checked')) return aviso('Elige de dónde viene.', 'roja');
     const suya = agencias && agenciaElegida(f);
+    const cobro = agencias && !suya ? conceptos() : null;
+    if (cobro?.error) { cobro.campo.focus(); return aviso(cobro.error, 'roja'); }
+    if (cobro && !d.trabajo) d.trabajo = cobro.conceptos.map((c) => c.descripcion).join('\n');
     const faltan = (suya ? [['placa', 'Placa'], ['folio', 'Folio de la agencia']] : [['cliente', 'Nombre del cliente'], ...(formatoPieza().tipos.length ? [['tipo', 'Tipo']] : []), ['trabajo', 'Trabajo a realizar']]).filter(([n]) => !d[n]);
     $$('.falta', f).forEach((x) => x.classList.remove('falta'));
     if (faltan.length) {
@@ -425,6 +433,7 @@ function vistaNuevaPieza() {
       unidad_id: u.id, cliente: d.cliente, telefono: d.telefono || null, correo: d.correo || null, precio, anticipo,
       fecha_anticipo: anticipo ? u.fecha_ingreso : null, forma_pago: (!suya && d.forma_pago) || null, liquidado: false, borrado: false,
     };
+    const orden = cobro && ordenNueva(u.id, cot, danos(), cobro);
     if (!(await confirmarPieza(u, cb, fotosNuevas.length))) return;
     f.dataset.guardando = '1';
     $$('button', f).forEach((b) => (b.disabled = true));
@@ -437,7 +446,7 @@ function vistaNuevaPieza() {
         if (!b) throw new Error(`No se pudo leer la foto ${i + 1}. Quítala o tómala otra vez. La pieza todavía no se ha guardado.`);
         reducidas.push(b);
       }
-      await guardarJuntos([['unidades', u, 'nuevo'], ...(suya && !cb.cliente && !cb.telefono && !cb.correo ? [] : [['cobros', cb, 'nuevo']])]);
+      await guardarJuntos([['unidades', u, 'nuevo'], ...(suya && !cb.cliente && !cb.telefono && !cb.correo ? [] : [['cobros', cb, 'nuevo']]), ...(orden ? [orden] : [])]); // la orden al final: el servidor revisa que el precio cuadre
       // De aquí en adelante la pieza ya existe: si algo falla se avisa y se sigue a su ficha, nunca se regresa al formulario.
       let faltaron = 0, sinAvance = false;
       try { await registrarAvance(u, u.estatus_id, u.fecha_ingreso, null); } catch { sinAvance = true; }
@@ -486,7 +495,7 @@ function despuesDeRecibir(id, reducidas) {
   const m = abrirModal(`<h2>Pieza recibida</h2>
     <p class="tenue">${[vehiculo(u), esc(quienDejaTxt(u))].filter(Boolean).join(' · ')}</p>
     <div class="fila separa">
-      <button class="boton primario grande" id="dr-nota">Nota de recepción (PDF)</button>
+      <button class="boton primario grande" id="dr-nota">${nombreNota(u)} (PDF)</button>
       <button class="boton primario grande" id="dr-ticket">Imprimir tickets</button>
       <button class="boton verde grande" id="dr-wa">Avisar ${deAgencia(u) ? 'a la agencia' : 'al cliente'}</button>
       <button class="boton" id="dr-listo">Listo</button></div>`);
@@ -783,7 +792,7 @@ function vistaPieza(id) {
       <div class="fila">
         ${puede('avance') && mia ? '<button class="boton primario" id="b-mover">Avance / nota</button>' : ''}
         ${puede('garantia') && est?.tipo === 'entregada' && !u.archivada ? '<button class="boton" id="b-garantia">Regresó por garantía</button>' : ''}
-        ${puede('dinero') ? '<button class="boton" id="b-nota">Nota de recepción</button><button class="boton verde" id="b-compartir">Compartir avance</button>' : ''}
+        ${puede('dinero') ? `<button class="boton" id="b-nota">${nombreNota(u)}</button><button class="boton verde" id="b-compartir">Compartir avance</button>` : ''}
         ${puede('cliente') && !porRecibir(u) ? '<button class="boton" id="b-ticket">Imprimir tickets</button>' : ''}
         ${puede('cliente') ? '<button class="boton" id="b-enlace">Enlace para el cliente</button>' : ''}
         ${puede('corregir') ? '<button class="boton" id="b-editar">Editar</button>' : ''}
@@ -819,7 +828,7 @@ function vistaPieza(id) {
           <p class="tenue chica">Cada estatus, nota, asignación y corrección queda aquí con quién la hizo y cuándo. Nadie más que el administrador puede cambiarlo.</p>
           ${avances.length ? `<ol class="linea-tiempo">${avances.map(renglonHistorial).join('')}</ol>` : '<p class="tenue">Sin movimientos.</p>'}
         </section>
-        ${deAgencia(u) && puede('cliente') ? panelAgencia(u, cb) : ''}${panelFactura(u, cb)}
+        ${deAgencia(u) && puede('cliente') ? panelAgencia(u, cb) : ''}${panelFactura(u, cb)}${panelOrden(u)}
         ${!deAgencia(u) && !puede('dinero') && puede('cliente') ? `<section class="panel"><h2>Cliente</h2><dl class="datos">
           ${dato('Cliente', esc(cb?.cliente))}${dato('Teléfono', esc(cb?.telefono))}${dato('Correo', esc(cb?.correo))}</dl></section>` : ''}
         ${puede('dinero') && !sinCobroAqui(u, cb) ? `<section class="panel"><div class="entre"><h2>${deAgencia(u) ? 'Cobro' : 'Cliente y cobro'}</h2>${admin && !deAgencia(u) ? '<button class="boton chico" id="b-cobro">Editar</button>' : ''}</div>
@@ -857,6 +866,7 @@ function vistaPieza(id) {
   $('#g-asignar')?.addEventListener('click', () => asignarGarantia(u, $('#g-artesana').value || null, repintar));
   if (puede('dinero')) activarComprasUnidad(u, repintar);
   activarFactura(u, repintar);
+  $('#b-orden')?.addEventListener('click', () => corregirOrden(u, repintar));
   // Si algo falla, el botón se vuelve a activar y se avisa (antes se quedaba desactivado y la pantalla parecía pegada).
   $('#b-enterada')?.addEventListener('click', async (e) => {
     e.target.disabled = true;
@@ -1033,11 +1043,12 @@ function editarCobro(u, alTerminar) {
   const cb = D.cobros.get(u.id);
   const v = (k) => esc(cb?.[k] ?? '');
   const soloCliente = sinCobroAqui(u, cb); // de agencia: el dinero va en la factura
+  const porConceptos = conceptosDe(ordenDe(u)).length > 0; // el precio sale de la orden de servicio
   const m = abrirModal(`<h2>${soloCliente ? 'Cliente del vehículo' : 'Cliente y cobro'}</h2><p class="tenue"><span class="mono">${esc(u.folio || '')}</span> · ${vehiculo(u)}</p><form id="f-cb" class="rejilla">
     <label>Cliente<input name="cliente" value="${v('cliente')}"></label>
     <label>Teléfono<input name="telefono" inputmode="tel" value="${v('telefono')}"></label>
     <label>Correo<input name="correo" type="email" value="${v('correo')}"></label>
-    ${soloCliente ? '' : `<label>Precio<input name="precio" inputmode="decimal" value="${v('precio')}"></label>
+    ${soloCliente ? '' : `<label>Precio<input name="precio" inputmode="decimal" value="${v('precio')}"${porConceptos ? ' readonly aria-describedby="cb-orden"' : ''}>${porConceptos ? '<span class="tenue chica" id="cb-orden">Sale de los conceptos: corrígelos en «Orden de servicio».</span>' : ''}</label>
     <label>Anticipo<input name="anticipo" inputmode="decimal" value="${v('anticipo')}"></label>
     <label>Fecha del anticipo<input type="date" name="fecha_anticipo" value="${v('fecha_anticipo')}"></label>
     <label>Forma de pago<select name="forma_pago"><option value=""></option>${FORMAS_COBRO.map((f) => `<option ${cb?.forma_pago === f ? 'selected' : ''}>${f}</option>`).join('')}</select></label>
@@ -1608,13 +1619,15 @@ function dibujarNota(g, n, img) {
   let xNombre = X;
   if (img.logo) {
     const k = Math.min(42 / img.logo.width, 22 / img.logo.height);
-    g.drawImage(img.logo, X, y, img.logo.width * k, img.logo.height * k);
-    xNombre = X + img.logo.width * k + 5;
+    const w = img.logo.width * k, h = img.logo.height * k, m = img.fondoLogo ? 2 : 0;
+    if (m) { g.fillStyle = img.fondoLogo; g.fillRect(X, y, w + 2 * m, h + 2 * m); }
+    g.drawImage(img.logo, X + m, y + m, w, h);
+    xNombre = X + w + 2 * m + 5;
   }
   texto(n.negocio, xNombre, y + 4, { s: 16, b: true });
   let yd = y + 10;
   for (const l of [...String(n.direccion || '').split(/\r?\n/), n.telefono ? 'Tel. ' + n.telefono : ''].filter(Boolean).slice(0, 4)) { texto(l, xNombre, yd, { s: 9.5, color: '#444' }); yd += 4.2; }
-  texto('NOTA DE RECEPCIÓN', X + ANCHO, y + 3, { s: 13, b: true, al: 'right' });
+  texto(n.documento || 'NOTA DE RECEPCIÓN', X + ANCHO, y + 3, { s: 13, b: true, al: 'right' });
   texto(`Folio ${n.folio}`, X + ANCHO, y + 11, { s: 18, b: true, al: 'right', color: '#151515' });
   texto(`Fecha: ${n.fecha}`, X + ANCHO, y + 18, { s: 10, al: 'right' });
   y = Math.max(y + 26, yd + 3);
@@ -1629,11 +1642,18 @@ function dibujarNota(g, n, img) {
   // Un dato oculto en Configuración no sale (a menos que la pieza ya lo traiga).
   const datosPieza = [[n.titulo, n.pieza], [n.nMaterial, n.material], [n.nSerie, n.serie]].filter(([t]) => t);
   y = Math.max(...datosPieza.map(([t, v], i) => par(t, v, X + 2 + i * (w3 + 4), y, w3))) + 2;
-  y = par('Trabajo a realizar', n.trabajo, X + 2, y, ANCHO - 4) + 2;
-  y = par('Cómo se recibe', n.estado, X + 2, y, ANCHO - 4) + 3;
+  if (n.trabajo !== null && !n.cotizacion) y = par('Trabajo a realizar', n.trabajo, X + 2, y, ANCHO - 4) + 2;
+  if (!n.cotizacion) y = par('Cómo se recibe', n.estado, X + 2, y, ANCHO - 4) + 3;
+  const h = { g, texto, parrafo, X, ANCHO };
+  if (n.danos) y = dibujarDanos(h, titulo(n.cotizacion ? 'ESTADO DEL VEHÍCULO' : 'ESTADO EN QUE SE RECIBE', y), n, img.fotos);
+  if (n.conceptos?.length) y = dibujarConceptos(h, titulo('CONCEPTOS', y), n);
+  if (n.cotizacion) { // todavía no hay nada recibido: ni entrega, ni anticipo, ni firmas
+    if (n.notas) y = par('Notas', n.notas, X + 2, y, ANCHO - 4) + 3;
+    return parrafo(n.aviso, X, y + 3, ANCHO, 9.5, 4.2, { color: '#333' }) + 4;
+  }
 
   // Fotos de cómo llega
-  if (img.fotos.length) {
+  if (img.fotos.length && !n.danos) { // con daños van junto al dibujo
     const lado = 40, sep = (ANCHO - lado * 4) / 3;
     img.fotos.slice(0, 4).forEach((f, i) => {
       const k = Math.max(lado / f.width, lado / f.height); // recorte cuadrado al centro
@@ -1681,19 +1701,33 @@ async function crearPdfNota(u) {
     const i = url && (await cargarImagen(url));
     if (i) fotos.push(i);
   }
-  const img = { logo: logoTaller() ? await cargarImagen(logoTaller()) : null, fotos };
-  // La nota usa la letra de la app (Jost); se espera a que esté lista para que no salga con otra.
-  try { await Promise.all([document.fonts.load('400 16px Jost'), document.fonts.load('700 16px Jost')]); } catch { /* sin Jost usa Arial */ }
   const precio = Number(cb.precio) > 0;
-  const n = {
-    negocio: cfg('nombre_taller') || '', direccion: cfg('direccion_taller'), telefono: cfg('telefono_taller'),
+  return pdfDeNota({
     folio: u.folio, fecha: fFecha(u.fecha_ingreso), agencia: sinCobroAqui(u, cb), placa: u.placa, orden: u.num_orden, servicio: u.servicio,
     ...(deAgencia(u) ? { cliente: [agenciaDe(u)?.nombre, cb.cliente && `Cliente: ${cb.cliente}`].filter(Boolean).join('\n'), tel: agenciaDe(u)?.whatsapp, correo: agenciaDe(u)?.correo } : { cliente: cb.cliente, tel: cb.telefono, correo: cb.correo }),
     titulo: tituloPieza(), nMaterial: datoVisible('material', u) ? nombreCampo('material') : '', nSerie: datoVisible('vin', u) ? nombreCampo('vin') : '',
     pieza: [vehiculoTxt(u), !sinCobroAqui(u, cb) && u.placa ? `Placa ${u.placa}` : ''].filter(Boolean).join('\n'), material: u.material, serie: u.vin, trabajo: u.trabajo, estado: u.notas,
     entrega: fFecha(u.fecha_promesa), precio: precio ? fDinero(cb.precio) : '', anticipo: Number(cb.anticipo) > 0 ? fDinero(cb.anticipo) : '',
-    saldo: precio ? fDinero(saldoDe(cb)) : '', condiciones: cfg('condiciones_recepcion'),
-  };
+    saldo: precio ? fDinero(saldoDe(cb)) : '', condiciones: cfg('condiciones_recepcion'), ...notaDeOrden(ordenDe(u), u),
+  }, fotos);
+}
+// Un logotipo claro y sin fondo no se vería en la hoja blanca: se le pone detrás el color de la app (u oscuro, si ese también es claro).
+function fondoParaLogo(img) {
+  const c = document.createElement('canvas'); c.width = c.height = 60;
+  const g = c.getContext('2d'); g.drawImage(img, 0, 0, 60, 60);
+  const p = g.getImageData(0, 0, 60, 60).data, luz = (r, v, a) => 0.299 * r + 0.587 * v + 0.114 * a;
+  let suma = 0, llenos = 0, huecos = 0;
+  for (let i = 0; i < p.length; i += 4) { if (p[i + 3] > 128) { llenos++; suma += luz(p[i], p[i + 1], p[i + 2]); } else huecos++; }
+  if (!llenos || huecos < 180 || suma / llenos < 200) return ''; // trae su propio fondo, o es oscuro
+  const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(cfg('color_marca') || '') || [0, '7a', '1f', '2b'], [r, v, a] = m.slice(1).map((x) => parseInt(x, 16));
+  return luz(r, v, a) < 130 ? `rgb(${r},${v},${a})` : '#222';
+}
+// El lienzo de una nota, orden o cotización, con los datos y el logotipo del negocio.
+async function lienzoDeNota(datos, fotos = []) {
+  const logo = logoTaller() ? await cargarImagen(logoTaller()) : null, img = { logo, fondoLogo: logo ? fondoParaLogo(logo) : '', fotos };
+  // Usa la letra de la app (Jost); se espera a que esté lista para que no salga con otra.
+  try { await Promise.all([document.fonts.load('400 16px Jost'), document.fonts.load('700 16px Jost')]); } catch { /* sin Jost usa Arial */ }
+  const n = { negocio: cfg('nombre_taller') || '', direccion: cfg('direccion_taller'), telefono: cfg('telefono_taller'), ...datos };
   const ANCHO = 215.9, CARTA = 279.4, K = 150 / 25.4;
   const medir = document.createElement('canvas').getContext('2d');
   const alto = Math.max(CARTA, dibujarNota(medir, n, img) + 8);
@@ -1703,8 +1737,11 @@ async function crearPdfNota(u) {
   g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
   g.scale(K, K);
   dibujarNota(g, n, img);
-  return pdfDeCanvas(c, ANCHO, alto);
+  return { c, ANCHO, alto };
 }
+const pdfDeNota = async (datos, fotos) => { const { c, ANCHO, alto } = await lienzoDeNota(datos, fotos); return pdfDeCanvas(c, ANCHO, alto); };
+const nombreNota = (u) => (ordenDe(u) ? 'Orden de servicio' : 'Nota de recepción');
+const quitarAviso = () => document.querySelectorAll('.alerta.flotante').forEach((x) => x.remove());
 
 // La pieza con su folio: si todavía no lo tiene y hay internet, se sube ya para que el servidor se lo dé.
 async function conFolio(id) {
@@ -1722,18 +1759,21 @@ async function notaRecepcion(id) {
   const u = await conFolio(id);
   if (!u) return;
   if (!u.folio) return aviso('Guardada en el teléfono. La nota sale cuando haya internet y el servidor le dé folio.', 'roja');
-  const cliente = quienDejaTxt(u);
-  const nombre = `Nota ${u.folio} ${cliente}`.replace(/[\\/:*?"<>|]+/g, '').trim() + '.pdf';
-  aviso('Preparando la nota…');
+  const cliente = quienDejaTxt(u), que = nombreNota(u);
+  await entregarPdf({ titulo: `${que} ${u.folio}`, sub: `${esc(cliente)} · ${vehiculo(u)}`, nombre: `${ordenDe(u) ? 'Orden' : 'Nota'} ${u.folio} ${cliente}`, texto: `${que} ${u.folio} — ${cfg('nombre_taller') || ''}`, hacer: () => crearPdfNota(u) });
+}
+// Hace el PDF y ofrece mandarlo, descargarlo o verlo. sub ya viene escapado.
+async function entregarPdf({ titulo, sub, nombre: archivoNombre, texto, hacer }) {
+  const nombre = archivoNombre.replace(/[\\/:*?"<>|]+/g, '').trim() + '.pdf';
+  aviso('Preparando el PDF…');
   let blob;
-  try { blob = await crearPdfNota(u); } catch (e) { return aviso('No se pudo crear el PDF: ' + e.message, 'roja'); }
-  document.querySelectorAll('.alerta.flotante').forEach((x) => x.remove());
+  try { blob = await hacer(); } catch (e) { return aviso('No se pudo crear el PDF: ' + e.message, 'roja'); }
+  quitarAviso();
   const archivo = new File([blob], nombre, { type: 'application/pdf' });
-  const texto = `Nota de recepción ${u.folio} — ${cfg('nombre_taller') || ''}`;
   const url = URL.createObjectURL(blob);
   const puedeCompartir = !!navigator.canShare?.({ files: [archivo] });
-  const m = abrirModal(`<h2>Nota de recepción ${esc(u.folio)}</h2>
-    <p class="tenue">${esc(cliente)} · ${vehiculo(u)}</p>
+  const m = abrirModal(`<h2>${esc(titulo)}</h2>
+    <p class="tenue">${sub}</p>
     <div class="fila separa">
       ${puedeCompartir ? '<button class="boton verde grande" id="pdf-compartir">Enviar por WhatsApp…</button>' : ''}
       <a class="boton grande" href="${url}" download="${esc(nombre)}">Descargar PDF</a>
